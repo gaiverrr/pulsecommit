@@ -1,6 +1,6 @@
 # Telegram bot-to-bot
 
-Status: not yet tested end to end.
+Status: one setup is in daily use by the maintainer: a forum group where Pulse Commit's bot posts into a topic and a separate OpenClaw bot reads it. Which of the options in step 3 that group uses is not recorded, so treat the steps below as the documented requirements rather than a tested recipe.
 
 When Pulse Commit posts to a Telegram group, it posts as a bot. For your agent (also a bot) to read that post, Telegram's Bot-to-Bot Communication Mode applies. Everything below comes from [Telegram: Bot-to-bot communication](https://core.telegram.org/api/bots/bot-to-bot) unless marked otherwise.
 
