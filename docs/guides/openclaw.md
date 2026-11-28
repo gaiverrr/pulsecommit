@@ -1,6 +1,6 @@
 # OpenClaw
 
-Status: section B is in daily use by the maintainer since the 1.0.2 release: a Telegram forum group, Pulse Commit's own bot posting the export into one topic, and a separate OpenClaw bot reading it there. The exact BotFather and OpenClaw settings of that group are not recorded here, so check each step against the linked docs. Section A (webhook) is not yet tested end to end.
+Status: section B is in daily use by the maintainer: a Telegram forum group, Pulse Commit's own bot posting the export into one topic, and a separate OpenClaw bot reading it there. The exact BotFather and OpenClaw settings of that group are not recorded here, so check each step against the linked docs. Section A (webhook) is not yet tested end to end.
 
 OpenClaw is a self-hosted agent gateway: [repository](https://github.com/openclaw/openclaw), [docs](https://docs.openclaw.ai). Two setups: a webhook route that feeds the daily summary to the agent, and a Telegram group where the agent chats.
 
@@ -68,4 +68,4 @@ Sources: [Telegram setup](https://docs.openclaw.ai/channels/telegram/setup), [ac
 6. To react to messages without a mention, set `requireMention: false` for that group and make sure Telegram delivers ordinary group messages: turn off privacy mode in @BotFather or make the bot a group admin. After changing privacy mode, remove and re-add the bot to the group.
 7. To find the group chat ID, the docs suggest forwarding a group message to `@userinfobot` or `@getidsbot`, reading `getUpdates`, or running `/whoami@<bot_username>` once the group is allowed.
 
-Pulse Commit sends to Telegram as a bot too. Use a separate bot for Pulse Commit and for OpenClaw; in a forum group, enter the topic's thread ID in Pulse Commit (Destinations, Telegram) so the export lands in the topic your agent reads. For a bot-to-bot setup, read [telegram-bot-to-bot.md](telegram-bot-to-bot.md). OpenClaw's own setting for accepting messages from other bots is not covered by the pages above and is not documented here.
+Pulse Commit sends to Telegram as a bot too. The setup in daily use has two bots, one for Pulse Commit and one for OpenClaw; in a forum group, enter the topic's thread ID in Pulse Commit (Destinations, Telegram) so the export lands in the topic your agent reads. For a bot-to-bot setup, read [telegram-bot-to-bot.md](telegram-bot-to-bot.md). OpenClaw's own setting for accepting messages from other bots is not covered by the pages above and is not documented here.

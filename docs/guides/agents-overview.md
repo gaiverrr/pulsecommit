@@ -1,6 +1,6 @@
 # Connect Pulse Commit to an AI agent
 
-Status: not yet tested end to end.
+Status: not yet tested end to end, except the OpenClaw Telegram group setup in [openclaw.md](openclaw.md), which the maintainer uses daily.
 
 Pulse Commit has no AI service and no backend. It sends your Health export to destinations you own, and your agent reads it from there. There are three ways in.
 
