@@ -1,8 +1,8 @@
 # OpenClaw
 
-Status: section B is in daily use by the maintainer: a Telegram forum group, Pulse Commit's own bot posting the export into one topic, and a separate OpenClaw bot reading it there. The exact BotFather and OpenClaw settings of that group are not recorded here, so check each step against the linked docs. Section A (webhook) is not yet tested end to end.
+Status: section B is in daily use by the maintainer: a Telegram forum group, Pulse Commit's own bot posting the export into one topic, and a separate OpenClaw bot reading it there. The exact BotFather and OpenClaw settings of that group are not recorded here, so check each step against the linked docs. Section A (webhook) and section C (MCP server) are not yet tested end to end.
 
-OpenClaw is a self-hosted agent gateway: [repository](https://github.com/openclaw/openclaw), [docs](https://docs.openclaw.ai). Two setups: a webhook route that feeds the daily summary to the agent, and a Telegram group where the agent chats.
+OpenClaw is a self-hosted agent gateway: [repository](https://github.com/openclaw/openclaw), [docs](https://docs.openclaw.ai). Two setups: a webhook route that feeds the daily summary to the agent, and a Telegram group where the agent chats. Section C adds an MCP server for questions over the exported history.
 
 The webhook destination ships in Pulse Commit 1.0.2 (see [the spec](../specs/2026-11-26-webhook-destination.md)). The payload field `summary_markdown` is the text of `summary.md`.
 
@@ -69,3 +69,17 @@ Sources: [Telegram setup](https://docs.openclaw.ai/channels/telegram/setup), [ac
 7. To find the group chat ID, the docs suggest forwarding a group message to `@userinfobot` or `@getidsbot`, reading `getUpdates`, or running `/whoami@<bot_username>` once the group is allowed.
 
 Pulse Commit sends to Telegram as a bot too. The setup in daily use has two bots, one for Pulse Commit and one for OpenClaw; in a forum group, enter the topic's thread ID in Pulse Commit (Destinations, Telegram) so the export lands in the topic your agent reads. For a bot-to-bot setup, read [telegram-bot-to-bot.md](telegram-bot-to-bot.md). OpenClaw's own setting for accepting messages from other bots is not covered by the pages above and is not documented here.
+
+## C. MCP server
+
+If you export to GitHub, OpenClaw can also query the history through [pulsecommit-mcp](../../mcp/README.md), a read-only MCP server installed from a clone of this repository:
+
+```bash
+openclaw mcp add pulsecommit \
+  --command node \
+  --arg /abs/path/pulsecommit/mcp/dist/index.js \
+  --env PULSECOMMIT_PATH=/path/to/health-repo
+openclaw mcp doctor pulsecommit --probe
+```
+
+Source: [MCP registry CLI](https://docs.openclaw.ai/cli/mcp/registry). The GitHub API variant and the full setup are in the [MCP README](../../mcp/README.md#openclaw).

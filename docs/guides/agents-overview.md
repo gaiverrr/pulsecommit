@@ -15,7 +15,7 @@ The webhook destination is available from release 1.0.2; the payload is describe
 ## Which one
 
 - Want the agent to answer in a chat when the export lands: Telegram, or webhook with delivery to Telegram.
-- Want long-term analysis over weeks of raw data: GitHub. See [the SKILL.md for reading the repo](skills/pulse-commit-health/SKILL.md).
+- Want long-term analysis over weeks of raw data: GitHub. See [the SKILL.md for reading the repo](skills/pulse-commit-health/SKILL.md), or connect [pulsecommit-mcp](../../mcp/README.md) to an agent that supports MCP.
 - Want a trigger with no chat in between: webhook.
 - You can enable several destinations. Each one receives the export independently.
 
@@ -25,6 +25,7 @@ The webhook destination is available from release 1.0.2; the payload is describe
 - [Hermes Agent](hermes.md)
 - [Telegram bot-to-bot](telegram-bot-to-bot.md)
 - [SKILL.md: read the GitHub export](skills/pulse-commit-health/SKILL.md)
+- [pulsecommit-mcp](../../mcp/README.md): a read-only MCP server over a clone of the GitHub export or the repository itself, with tools for date ranges, workouts and samples. Not yet tested end to end.
 
 ## Privacy
 

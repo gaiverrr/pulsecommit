@@ -130,6 +130,8 @@ An excerpt from `summary.json`:
 
 Guides for reading the export from your own agent (Telegram chat, GitHub repo or webhook) are in [docs/guides](docs/guides/agents-overview.md), including notes for specific agent tools, [Telegram bot-to-bot](docs/guides/telegram-bot-to-bot.md) and a [SKILL.md](docs/guides/skills/pulse-commit-health/SKILL.md) for reading the GitHub export. The OpenClaw Telegram setup (a separate agent bot reading Pulse Commit's posts in a forum topic) is in daily use by the maintainer; the other guides are not yet tested end to end.
 
+For range questions ("average sleep over the last month") an agent can use [pulsecommit-mcp](mcp/README.md), a read-only MCP server in `mcp/` that reads a clone of the export repository or the repository through the GitHub API. Install it from a clone; it is not on npm yet and not yet tested end to end.
+
 ## Setup
 
 Install XcodeGen once:
