@@ -47,6 +47,10 @@ These override the body of the spec wherever they disagree. Line numbers refer t
 10. Date arguments: `"latest"` is accepted wherever a single date is; when `start_date`, `end_date` and `days` are combined, `start_date` plus `end_date` win and `days` is ignored with a note in the response. `get_samples` ranges longer than 7 days return `range_too_large`.
 11. Fixtures (issue 1): respiratory rate also needs its real summary path; build the fixture from several pipeline runs (one timezone and one `generatedAt` each); pass the regenerate flag as `TEST_RUNNER_UPDATE_MCP_FIXTURES=1` so it reaches the simulator test process.
 12. Until the owner approves an npm publish, install snippets use a local clone (`node /path/to/mcp/dist/index.js`), not `npx -y pulsecommit-mcp`.
+13. `include_partial` is replaced by `exclude_partial` (default `false`); every place that says partial days are excluded unless `include_partial` is true reads the other way round.
+14. Runtime dependencies are exactly `@modelcontextprotocol/server` and `zod`; read every mention of `@modelcontextprotocol/sdk` as the v2 server package.
+15. The `stale-v1` fixture stays as a guard: it proves the server ignores stale `workouts/*.json` and sample files that the summary does not list.
+16. An unzipped Telegram ZIP is not a documented source (decision 8). The `--version` acceptance check runs the built binary or an `npm pack` tarball, not `npx -y pulsecommit-mcp`.
 
 ---
 
