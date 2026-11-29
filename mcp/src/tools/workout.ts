@@ -121,6 +121,13 @@ export async function getWorkout(ctx: ToolContext, args: WorkoutArgs): Promise<u
     throw new ToolError('workout_not_found', `No exported workout has an id starting with ${args.id}.`, 'list_workouts lists workouts with their full ids.');
   }
   const exact = matches.filter((m) => String(m.workout.id).toUpperCase() === prefix);
+  if (exact.length > 1) {
+    throw new ToolError(
+      'workout_not_found',
+      `The id ${String(exact[0]?.workout.id)} is in ${exact.length} day folders: ${exact.map((m) => m.date).join(', ')}.`,
+      `Pass date to pick one, for example date: "${exact[0]?.date}".`,
+    );
+  }
   if (matches.length > 1 && exact.length !== 1) {
     throw new ToolError('workout_not_found', `${matches.length} workouts match ${args.id}.`, candidates(matches));
   }
@@ -130,6 +137,10 @@ export async function getWorkout(ctx: ToolContext, args: WorkoutArgs): Promise<u
   const hasRoute = typeof w.has_route === 'boolean' ? w.has_route : null;
   if (hasRoute) notes.push('This workout has a route; route coordinates are not available from this server.');
   if (match.partial) notes.push('This day was exported before it ended.');
+  const intervalCount = Array.isArray(w.recorded_intervals) ? w.recorded_intervals.length : 0;
+  if (args.include_intervals && intervalCount > MAX_INTERVAL_ROWS) {
+    notes.push(`Only the first ${MAX_INTERVAL_ROWS} of ${intervalCount} laps and segments are returned; ${intervalCount - MAX_INTERVAL_ROWS} are omitted.`);
+  }
   if (args.include_intervals && !Array.isArray(w.recorded_intervals)) notes.push('No laps or segments were recorded for this workout.');
 
   return {

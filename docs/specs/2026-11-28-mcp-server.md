@@ -49,7 +49,7 @@ These override the body of the spec wherever they disagree. Line numbers refer t
 12. Until the owner approves an npm publish, install snippets use a local clone (`node /path/to/mcp/dist/index.js`), not `npx -y pulsecommit-mcp`.
 13. `include_partial` is replaced by `exclude_partial` (default `false`); every place that says partial days are excluded unless `include_partial` is true reads the other way round.
 14. Runtime dependencies are exactly `@modelcontextprotocol/server` and `zod`; read every mention of `@modelcontextprotocol/sdk` as the v2 server package.
-15. The `stale-v1` fixture stays as a guard: it proves the server ignores stale `workouts/*.json` and sample files that the summary does not list.
+15. The `stale-v1` fixture stays as a guard. Sample files of categories that the summary marks unavailable (`unavailable_categories`) are ignored; any other sample file in `samples/` is read, even when the summary has no metric for that category (2026-05-13 has raw `sleep` and `wrist_temperature` samples but no summary for either). Stale `workouts/*.json` files are ignored because workouts come from `summary.json` only (amendment 9).
 16. An unzipped Telegram ZIP is not a documented source (decision 8). The `--version` acceptance check runs the built binary or an `npm pack` tarball, not `npx -y pulsecommit-mcp`.
 17. Aggregation types are `sum`, `mean`, `max` and `min`. Max-type keys such as `heart_rate.max` take the maximum of the daily values in week and month buckets and have no `sum` in stats; min-type keys take the minimum. Section 2.5's "sum or mean" reads as this list.
 

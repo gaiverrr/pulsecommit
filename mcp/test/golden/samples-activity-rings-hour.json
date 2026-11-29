@@ -139,6 +139,7 @@
   "notes": [
     "Raw samples are per source and not deduplicated. Use get_day for daily totals.",
     "Each row carries its own unit in the unit column.",
+    "A sample that spans an interval is counted wholly in the bucket where it starts.",
     "Buckets are aligned to local clock time in each day's timezone; start is the bucket start."
   ],
   "warnings": []

@@ -99,6 +99,7 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
   const partialDays: string[] = [];
   const unsupported: string[] = [];
   const warnings: string[] = [];
+  const typesInRange = new Set<string>();
   let daysExported = 0;
   for (const date of eachDate(start, end)) {
     if (!exported.has(date)) continue;
@@ -113,6 +114,7 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
     warnings.push(...load.warnings);
     if (load.partial) partialDays.push(date);
     for (const workout of load.summary.workouts) {
+      if (typeof workout.type === 'string') typesInRange.add(workout.type);
       if (args.type !== undefined && workout.type !== args.type) continue;
       found.push({ date, summary: load.summary, workout, startMs: parseInstant(workout.start_date) ?? 0 });
     }
@@ -137,6 +139,14 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
       sumOrNull(list.map((f) => numberOrNull(f.workout.active_energy_kcal))),
     ]);
 
+  if (args.type !== undefined && found.length === 0) {
+    const inRange = [...typesInRange].sort();
+    notes.push(
+      inRange.length > 0
+        ? `No ${args.type} workouts from ${start} to ${end}. Types in this range: ${inRange.join(', ')}.`
+        : `No ${args.type} workouts from ${start} to ${end}, and no workouts of any type in this range.`,
+    );
+  }
   if (partialDays.length > 0) notes.push('Partial days were exported before they ended; a workout after generated_at is not in them yet.');
   if (found.some((f) => f.workout.has_route === true)) notes.push('Route coordinates are not available from this server.');
 

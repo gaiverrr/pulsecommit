@@ -123,7 +123,7 @@ describe('get_samples rows', () => {
 describe('multi-source warning', () => {
   test('steps from two sources warn and leave sum null; one-source active energy sums', async () => {
     const steps = (await h.call('get_samples', { category: 'steps', date: '2026-05-06', bucket: 'hour' })).json as any;
-    expect(steps.notes.join(' ')).toContain('2 sources (Fixture Watch, Fixture iPhone)');
+    expect(steps.notes.join(' ')).toContain('steps has samples from more than one source (Fixture Watch, Fixture iPhone) on 2026-05-06.');
     expect(steps.notes.join(' ')).toContain('double counts');
     expect(new Set(column(steps, 'sum'))).toEqual(new Set([null]));
     const raw = (await h.call('get_samples', { category: 'steps', date: '2026-05-06' })).json as any;

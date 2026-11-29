@@ -31,6 +31,7 @@ interface DayFile {
 }
 
 interface Quantity {
+  date: string;
   startMs: number;
   endMs: number;
   timezone: string;
@@ -137,6 +138,7 @@ function quantities(category: string, files: DayFile[], notes: string[]): Quanti
         passedThrough.add(sub === null ? category : `${category}.${sub}`);
       }
       return {
+        date: f.date,
         startMs: instant(s.startDate),
         endMs: instant(s.endDate),
         timezone: f.timezone,
@@ -153,6 +155,41 @@ function quantities(category: string, files: DayFile[], notes: string[]): Quanti
   return rows.sort((a, b) => byTime(a, b) || compareText(a.sub ?? '', b.sub ?? ''));
 }
 
+function validTimes(category: string, sample: Record<string, unknown>): boolean {
+  if (category === 'state_of_mind') return parseInstant(isRecord(sample.entry) ? sample.entry.time : undefined) !== undefined;
+  return parseInstant(sample.startDate) !== undefined && parseInstant(sample.endDate) !== undefined;
+}
+
+function groupKey(r: Quantity): string {
+  return `${r.date}|${r.sub ?? ''}`;
+}
+
+function multiSourceGroups(category: string, rows: Quantity[], bucketed: boolean, notes: string[]): Set<string> {
+  const sources = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const key = groupKey(r);
+    const set = sources.get(key) ?? new Set<string>();
+    set.add(r.source ?? 'unknown');
+    sources.set(key, set);
+  }
+  const multi = new Set([...sources.entries()].filter(([, set]) => set.size > 1).map(([key]) => key));
+  const bySub = new Map<string, { dates: string[]; sources: Set<string> }>();
+  for (const key of [...multi].sort()) {
+    const [date = '', sub = ''] = key.split('|');
+    const entry = bySub.get(sub) ?? { dates: [], sources: new Set<string>() };
+    entry.dates.push(date);
+    for (const source of sources.get(key) ?? []) entry.sources.add(source);
+    bySub.set(sub, entry);
+  }
+  for (const [sub, entry] of [...bySub.entries()].sort(([a], [b]) => compareText(a, b))) {
+    const label = sub === '' ? category : `${category}.${sub}`;
+    notes.push(
+      `${label} has samples from more than one source (${[...entry.sources].sort().join(', ')}) on ${entry.dates.join(', ')}. They overlap, so adding them up double counts; no cross-source total is computed${bucketed ? ' and sum is null for those buckets' : ''}. get_day has the deduplicated total.`,
+    );
+  }
+  return multi;
+}
+
 function quantityTable(category: string, files: DayFile[], args: SamplesArgs, notes: string[]) {
   const rows = quantities(category, files, notes);
   const hasSub = rows.some((r) => r.sub !== null) || SAMPLE_CATALOG[category]?.subUnits !== undefined;
@@ -160,13 +197,7 @@ function quantityTable(category: string, files: DayFile[], args: SamplesArgs, no
   const perRowUnit = hasSub || units.length > 1;
   const unit = perRowUnit ? null : (units[0] ?? SAMPLE_CATALOG[category]?.unit ?? null);
   const additive = SAMPLE_CATALOG[category]?.additive === true;
-  const sources = [...new Set(rows.map((r) => r.source ?? 'unknown'))].sort();
-  const multiSource = additive && sources.length > 1;
-  if (multiSource) {
-    notes.push(
-      `${category} has samples from ${sources.length} sources (${sources.join(', ')}). They overlap, so adding them up double counts; no cross-source total is computed${args.bucket === 'raw' ? '' : ' and sum is null'}. get_day has the deduplicated total.`,
-    );
-  }
+  const multiSource = additive ? multiSourceGroups(category, rows, args.bucket !== 'raw', notes) : new Set<string>();
   if (perRowUnit) notes.push('Each row carries its own unit in the unit column.');
 
   if (args.bucket === 'raw') {
@@ -190,14 +221,18 @@ function quantityTable(category: string, files: DayFile[], args: SamplesArgs, no
   }
 
   const size = args.bucket;
-  const buckets = new Map<string, { startMs: number; timezone: string; sub: string | null; unit: string | null; values: number[] }>();
+  const buckets = new Map<string, { startMs: number; timezone: string; sub: string | null; unit: string | null; values: number[]; mixed: boolean }>();
   for (const r of rows) {
     if (r.value === null || !Number.isFinite(r.startMs)) continue;
     const startMs = bucketStartUtcMs(r.startMs, size, r.timezone);
     const key = `${startMs}|${r.sub ?? ''}|${r.unit ?? ''}`;
-    const bucket = buckets.get(key) ?? { startMs, timezone: r.timezone, sub: r.sub, unit: r.unit, values: [] };
+    const bucket = buckets.get(key) ?? { startMs, timezone: r.timezone, sub: r.sub, unit: r.unit, values: [], mixed: false };
     bucket.values.push(r.value);
+    if (multiSource.has(groupKey(r))) bucket.mixed = true;
     buckets.set(key, bucket);
+  }
+  if (rows.some((r) => r.endMs > r.startMs)) {
+    notes.push('A sample that spans an interval is counted wholly in the bucket where it starts.');
   }
   const ordered = [...buckets.values()].sort((a, b) => a.startMs - b.startMs || compareText(a.sub ?? '', b.sub ?? ''));
   const columns = ['start', ...(hasSub ? ['sub'] : []), 'n', 'avg', 'min', 'max', ...(additive ? ['sum'] : []), ...(perRowUnit ? ['unit'] : [])];
@@ -217,7 +252,7 @@ function quantityTable(category: string, files: DayFile[], args: SamplesArgs, no
         round(total / b.values.length),
         Math.min(...b.values),
         Math.max(...b.values),
-        ...(additive ? [multiSource ? null : round(total)] : []),
+        ...(additive ? [b.mixed ? null : round(total)] : []),
         ...(perRowUnit ? [b.unit] : []),
       ];
     }),
@@ -344,6 +379,8 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
     );
   }
 
+  const badTimes = files.reduce((n, f) => n + f.samples.filter((sample) => !validTimes(args.category, sample)).length, 0);
+  if (badTimes > 0) warnings.push(`${badTimes === 1 ? '1 sample has' : `${badTimes} samples have`} timestamps that are not ISO 8601; their times are shown as null.`);
   const notes: string[] = [];
   let table: Record<string, unknown>;
   if (args.category === 'sleep') {

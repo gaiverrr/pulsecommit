@@ -1,4 +1,5 @@
 import { ToolError } from './errors.js';
+import { CATALOG } from './schema/catalog.js';
 import { checkSchemaVersion, newerMinorWarning, SUPPORTED_SCHEMA } from './schema/version.js';
 import type { ExportSource } from './sources/source.js';
 import { SourceError } from './sources/source.js';
@@ -81,9 +82,30 @@ export async function loadDay(source: ExportSource, date: string): Promise<DayLo
     workouts,
     state_of_mind: stateOfMind,
   };
+  const badTimes = invalidTimestamps(summary);
+  if (badTimes > 0) {
+    warnings.push(`${date}: summary.json has ${badTimes === 1 ? '1 timestamp that is' : `${badTimes} timestamps that are`} not ISO 8601; shown as null.`);
+  }
   const generated = parseInstant(summary.generated_at);
   const partial = generated !== undefined && generated < localDayEndUtcMs(date, timezone);
   return { status: 'ok', date, summary, version: version.version, partial, warnings };
+}
+
+function invalidTimestamps(summary: Summary): number {
+  const values: unknown[] = [summary.generated_at, summary.latest_sample_at];
+  for (const w of summary.workouts) {
+    values.push(w.start_date, w.end_date);
+    if (Array.isArray(w.recorded_intervals)) {
+      for (const i of w.recorded_intervals) if (isRecord(i)) values.push(i.start_date, i.end_date);
+    }
+  }
+  for (const entry of summary.state_of_mind) values.push(entry.time);
+  for (const [category, metrics] of Object.entries(summary.metrics)) {
+    for (const [key, spec] of Object.entries(CATALOG[category]?.keys ?? {})) {
+      if (spec.type === 'timestamp') values.push(metrics[key]);
+    }
+  }
+  return values.filter((v) => v !== undefined && v !== null && parseInstant(v) === undefined).length;
 }
 
 export async function listDays(source: ExportSource): Promise<string[]> {

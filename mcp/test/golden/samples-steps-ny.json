@@ -106,7 +106,7 @@
   },
   "notes": [
     "Raw samples are per source and not deduplicated. Use get_day for daily totals.",
-    "steps has samples from 2 sources (Fixture Watch, Fixture iPhone). They overlap, so adding them up double counts; no cross-source total is computed. get_day has the deduplicated total."
+    "steps has samples from more than one source (Fixture Watch, Fixture iPhone) on 2026-05-12. They overlap, so adding them up double counts; no cross-source total is computed. get_day has the deduplicated total."
   ],
   "warnings": []
 }
