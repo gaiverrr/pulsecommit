@@ -1,0 +1,298 @@
+{
+  "category" : "workouts",
+  "samples" : [
+    {
+      "categoryId" : "workouts",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "workout" : {
+        "activeEnergyKcal" : 410,
+        "avgHeartRate" : 152,
+        "distanceKm" : 6.2,
+        "distanceMeters" : 6200,
+        "durationMinutes" : 38,
+        "durationSeconds" : 2280,
+        "endDate" : "2026-05-03T06:08:00Z",
+        "id" : "00000000-0000-4000-8000-000000000001",
+        "maxHeartRate" : 174,
+        "recordedIntervals" : [
+          {
+            "duration_seconds" : 380,
+            "end_date" : "2026-05-03T05:36:20Z",
+            "kind" : "lap",
+            "start_date" : "2026-05-03T05:30:00Z"
+          },
+          {
+            "duration_seconds" : 380,
+            "end_date" : "2026-05-03T05:42:40Z",
+            "kind" : "lap",
+            "start_date" : "2026-05-03T05:36:20Z"
+          },
+          {
+            "duration_seconds" : 380,
+            "end_date" : "2026-05-03T05:49:00Z",
+            "kind" : "lap",
+            "start_date" : "2026-05-03T05:42:40Z"
+          },
+          {
+            "duration_seconds" : 380,
+            "end_date" : "2026-05-03T05:55:20Z",
+            "kind" : "lap",
+            "start_date" : "2026-05-03T05:49:00Z"
+          },
+          {
+            "duration_seconds" : 380,
+            "end_date" : "2026-05-03T06:01:40Z",
+            "kind" : "lap",
+            "start_date" : "2026-05-03T05:55:20Z"
+          },
+          {
+            "duration_seconds" : 380,
+            "end_date" : "2026-05-03T06:08:00Z",
+            "kind" : "lap",
+            "start_date" : "2026-05-03T06:01:40Z"
+          }
+        ],
+        "route" : [
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.015,
+            "lon" : 0.012,
+            "time" : "2026-05-03T05:30:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015004,
+            "lon" : 0.012003,
+            "time" : "2026-05-03T05:31:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015008,
+            "lon" : 0.012006,
+            "time" : "2026-05-03T05:32:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015012,
+            "lon" : 0.012009,
+            "time" : "2026-05-03T05:33:00Z"
+          },
+          {
+            "elevationMeters" : 16,
+            "lat" : 0.015016,
+            "lon" : 0.012012,
+            "time" : "2026-05-03T05:34:00Z"
+          },
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.01502,
+            "lon" : 0.012015,
+            "time" : "2026-05-03T05:35:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015024,
+            "lon" : 0.012018,
+            "time" : "2026-05-03T05:36:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015028,
+            "lon" : 0.012021,
+            "time" : "2026-05-03T05:37:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015032,
+            "lon" : 0.012024,
+            "time" : "2026-05-03T05:38:00Z"
+          },
+          {
+            "elevationMeters" : 16,
+            "lat" : 0.015036,
+            "lon" : 0.012027,
+            "time" : "2026-05-03T05:39:00Z"
+          },
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.01504,
+            "lon" : 0.01203,
+            "time" : "2026-05-03T05:40:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015044,
+            "lon" : 0.012033,
+            "time" : "2026-05-03T05:41:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015048,
+            "lon" : 0.012036,
+            "time" : "2026-05-03T05:42:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015052,
+            "lon" : 0.012039,
+            "time" : "2026-05-03T05:43:00Z"
+          },
+          {
+            "elevationMeters" : 16,
+            "lat" : 0.015056,
+            "lon" : 0.012042,
+            "time" : "2026-05-03T05:44:00Z"
+          },
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.01506,
+            "lon" : 0.012045,
+            "time" : "2026-05-03T05:45:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015064,
+            "lon" : 0.012048,
+            "time" : "2026-05-03T05:46:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015068,
+            "lon" : 0.012051,
+            "time" : "2026-05-03T05:47:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015072,
+            "lon" : 0.012054,
+            "time" : "2026-05-03T05:48:00Z"
+          },
+          {
+            "elevationMeters" : 16,
+            "lat" : 0.015076,
+            "lon" : 0.012057,
+            "time" : "2026-05-03T05:49:00Z"
+          },
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.01508,
+            "lon" : 0.01206,
+            "time" : "2026-05-03T05:50:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015084,
+            "lon" : 0.012063,
+            "time" : "2026-05-03T05:51:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015088,
+            "lon" : 0.012066,
+            "time" : "2026-05-03T05:52:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015092,
+            "lon" : 0.012069,
+            "time" : "2026-05-03T05:53:00Z"
+          },
+          {
+            "elevationMeters" : 16,
+            "lat" : 0.015096,
+            "lon" : 0.012072,
+            "time" : "2026-05-03T05:54:00Z"
+          },
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.0151,
+            "lon" : 0.012075,
+            "time" : "2026-05-03T05:55:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015104,
+            "lon" : 0.012078,
+            "time" : "2026-05-03T05:56:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015108,
+            "lon" : 0.012081,
+            "time" : "2026-05-03T05:57:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015112,
+            "lon" : 0.012084,
+            "time" : "2026-05-03T05:58:00Z"
+          },
+          {
+            "elevationMeters" : 16,
+            "lat" : 0.015116,
+            "lon" : 0.012087,
+            "time" : "2026-05-03T05:59:00Z"
+          },
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.01512,
+            "lon" : 0.01209,
+            "time" : "2026-05-03T06:00:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015124,
+            "lon" : 0.012093,
+            "time" : "2026-05-03T06:01:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015128,
+            "lon" : 0.012096,
+            "time" : "2026-05-03T06:02:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015132,
+            "lon" : 0.012099,
+            "time" : "2026-05-03T06:03:00Z"
+          },
+          {
+            "elevationMeters" : 16,
+            "lat" : 0.015136,
+            "lon" : 0.012102,
+            "time" : "2026-05-03T06:04:00Z"
+          },
+          {
+            "elevationMeters" : 12,
+            "lat" : 0.01514,
+            "lon" : 0.012105,
+            "time" : "2026-05-03T06:05:00Z"
+          },
+          {
+            "elevationMeters" : 13,
+            "lat" : 0.015144,
+            "lon" : 0.012108,
+            "time" : "2026-05-03T06:06:00Z"
+          },
+          {
+            "elevationMeters" : 14,
+            "lat" : 0.015148,
+            "lon" : 0.012111,
+            "time" : "2026-05-03T06:07:00Z"
+          },
+          {
+            "elevationMeters" : 15,
+            "lat" : 0.015152,
+            "lon" : 0.012114,
+            "time" : "2026-05-03T06:08:00Z"
+          }
+        ],
+        "startDate" : "2026-05-03T05:30:00Z",
+        "type" : "outdoor_run"
+      }
+    }
+  ],
+  "schema_version" : "1.0"
+}

@@ -1,0 +1,94 @@
+{
+  "category" : "sleep",
+  "samples" : [
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T05:40:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T04:50:00Z",
+      "value" : 4
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T07:00:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T05:40:00Z",
+      "value" : 3
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T07:45:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T07:00:00Z",
+      "value" : 5
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T07:52:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T07:45:00Z",
+      "value" : 2
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T09:20:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T07:52:00Z",
+      "value" : 3
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T09:45:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T09:20:00Z",
+      "value" : 4
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T10:15:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T09:45:00Z",
+      "value" : 5
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-12T11:00:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T10:15:00Z",
+      "value" : 3
+    }
+  ],
+  "schema_version" : "1.0"
+}

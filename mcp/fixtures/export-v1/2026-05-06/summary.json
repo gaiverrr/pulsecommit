@@ -1,0 +1,128 @@
+{
+  "app_version" : "1.0.2",
+  "date" : "2026-05-06",
+  "device" : "Fixture iPhone",
+  "generated_at" : "2026-05-08T05:30:00Z",
+  "latest_sample_at" : "2026-05-07T04:55:00Z",
+  "metrics" : {
+    "active_energy" : {
+      "total" : 291,
+      "unit" : "kcal"
+    },
+    "activity_rings" : {
+      "exercise_minutes" : 75,
+      "stand_hours" : 0.6,
+      "unit" : "mixed"
+    },
+    "distance_walking_running" : {
+      "total" : 4.59,
+      "unit" : "km"
+    },
+    "heart_rate" : {
+      "avg" : 133,
+      "max" : 168,
+      "unit" : "count/min"
+    },
+    "hrv_sdnn" : {
+      "avg" : 46,
+      "sample_count" : 3,
+      "unit" : "ms"
+    },
+    "respiratory_rate" : {
+      "sample_count" : 13,
+      "sleep_avg" : 14.1,
+      "unit" : "breaths/min"
+    },
+    "resting_heart_rate" : {
+      "unit" : "bpm",
+      "value" : 52
+    },
+    "sleep" : {
+      "duration_minutes" : 448,
+      "sleep_end" : "2026-05-06T05:00:00Z",
+      "sleep_start" : "2026-05-05T21:25:00Z",
+      "stage_awake" : 7,
+      "stage_core" : 298,
+      "stage_deep" : 75,
+      "stage_rem" : 75,
+      "unit" : "min"
+    },
+    "steps" : {
+      "total" : 6446,
+      "unit" : "count"
+    },
+    "workouts" : {
+      "count" : 1,
+      "unit" : "workouts"
+    },
+    "wrist_temperature" : {
+      "avg_c" : 36.1,
+      "baseline_c" : 36.21,
+      "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
+      "baseline_minimum_nights" : 5,
+      "baseline_nights" : 8,
+      "baseline_window_days" : 28,
+      "deviation_c" : -0.11,
+      "sample_count" : 1,
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
+      "unit" : "degC"
+    }
+  },
+  "schema_version" : "1.0",
+  "state_of_mind" : [
+
+  ],
+  "timezone" : "Europe/Berlin",
+  "unavailable_categories" : [
+
+  ],
+  "workouts" : [
+    {
+      "active_energy_kcal" : 560,
+      "average_speed_kph" : 24.5,
+      "avg_hr" : 139,
+      "distance_km" : 24.5,
+      "distance_meters" : 24500,
+      "duration_minutes" : 60,
+      "duration_seconds" : 3600,
+      "end_date" : "2026-05-06T16:00:00Z",
+      "has_route" : false,
+      "heart_rate_zones" : {
+        "active_seconds" : 3600,
+        "lower_bounds_bpm" : [
+          110,
+          130,
+          150,
+          170
+        ],
+        "method" : "custom_thresholds_forward_hold_max_30s",
+        "seconds_by_zone" : [
+          360,
+          1080,
+          1080,
+          1080,
+          0
+        ]
+      },
+      "id" : "00000000-0000-4000-8000-000000000002",
+      "max_hr" : 174,
+      "recorded_intervals" : [
+        {
+          "duration_seconds" : 1800,
+          "end_date" : "2026-05-06T15:30:00Z",
+          "kind" : "segment",
+          "start_date" : "2026-05-06T15:00:00Z"
+        },
+        {
+          "duration_seconds" : 1800,
+          "end_date" : "2026-05-06T16:00:00Z",
+          "kind" : "segment",
+          "start_date" : "2026-05-06T15:30:00Z"
+        }
+      ],
+      "start_date" : "2026-05-06T15:00:00Z",
+      "type" : "indoor_cycling"
+    }
+  ]
+}

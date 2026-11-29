@@ -1,0 +1,123 @@
+{
+  "category" : "respiratory_rate",
+  "samples" : [
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-04-30T22:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-04-30T22:15:00Z",
+      "unit" : "count/min",
+      "value" : 14.25
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-04-30T22:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-04-30T22:45:00Z",
+      "unit" : "count/min",
+      "value" : 14.5
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-04-30T23:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-04-30T23:15:00Z",
+      "unit" : "count/min",
+      "value" : 14.75
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-04-30T23:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-04-30T23:45:00Z",
+      "unit" : "count/min",
+      "value" : 13.5
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T00:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T00:15:00Z",
+      "unit" : "count/min",
+      "value" : 13.75
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T00:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T00:45:00Z",
+      "unit" : "count/min",
+      "value" : 14
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T01:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T01:15:00Z",
+      "unit" : "count/min",
+      "value" : 14.25
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T01:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T01:45:00Z",
+      "unit" : "count/min",
+      "value" : 14.5
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T02:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T02:15:00Z",
+      "unit" : "count/min",
+      "value" : 14.75
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T02:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T02:45:00Z",
+      "unit" : "count/min",
+      "value" : 13.5
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T03:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T03:15:00Z",
+      "unit" : "count/min",
+      "value" : 13.75
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T03:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T03:45:00Z",
+      "unit" : "count/min",
+      "value" : 14
+    },
+    {
+      "categoryId" : "respiratory_rate",
+      "endDate" : "2026-05-01T04:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T04:15:00Z",
+      "unit" : "count/min",
+      "value" : 14.25
+    }
+  ],
+  "schema_version" : "1.0"
+}

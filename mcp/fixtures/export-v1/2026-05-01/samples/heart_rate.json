@@ -1,0 +1,69 @@
+{
+  "category" : "heart_rate",
+  "samples" : [
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-01T06:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T06:15:00Z",
+      "unit" : "count/min",
+      "value" : 76
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-01T08:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T08:15:00Z",
+      "unit" : "count/min",
+      "value" : 82
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-01T10:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T10:15:00Z",
+      "unit" : "count/min",
+      "value" : 63
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-01T12:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T12:15:00Z",
+      "unit" : "count/min",
+      "value" : 69
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-01T14:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T14:15:00Z",
+      "unit" : "count/min",
+      "value" : 75
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-01T16:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T16:15:00Z",
+      "unit" : "count/min",
+      "value" : 81
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-01T18:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-01T18:15:00Z",
+      "unit" : "count/min",
+      "value" : 62
+    }
+  ],
+  "schema_version" : "1.0"
+}

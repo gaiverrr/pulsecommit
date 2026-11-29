@@ -1,0 +1,102 @@
+{
+  "app_version" : "1.0.2",
+  "date" : "2026-05-10",
+  "device" : "Fixture iPhone",
+  "generated_at" : "2026-05-11T22:10:00Z",
+  "latest_sample_at" : "2026-05-11T05:00:00Z",
+  "metrics" : {
+    "active_energy" : {
+      "total" : 277,
+      "unit" : "kcal"
+    },
+    "activity_rings" : {
+      "exercise_minutes" : 60,
+      "stand_hours" : 0.6,
+      "unit" : "mixed"
+    },
+    "body_mass" : {
+      "unit" : "kg",
+      "value" : 78.2
+    },
+    "distance_walking_running" : {
+      "total" : 4.58,
+      "unit" : "km"
+    },
+    "heart_rate" : {
+      "avg" : 75,
+      "max" : 83,
+      "unit" : "count/min"
+    },
+    "hrv_sdnn" : {
+      "avg" : 47,
+      "sample_count" : 3,
+      "unit" : "ms"
+    },
+    "respiratory_rate" : {
+      "sample_count" : 13,
+      "sleep_avg" : 14.1,
+      "unit" : "breaths/min"
+    },
+    "resting_heart_rate" : {
+      "unit" : "bpm",
+      "value" : 50
+    },
+    "sleep" : {
+      "duration_minutes" : 448,
+      "sleep_end" : "2026-05-10T04:50:00Z",
+      "sleep_start" : "2026-05-09T21:15:00Z",
+      "stage_awake" : 7,
+      "stage_core" : 298,
+      "stage_deep" : 75,
+      "stage_rem" : 75,
+      "unit" : "min"
+    },
+    "steps" : {
+      "total" : 6458,
+      "unit" : "count"
+    },
+    "vo2_max" : {
+      "unit" : "ml/kg·min",
+      "value" : 45.1
+    },
+    "workouts" : {
+      "count" : 1,
+      "unit" : "workouts"
+    },
+    "wrist_temperature" : {
+      "avg_c" : 36.15,
+      "baseline_c" : 36.2,
+      "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
+      "baseline_minimum_nights" : 5,
+      "baseline_nights" : 12,
+      "baseline_window_days" : 28,
+      "deviation_c" : -0.05,
+      "sample_count" : 1,
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
+      "unit" : "degC"
+    }
+  },
+  "schema_version" : "1.0",
+  "state_of_mind" : [
+
+  ],
+  "timezone" : "Europe/Berlin",
+  "unavailable_categories" : [
+
+  ],
+  "workouts" : [
+    {
+      "active_energy_kcal" : 220,
+      "avg_hr" : 118,
+      "duration_minutes" : 45,
+      "duration_seconds" : 2700,
+      "end_date" : "2026-05-10T16:45:00Z",
+      "has_route" : false,
+      "id" : "00000000-0000-4000-8000-000000000003",
+      "max_hr" : 151,
+      "start_date" : "2026-05-10T16:00:00Z",
+      "type" : "traditional_strength_training"
+    }
+  ]
+}

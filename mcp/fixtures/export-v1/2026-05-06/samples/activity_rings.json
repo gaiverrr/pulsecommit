@@ -1,0 +1,87 @@
+{
+  "category" : "activity_rings",
+  "samples" : [
+    {
+      "categoryId" : "activity_rings.stand",
+      "endDate" : "2026-05-06T06:56:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T06:50:00Z",
+      "unit" : "min",
+      "value" : 6
+    },
+    {
+      "categoryId" : "activity_rings.stand",
+      "endDate" : "2026-05-06T08:55:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T08:50:00Z",
+      "unit" : "min",
+      "value" : 5
+    },
+    {
+      "categoryId" : "activity_rings.exercise",
+      "endDate" : "2026-05-06T10:25:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T10:10:00Z",
+      "unit" : "min",
+      "value" : 15
+    },
+    {
+      "categoryId" : "activity_rings.stand",
+      "endDate" : "2026-05-06T10:54:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T10:50:00Z",
+      "unit" : "min",
+      "value" : 4
+    },
+    {
+      "categoryId" : "activity_rings.stand",
+      "endDate" : "2026-05-06T12:56:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T12:50:00Z",
+      "unit" : "min",
+      "value" : 6
+    },
+    {
+      "categoryId" : "activity_rings.stand",
+      "endDate" : "2026-05-06T14:55:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T14:50:00Z",
+      "unit" : "min",
+      "value" : 5
+    },
+    {
+      "categoryId" : "activity_rings.exercise",
+      "endDate" : "2026-05-06T16:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:00:00Z",
+      "unit" : "min",
+      "value" : 60
+    },
+    {
+      "categoryId" : "activity_rings.stand",
+      "endDate" : "2026-05-06T16:54:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T16:50:00Z",
+      "unit" : "min",
+      "value" : 4
+    },
+    {
+      "categoryId" : "activity_rings.stand",
+      "endDate" : "2026-05-06T18:56:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T18:50:00Z",
+      "unit" : "min",
+      "value" : 6
+    }
+  ],
+  "schema_version" : "1.0"
+}

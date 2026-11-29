@@ -1,0 +1,102 @@
+{
+  "app_version" : "1.0.2",
+  "date" : "2026-05-05",
+  "device" : "Fixture iPhone",
+  "generated_at" : "2026-05-08T05:30:00Z",
+  "latest_sample_at" : "2026-05-06T05:05:00Z",
+  "metrics" : {
+    "active_energy" : {
+      "total" : 272,
+      "unit" : "kcal"
+    },
+    "activity_rings" : {
+      "exercise_minutes" : 15,
+      "stand_hours" : 0.6,
+      "unit" : "mixed"
+    },
+    "distance_walking_running" : {
+      "total" : 4.69,
+      "unit" : "km"
+    },
+    "heart_rate" : {
+      "avg" : 75,
+      "max" : 83,
+      "unit" : "count/min"
+    },
+    "hrv_sdnn" : {
+      "avg" : 52,
+      "sample_count" : 3,
+      "unit" : "ms"
+    },
+    "nutrition" : {
+      "caffeine_mg" : 95,
+      "carbs_g" : 210,
+      "energy_kcal" : 1940,
+      "fat_g" : 65,
+      "fiber_g" : 23,
+      "protein_g" : 104,
+      "sugar_g" : 37,
+      "unit" : "mixed",
+      "water_ml" : 1080
+    },
+    "respiratory_rate" : {
+      "sample_count" : 13,
+      "sleep_avg" : 14.1,
+      "unit" : "breaths/min"
+    },
+    "resting_heart_rate" : {
+      "unit" : "bpm",
+      "value" : 51
+    },
+    "sleep" : {
+      "duration_minutes" : 448,
+      "sleep_end" : "2026-05-05T04:55:00Z",
+      "sleep_start" : "2026-05-04T21:20:00Z",
+      "stage_awake" : 7,
+      "stage_core" : 298,
+      "stage_deep" : 75,
+      "stage_rem" : 75,
+      "unit" : "min"
+    },
+    "state_of_mind" : {
+      "avg_valence" : 0.45,
+      "count" : 1,
+      "unit" : "entries"
+    },
+    "steps" : {
+      "total" : 6568,
+      "unit" : "count"
+    },
+    "wrist_temperature" : {
+      "avg_c" : 36.2,
+      "baseline_c" : 36.21,
+      "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
+      "baseline_minimum_nights" : 5,
+      "baseline_nights" : 7,
+      "baseline_window_days" : 28,
+      "deviation_c" : -0.01,
+      "sample_count" : 1,
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
+      "unit" : "degC"
+    }
+  },
+  "schema_version" : "1.0",
+  "state_of_mind" : [
+    {
+      "labels" : [
+        "label_3",
+        "label_12"
+      ],
+      "time" : "2026-05-05T19:00:00Z",
+      "valence" : 0.45
+    }
+  ],
+  "timezone" : "Europe/Berlin",
+  "unavailable_categories" : [
+
+  ],
+  "workouts" : [
+
+  ]
+}

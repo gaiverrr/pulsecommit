@@ -1,0 +1,25 @@
+{
+  "category" : "workouts",
+  "samples" : [
+    {
+      "categoryId" : "workouts",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "workout" : {
+        "activeEnergyKcal" : 220,
+        "avgHeartRate" : 118,
+        "durationMinutes" : 45,
+        "durationSeconds" : 2700,
+        "endDate" : "2026-05-10T16:45:00Z",
+        "id" : "00000000-0000-4000-8000-000000000003",
+        "maxHeartRate" : 151,
+        "route" : [
+
+        ],
+        "startDate" : "2026-05-10T16:00:00Z",
+        "type" : "traditional_strength_training"
+      }
+    }
+  ],
+  "schema_version" : "1.0"
+}

@@ -1,0 +1,33 @@
+{
+  "category" : "hrv_sdnn",
+  "samples" : [
+    {
+      "categoryId" : "hrv_sdnn",
+      "endDate" : "2026-05-14T00:06:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T00:05:00Z",
+      "unit" : "ms",
+      "value" : 50
+    },
+    {
+      "categoryId" : "hrv_sdnn",
+      "endDate" : "2026-05-14T02:06:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T02:05:00Z",
+      "unit" : "ms",
+      "value" : 55
+    },
+    {
+      "categoryId" : "hrv_sdnn",
+      "endDate" : "2026-05-14T04:06:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T04:05:00Z",
+      "unit" : "ms",
+      "value" : 40
+    }
+  ],
+  "schema_version" : "1.0"
+}

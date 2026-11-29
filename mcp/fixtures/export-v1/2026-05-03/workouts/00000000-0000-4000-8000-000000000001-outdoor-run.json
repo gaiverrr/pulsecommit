@@ -1,0 +1,54 @@
+{
+  "active_energy_kcal" : 410,
+  "average_pace_seconds_per_km" : 367.741935,
+  "avg_hr" : 152,
+  "distance_km" : 6.2,
+  "distance_meters" : 6200,
+  "duration_minutes" : 38,
+  "duration_seconds" : 2280,
+  "end_date" : "2026-05-03T06:08:00Z",
+  "has_route" : true,
+  "id" : "00000000-0000-4000-8000-000000000001",
+  "max_hr" : 174,
+  "recorded_intervals" : [
+    {
+      "duration_seconds" : 380,
+      "end_date" : "2026-05-03T05:36:20Z",
+      "kind" : "lap",
+      "start_date" : "2026-05-03T05:30:00Z"
+    },
+    {
+      "duration_seconds" : 380,
+      "end_date" : "2026-05-03T05:42:40Z",
+      "kind" : "lap",
+      "start_date" : "2026-05-03T05:36:20Z"
+    },
+    {
+      "duration_seconds" : 380,
+      "end_date" : "2026-05-03T05:49:00Z",
+      "kind" : "lap",
+      "start_date" : "2026-05-03T05:42:40Z"
+    },
+    {
+      "duration_seconds" : 380,
+      "end_date" : "2026-05-03T05:55:20Z",
+      "kind" : "lap",
+      "start_date" : "2026-05-03T05:49:00Z"
+    },
+    {
+      "duration_seconds" : 380,
+      "end_date" : "2026-05-03T06:01:40Z",
+      "kind" : "lap",
+      "start_date" : "2026-05-03T05:55:20Z"
+    },
+    {
+      "duration_seconds" : 380,
+      "end_date" : "2026-05-03T06:08:00Z",
+      "kind" : "lap",
+      "start_date" : "2026-05-03T06:01:40Z"
+    }
+  ],
+  "schema_version" : "1.0",
+  "start_date" : "2026-05-03T05:30:00Z",
+  "type" : "outdoor_run"
+}
