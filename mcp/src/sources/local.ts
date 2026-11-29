@@ -106,7 +106,7 @@ export class LocalSource implements ExportSource {
     } catch {
       return undefined;
     }
-    return isInside(root, real) ? real : undefined;
+    return real === candidate && isInside(root, real) ? real : undefined;
   }
 
   private async resolveDataRoot(): Promise<string> {

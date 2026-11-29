@@ -47,6 +47,9 @@ export async function loadDay(source: ExportSource, date: string): Promise<DayLo
   const version = checkSchemaVersion(raw.schema_version);
   if (version.status === 'invalid') return { status: 'invalid', date, path: file, reason: version.reason };
   if (version.status === 'unsupported') return { status: 'unsupported', date, version: version.version };
+  if (raw.date !== date) {
+    return { status: 'invalid', date, path: file, reason: `its date field ${JSON.stringify(raw.date ?? null)} does not match the folder name` };
+  }
 
   const metrics = raw.metrics === undefined ? {} : raw.metrics;
   const workouts = recordArray(raw.workouts);

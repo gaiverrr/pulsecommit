@@ -6,7 +6,7 @@ import { addDays, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, month
 import type { ToolContext } from './context.js';
 
 export const DAILY_METRICS_DESCRIPTION =
-  'One or more metrics (category.key names from get_overview) over a date range as one table, one row per day or per ISO week or month, with per-metric stats and coverage (missing, partial, unavailable days). Use this instead of repeated get_day calls. Sums daily totals and averages the rest.';
+  'One or more metrics (category.key names from get_overview) over a date range as one table, one row per day or per ISO week or month, with per-metric stats and coverage (missing, partial, unavailable days). Use this instead of repeated get_day calls. Buckets sum daily totals, take the max of maxima and average the rest.';
 
 export const MAX_DAY_ROWS = 366;
 export const MAX_RANGE_DAYS = 3660;
@@ -71,6 +71,9 @@ function resolveRange(args: DailyMetricsArgs, days: string[], notes: string[]): 
   } else if (args.start_date !== undefined) {
     start = parseDateArgument(args.start_date, days, 'start_date');
     end = daysGiven ? addDays(start, length - 1) : parseDateArgument('latest', days, 'end_date');
+    if (start > end) {
+      throw new ToolError('invalid_date', `start_date ${start} is after the latest exported day ${end}.`, 'Use a start_date on or before the latest exported day, or pass days or end_date.');
+    }
   } else {
     end = parseDateArgument(args.end_date ?? 'latest', days, 'end_date');
     start = addDays(end, -(length - 1));
@@ -138,6 +141,8 @@ function cellValue(metric: ResolvedMetric, load: Extract<DayLoad, { status: 'ok'
 
 function aggregate(values: number[], aggregation: string): number | null {
   if (values.length === 0) return null;
+  if (aggregation === 'max') return Math.max(...values);
+  if (aggregation === 'min') return Math.min(...values);
   const total = values.reduce((a, b) => a + b, 0);
   return round(aggregation === 'sum' ? total : total / values.length);
 }
@@ -179,6 +184,7 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       unsupported.push(date);
       if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);
       if (load.status === 'unsupported') warnings.push(`${date}: export schema ${load.version} is not supported.`);
+      if (load.status === 'missing') warnings.push(`${date}/summary.json disappeared while it was being read.`);
       cells.push({ date, load, partial: false, values: metrics.map(() => null) });
       continue;
     }
@@ -239,12 +245,14 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       columns: ['period', 'start', 'end', ...metrics.map((m) => m.name), ...metrics.map((m) => `${m.name}.days_present`), 'partial_days'],
       units: [null, null, null, ...units, ...metrics.map(() => 'days'), 'days'],
       rows: [...buckets.entries()].map(([label, list]) => {
-        const present = metrics.map((_, i) => list.filter(counts).map((c) => c.values[i]).filter((v): v is number => typeof v === 'number'));
+        const present = metrics.map((_, i) => list.filter(counts).map((c) => c.values[i]).filter((v) => v !== null && v !== undefined));
         return [
           label,
           list[0]?.date,
           list[list.length - 1]?.date,
-          ...metrics.map((m, i) => (m.info.type === 'number' ? aggregate(present[i] ?? [], m.info.aggregation) : null)),
+          ...metrics.map((m, i) =>
+            m.info.type === 'number' ? aggregate((present[i] ?? []).filter((v): v is number => typeof v === 'number'), m.info.aggregation) : null,
+          ),
           ...present.map((p) => p.length),
           list.filter((c) => c.partial).length,
         ];

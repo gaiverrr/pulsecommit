@@ -1,5 +1,5 @@
 export type ValueType = 'number' | 'string' | 'timestamp';
-export type Aggregation = 'sum' | 'mean' | 'none';
+export type Aggregation = 'sum' | 'mean' | 'max' | 'min' | 'none';
 
 export interface KeySpec {
   unit: string | null;
@@ -16,6 +16,7 @@ export interface CategorySpec {
 
 const sum = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'sum' });
 const mean = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'mean' });
+const max = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'max' });
 const text: KeySpec = { unit: null, type: 'string', aggregation: 'none' };
 const timestamp: KeySpec = { unit: null, type: 'timestamp', aggregation: 'none' };
 
@@ -28,7 +29,7 @@ export const CATALOG: Record<string, CategorySpec> = {
     exportedUnit: 'mixed',
     keys: { stand_hours: sum('h'), exercise_minutes: sum('min') },
   },
-  heart_rate: { unit: 'bpm', exportedUnit: 'count/min', keys: { avg: mean('bpm'), max: mean('bpm') } },
+  heart_rate: { unit: 'bpm', exportedUnit: 'count/min', keys: { avg: mean('bpm'), max: max('bpm') } },
   resting_heart_rate: { unit: 'bpm', exportedUnit: 'bpm', keys: { value: mean('bpm') } },
   hrv_sdnn: { unit: 'ms', exportedUnit: 'ms', keys: { avg: mean('ms'), sample_count: mean('count') } },
   vo2_max: { unit: 'ml/kg·min', exportedUnit: 'ml/kg·min', keys: { value: mean('ml/kg·min') } },

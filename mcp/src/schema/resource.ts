@@ -32,7 +32,7 @@ export function schemaMarkdown(): string {
     '',
     '## Metrics',
     '',
-    'Names are `category.key`. Units are keyed by category: `heart_rate` is exported as `count/min` and reported as `bpm`. Aggregation is how week and month buckets combine days: sum for daily totals, mean otherwise. Timestamps are shown in the day timezone with its offset.',
+    'Names are `category.key`. Units are keyed by category: `heart_rate` is exported as `count/min` and reported as `bpm`. Aggregation is how week and month buckets combine days: sum for daily totals, max for daily maxima, min for daily minima, mean otherwise. Timestamps are shown in the day timezone with its offset.',
     '',
     '| Metric | Unit | Type | Aggregation |',
     '|---|---|---|---|',

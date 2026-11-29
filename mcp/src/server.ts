@@ -63,7 +63,7 @@ export function createServer(options: ServerOptions): McpServer {
   server.registerTool(
     'get_overview',
     { description: OVERVIEW_DESCRIPTION, inputSchema: z.strictObject({}), annotations },
-    () => run('get_overview', 'The export has too many metrics to list; report this as a bug.', () => getOverview(ctx)),
+    () => run('get_overview', 'Raise PULSECOMMIT_MAX_RESULT_CHARS (default 40000). If it is already at the default, report this as a bug.', () => getOverview(ctx)),
   );
 
   server.registerTool(
