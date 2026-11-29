@@ -1,0 +1,58 @@
+name: mcp-release
+
+on:
+  push:
+    tags:
+      - 'mcp-v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: mcp-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - name: Refuse to publish while the package is private
+        run: |
+          node -e '
+            const pkg = require("./package.json");
+            if (pkg.private === true) {
+              console.error("mcp/package.json has \"private\": true. The first npm publish waits for owner approval: set \"private\" to false in a reviewed PR, then push the tag again.");
+              process.exit(1);
+            }
+          '
+      - name: Check that the tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "mcp-v$VERSION" ]; then
+            echo "Tag $TAG does not match mcp/package.json version $VERSION (expected mcp-v$VERSION)." >&2
+            exit 1
+          fi
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
