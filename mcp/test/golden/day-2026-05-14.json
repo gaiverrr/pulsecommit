@@ -1,0 +1,216 @@
+{
+  "date": "2026-05-14",
+  "timezone": "Europe/Berlin",
+  "partial": true,
+  "schema_version": "1.0",
+  "generated_at": "2026-05-14T18:30:00+02:00",
+  "latest_sample_at": "2026-05-14T16:59:00+02:00",
+  "device": "Fixture iPhone",
+  "metrics": {
+    "active_energy": {
+      "total": {
+        "value": 205,
+        "unit": "kcal"
+      }
+    },
+    "activity_rings": {
+      "exercise_minutes": {
+        "value": 15,
+        "unit": "min"
+      },
+      "stand_hours": {
+        "value": 0.4,
+        "unit": "h"
+      }
+    },
+    "body_mass": {
+      "value": {
+        "value": 77.9,
+        "unit": "kg"
+      }
+    },
+    "distance_walking_running": {
+      "total": {
+        "value": 3.13,
+        "unit": "km"
+      }
+    },
+    "heart_rate": {
+      "avg": {
+        "value": 73,
+        "unit": "bpm"
+      },
+      "max": {
+        "value": 84,
+        "unit": "bpm"
+      }
+    },
+    "hrv_sdnn": {
+      "avg": {
+        "value": 48,
+        "unit": "ms"
+      },
+      "sample_count": {
+        "value": 3,
+        "unit": "count"
+      }
+    },
+    "respiratory_rate": {
+      "sample_count": {
+        "value": 13,
+        "unit": "count"
+      },
+      "sleep_avg": {
+        "value": 14.2,
+        "unit": "breaths/min"
+      }
+    },
+    "resting_heart_rate": {
+      "value": {
+        "value": 54,
+        "unit": "bpm"
+      }
+    },
+    "sleep": {
+      "duration_minutes": {
+        "value": 448,
+        "unit": "min"
+      },
+      "sleep_end": {
+        "value": "2026-05-14T06:55:00+02:00",
+        "unit": null
+      },
+      "sleep_start": {
+        "value": "2026-05-13T23:20:00+02:00",
+        "unit": null
+      },
+      "stage_awake": {
+        "value": 7,
+        "unit": "min"
+      },
+      "stage_core": {
+        "value": 298,
+        "unit": "min"
+      },
+      "stage_deep": {
+        "value": 75,
+        "unit": "min"
+      },
+      "stage_rem": {
+        "value": 75,
+        "unit": "min"
+      }
+    },
+    "state_of_mind": {
+      "avg_valence": {
+        "value": -0.2,
+        "unit": "valence"
+      },
+      "count": {
+        "value": 1,
+        "unit": "entries"
+      }
+    },
+    "steps": {
+      "total": {
+        "value": 4472,
+        "unit": "count"
+      }
+    },
+    "wrist_temperature": {
+      "avg_c": {
+        "value": 36.2,
+        "unit": "degC"
+      },
+      "baseline_c": {
+        "value": 36.2,
+        "unit": "degC"
+      },
+      "baseline_method": {
+        "value": "pulsecommit_mean_of_previous_nights_same_source",
+        "unit": null
+      },
+      "baseline_minimum_nights": {
+        "value": 5,
+        "unit": "nights"
+      },
+      "baseline_nights": {
+        "value": 15,
+        "unit": "nights"
+      },
+      "baseline_window_days": {
+        "value": 28,
+        "unit": "days"
+      },
+      "deviation_c": {
+        "value": 0,
+        "unit": "degC"
+      },
+      "sample_count": {
+        "value": 1,
+        "unit": "count"
+      },
+      "source_bundle_id": {
+        "value": "app.pulsecommit.fixture.watch",
+        "unit": null
+      },
+      "source_name": {
+        "value": "Fixture Watch",
+        "unit": null
+      }
+    }
+  },
+  "workouts": {
+    "columns": [
+      "id",
+      "type",
+      "start",
+      "duration_min",
+      "distance_km",
+      "active_energy_kcal",
+      "avg_hr",
+      "max_hr",
+      "has_route"
+    ],
+    "units": [
+      null,
+      null,
+      null,
+      "min",
+      "km",
+      "kcal",
+      "bpm",
+      "bpm",
+      null
+    ],
+    "rows": []
+  },
+  "state_of_mind": [
+    {
+      "time": "2026-05-14T12:00:00+02:00",
+      "valence": -0.2,
+      "unit": "valence",
+      "labels": [
+        "label_9"
+      ]
+    }
+  ],
+  "unavailable_categories": [],
+  "sample_files": [
+    "active_energy",
+    "activity_rings",
+    "body_mass",
+    "distance_walking_running",
+    "heart_rate",
+    "hrv_sdnn",
+    "respiratory_rate",
+    "resting_heart_rate",
+    "sleep",
+    "state_of_mind",
+    "steps"
+  ],
+  "notes": [
+    "This day was exported before it ended; totals cover the day up to generated_at."
+  ],
+  "warnings": []
+}

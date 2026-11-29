@@ -1,0 +1,130 @@
+export type ValueType = 'number' | 'string' | 'timestamp';
+export type Aggregation = 'sum' | 'mean' | 'max' | 'min' | 'none';
+
+export interface KeySpec {
+  unit: string | null;
+  type: ValueType;
+  aggregation: Aggregation;
+}
+
+export interface CategorySpec {
+  unit: string | null;
+  exportedUnit: string;
+  wakeDated?: boolean;
+  keys: Record<string, KeySpec>;
+}
+
+const sum = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'sum' });
+const mean = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'mean' });
+const max = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'max' });
+const text: KeySpec = { unit: null, type: 'string', aggregation: 'none' };
+const timestamp: KeySpec = { unit: null, type: 'timestamp', aggregation: 'none' };
+
+export const CATALOG: Record<string, CategorySpec> = {
+  steps: { unit: 'count', exportedUnit: 'count', keys: { total: sum('count') } },
+  active_energy: { unit: 'kcal', exportedUnit: 'kcal', keys: { total: sum('kcal') } },
+  distance_walking_running: { unit: 'km', exportedUnit: 'km', keys: { total: sum('km') } },
+  activity_rings: {
+    unit: null,
+    exportedUnit: 'mixed',
+    keys: { stand_hours: sum('h'), exercise_minutes: sum('min') },
+  },
+  heart_rate: { unit: 'bpm', exportedUnit: 'count/min', keys: { avg: mean('bpm'), max: max('bpm') } },
+  resting_heart_rate: { unit: 'bpm', exportedUnit: 'bpm', keys: { value: mean('bpm') } },
+  hrv_sdnn: { unit: 'ms', exportedUnit: 'ms', keys: { avg: mean('ms'), sample_count: mean('count') } },
+  vo2_max: { unit: 'ml/kg·min', exportedUnit: 'ml/kg·min', keys: { value: mean('ml/kg·min') } },
+  respiratory_rate: {
+    unit: 'breaths/min',
+    exportedUnit: 'breaths/min',
+    wakeDated: true,
+    keys: { sleep_avg: mean('breaths/min'), sample_count: mean('count') },
+  },
+  sleep: {
+    unit: 'min',
+    exportedUnit: 'min',
+    wakeDated: true,
+    keys: {
+      duration_minutes: mean('min'),
+      stage_deep: mean('min'),
+      stage_rem: mean('min'),
+      stage_core: mean('min'),
+      stage_awake: mean('min'),
+      sleep_start: timestamp,
+      sleep_end: timestamp,
+    },
+  },
+  body_mass: { unit: 'kg', exportedUnit: 'kg', keys: { value: mean('kg') } },
+  wrist_temperature: {
+    unit: 'degC',
+    exportedUnit: 'degC',
+    wakeDated: true,
+    keys: {
+      avg_c: mean('degC'),
+      baseline_c: mean('degC'),
+      deviation_c: mean('degC'),
+      sample_count: mean('count'),
+      baseline_nights: mean('nights'),
+      baseline_window_days: mean('days'),
+      baseline_minimum_nights: mean('nights'),
+      baseline_method: text,
+      source_name: text,
+      source_bundle_id: text,
+    },
+  },
+  nutrition: {
+    unit: null,
+    exportedUnit: 'mixed',
+    keys: {
+      energy_kcal: sum('kcal'),
+      protein_g: sum('g'),
+      carbs_g: sum('g'),
+      fat_g: sum('g'),
+      fiber_g: sum('g'),
+      sugar_g: sum('g'),
+      water_ml: sum('mL'),
+      caffeine_mg: sum('mg'),
+    },
+  },
+  state_of_mind: {
+    unit: null,
+    exportedUnit: 'entries',
+    keys: { count: sum('entries'), avg_valence: mean('valence') },
+  },
+  workouts: { unit: 'workouts', exportedUnit: 'workouts', keys: { count: sum('workouts') } },
+};
+
+export interface MetricInfo extends KeySpec {
+  known: boolean;
+}
+
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+export function inferType(value: unknown): ValueType {
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'string' && ISO_UTC.test(value)) return 'timestamp';
+  return 'string';
+}
+
+export function metricInfo(category: string, key: string, exportedUnit?: unknown, sample?: unknown): MetricInfo {
+  const spec = CATALOG[category];
+  const keySpec = spec?.keys[key];
+  if (keySpec) return { ...keySpec, known: true };
+  const type = inferType(sample);
+  let unit: string | null = null;
+  if (type === 'number') {
+    if (spec) unit = spec.unit;
+    else if (typeof exportedUnit === 'string' && exportedUnit !== 'mixed') unit = exportedUnit;
+  }
+  return { unit, type, aggregation: type === 'number' ? 'mean' : 'none', known: false };
+}
+
+export function catalogMetricNames(): string[] {
+  return Object.entries(CATALOG).flatMap(([category, spec]) =>
+    Object.keys(spec.keys).map((key) => `${category}.${key}`),
+  );
+}
+
+export const WORKOUT_COLUMNS = {
+  columns: ['id', 'type', 'start', 'duration_min', 'distance_km', 'active_energy_kcal', 'avg_hr', 'max_hr', 'has_route'],
+  units: [null, null, null, 'min', 'km', 'kcal', 'bpm', 'bpm', null],
+} as const;

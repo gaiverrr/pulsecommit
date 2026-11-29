@@ -51,6 +51,7 @@ These override the body of the spec wherever they disagree. Line numbers refer t
 14. Runtime dependencies are exactly `@modelcontextprotocol/server` and `zod`; read every mention of `@modelcontextprotocol/sdk` as the v2 server package.
 15. The `stale-v1` fixture stays as a guard: it proves the server ignores stale `workouts/*.json` and sample files that the summary does not list.
 16. An unzipped Telegram ZIP is not a documented source (decision 8). The `--version` acceptance check runs the built binary or an `npm pack` tarball, not `npx -y pulsecommit-mcp`.
+17. Aggregation types are `sum`, `mean`, `max` and `min`. Max-type keys such as `heart_rate.max` take the maximum of the daily values in week and month buckets and have no `sum` in stats; min-type keys take the minimum. Section 2.5's "sum or mean" reads as this list.
 
 ---
 

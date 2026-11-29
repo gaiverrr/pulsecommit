@@ -1,0 +1,213 @@
+{
+  "range": {
+    "start": "2026-05-01",
+    "end": "2026-05-14",
+    "days": 14
+  },
+  "granularity": "day",
+  "columns": [
+    "date",
+    "steps.total",
+    "sleep.duration_minutes",
+    "sleep.sleep_start",
+    "vo2_max.value",
+    "partial"
+  ],
+  "units": [
+    null,
+    "count",
+    "min",
+    null,
+    "ml/kg·min",
+    null
+  ],
+  "rows": [
+    [
+      "2026-05-01",
+      6056,
+      448,
+      "23:15",
+      null,
+      false
+    ],
+    [
+      "2026-05-02",
+      5934,
+      448,
+      "23:20",
+      null,
+      false
+    ],
+    [
+      "2026-05-03",
+      6312,
+      448,
+      "23:25",
+      44.6,
+      false
+    ],
+    [
+      "2026-05-04",
+      6190,
+      448,
+      "23:15",
+      null,
+      false
+    ],
+    [
+      "2026-05-05",
+      6568,
+      448,
+      "23:20",
+      null,
+      false
+    ],
+    [
+      "2026-05-06",
+      6446,
+      448,
+      "23:25",
+      null,
+      false
+    ],
+    [
+      "2026-05-07",
+      6824,
+      448,
+      "23:15",
+      null,
+      false
+    ],
+    [
+      "2026-05-08",
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      "2026-05-09",
+      6580,
+      448,
+      "23:25",
+      null,
+      false
+    ],
+    [
+      "2026-05-10",
+      6458,
+      448,
+      "23:15",
+      45.1,
+      false
+    ],
+    [
+      "2026-05-11",
+      6336,
+      448,
+      "23:20",
+      null,
+      false
+    ],
+    [
+      "2026-05-12",
+      4428,
+      448,
+      "23:25",
+      null,
+      false
+    ],
+    [
+      "2026-05-13",
+      6092,
+      null,
+      null,
+      null,
+      false
+    ],
+    [
+      "2026-05-14",
+      4472,
+      448,
+      "23:20",
+      null,
+      true
+    ]
+  ],
+  "stats": {
+    "columns": [
+      "metric",
+      "unit",
+      "aggregation",
+      "n",
+      "mean",
+      "min",
+      "max",
+      "sum",
+      "first",
+      "last"
+    ],
+    "rows": [
+      [
+        "steps.total",
+        "count",
+        "sum",
+        13,
+        6053.54,
+        4428,
+        6824,
+        78696,
+        6056,
+        4472
+      ],
+      [
+        "sleep.duration_minutes",
+        "min",
+        "mean",
+        12,
+        448,
+        448,
+        448,
+        null,
+        448,
+        448
+      ],
+      [
+        "vo2_max.value",
+        "ml/kg·min",
+        "mean",
+        2,
+        44.85,
+        44.6,
+        45.1,
+        null,
+        44.6,
+        45.1
+      ]
+    ]
+  },
+  "coverage": {
+    "days_expected": 14,
+    "days_exported": 13,
+    "missing_days": [
+      "2026-05-08"
+    ],
+    "partial_days": [
+      "2026-05-14"
+    ],
+    "unavailable": {
+      "vo2_max": [
+        "2026-05-09"
+      ]
+    },
+    "unsupported_schema": []
+  },
+  "notes": [
+    "sleep.sleep_start and sleep.sleep_end are local HH:MM in each day's timezone and have no statistics.",
+    "A null on an exported day means the key is absent: no data that day, or the category was off in the export. The export does not tell these apart.",
+    "sleep values are dated by wake time: a night belongs to the morning it ended.",
+    "Partial days are counted in stats and buckets; pass exclude_partial: true to leave them out."
+  ],
+  "warnings": []
+}
