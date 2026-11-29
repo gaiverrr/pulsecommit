@@ -6,6 +6,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { createServer } from '../src/server.js';
 import { LocalSource } from '../src/sources/local.js';
+import type { ExportSource } from '../src/sources/source.js';
 
 export const MCP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FIXTURES = path.join(MCP_ROOT, 'fixtures');
@@ -26,9 +27,13 @@ export interface Harness {
 }
 
 export async function connect(dataPath: string, options: { subdir?: string; maxResultChars?: number } = {}): Promise<Harness> {
+  return connectSource(new LocalSource(dataPath, options.subdir), options);
+}
+
+export async function connectSource(source: ExportSource, options: { maxResultChars?: number } = {}): Promise<Harness> {
   const logs: string[] = [];
   const server = createServer({
-    source: new LocalSource(dataPath, options.subdir),
+    source,
     serverVersion: '0.0.0-test',
     maxResultChars: options.maxResultChars ?? 40_000,
     logger: (line) => logs.push(line),

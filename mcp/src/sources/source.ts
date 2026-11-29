@@ -6,7 +6,7 @@ export type JsonRead =
 export type DayFile = 'summary.json' | 'summary.md';
 
 export interface ExportSource {
-  readonly kind: 'local';
+  readonly kind: 'local' | 'github';
   readonly openWorld: boolean;
   describe(): Promise<string>;
   listDays(): Promise<string[]>;

@@ -2,17 +2,24 @@
 import { readFileSync } from 'node:fs';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { ConfigError, HELP_TEXT, parseConfig, type ServeConfig } from './config.js';
+import { ToolError } from './errors.js';
 import { createServer, stderrLogger } from './server.js';
+import { GitHubSource } from './sources/github.js';
 import { LocalSource } from './sources/local.js';
-import { SourceError } from './sources/source.js';
+import { type ExportSource, SourceError } from './sources/source.js';
 
 function packageVersion(): string {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
   return pkg.version;
 }
 
+function createSource(config: ServeConfig): ExportSource {
+  if (config.github) return new GitHubSource({ ...config.github, subdir: config.subdir });
+  return new LocalSource(config.path as string, config.subdir);
+}
+
 async function check(config: ServeConfig): Promise<number> {
-  const source = new LocalSource(config.path, config.subdir);
+  const source = createSource(config);
   try {
     const root = await source.describe();
     const days = await source.listDays();
@@ -20,11 +27,11 @@ async function check(config: ServeConfig): Promise<number> {
       stderrLogger(`no exported days in ${root}`);
       return 1;
     }
-    stderrLogger(`data folder: ${root}`);
+    stderrLogger(`${config.github ? 'data' : 'data folder'}: ${root}`);
     stderrLogger(`first day: ${days[0]}, last day: ${days[days.length - 1]}, days: ${days.length}`);
     return 0;
   } catch (error) {
-    if (error instanceof SourceError) {
+    if (error instanceof SourceError || error instanceof ToolError) {
       stderrLogger(`${error.message} ${error.hint}`);
       return 1;
     }
@@ -54,10 +61,10 @@ async function main(): Promise<number | undefined> {
     case 'check':
       return check(config);
     case 'serve': {
-      const source = new LocalSource(config.path, config.subdir);
+      const source = createSource(config);
       const server = createServer({ source, serverVersion: version, maxResultChars: config.maxResultChars });
       await server.connect(new StdioServerTransport());
-      stderrLogger(`serving ${config.path} over stdio`);
+      stderrLogger(`serving ${config.github ? `${config.github.repo} from api.github.com` : config.path} over stdio`);
       return undefined;
     }
   }
