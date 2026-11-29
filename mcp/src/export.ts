@@ -108,6 +108,32 @@ function invalidTimestamps(summary: Summary): number {
   return values.filter((v) => v !== undefined && v !== null && parseInstant(v) === undefined).length;
 }
 
+export const LOAD_CONCURRENCY = 6;
+
+export async function loadDays(source: ExportSource, dates: string[], concurrency = LOAD_CONCURRENCY): Promise<DayLoad[]> {
+  const results: DayLoad[] = new Array(dates.length);
+  let next = 0;
+  let failure: { error: unknown } | undefined;
+  const worker = async (): Promise<void> => {
+    while (!failure && next < dates.length) {
+      const index = next++;
+      try {
+        results[index] = await loadDay(source, dates[index] as string);
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), dates.length) }, worker));
+  if (failure) throw failure.error;
+  return results;
+}
+
+export async function loadDayMap(source: ExportSource, dates: string[]): Promise<Map<string, DayLoad>> {
+  const loads = await loadDays(source, dates);
+  return new Map(dates.map((date, i) => [date, loads[i] as DayLoad]));
+}
+
 export async function listDays(source: ExportSource): Promise<string[]> {
   try {
     return await source.listDays();

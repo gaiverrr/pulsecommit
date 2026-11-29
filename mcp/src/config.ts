@@ -1,4 +1,4 @@
-import { GITHUB_REF_PATTERN, GITHUB_REPO_PATTERN } from './sources/github.js';
+import { isValidGitHubRef, isValidGitHubRepo } from './sources/github.js';
 
 export const DEFAULT_MAX_RESULT_CHARS = 40_000;
 
@@ -61,7 +61,8 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv): Config {
     } else if (arg === '--help' || arg === '-h' || arg === '--version' || arg === '-v' || arg === '--check') {
       switches.add(arg);
     } else {
-      throw new ConfigError(`Unknown argument ${JSON.stringify(arg)}. Run pulsecommit-mcp --help.`);
+      if (!arg.startsWith('-')) throw new ConfigError('Unexpected positional argument. Run pulsecommit-mcp --help.');
+      throw new ConfigError(`Unknown option ${JSON.stringify(name)}. Run pulsecommit-mcp --help.`);
     }
   }
   if (switches.has('--help') || switches.has('-h')) return { mode: 'help' };
@@ -77,7 +78,7 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv): Config {
   }
   let github: GitHubConfig | undefined;
   if (githubRepo) {
-    if (!GITHUB_REPO_PATTERN.test(githubRepo)) {
+    if (!isValidGitHubRepo(githubRepo)) {
       throw new ConfigError(`PULSECOMMIT_GITHUB_REPO must look like owner/repo, got ${JSON.stringify(githubRepo)}.`);
     }
     const token = nonEmpty(env.PULSECOMMIT_GITHUB_TOKEN)?.trim();
@@ -85,7 +86,7 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv): Config {
       throw new ConfigError('PULSECOMMIT_GITHUB_TOKEN is empty. Set it to a fine-grained token with Contents: Read-only on that repository.');
     }
     const ref = flags.get('--github-ref') ?? nonEmpty(env.PULSECOMMIT_GITHUB_REF);
-    if (ref !== undefined && !GITHUB_REF_PATTERN.test(ref)) {
+    if (ref !== undefined && !isValidGitHubRef(ref)) {
       throw new ConfigError(`PULSECOMMIT_GITHUB_REF must be a branch or tag name, got ${JSON.stringify(ref)}.`);
     }
     github = { repo: githubRepo, token, ref };

@@ -135,7 +135,11 @@ describe('hints and CI', () => {
     const workflow = readFileSync(path.join(MCP_ROOT, '..', '.github', 'workflows', 'mcp-release.yml'), 'utf8');
     expect(workflow).toMatch(/^permissions:\n {2}contents: read\n {2}id-token: write\n/m);
     expect(workflow).toContain("- 'mcp-v*'");
+    expect(workflow).not.toMatch(/cache:/);
+    const onMain = workflow.indexOf('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
     const guard = workflow.indexOf('pkg.private === true');
+    expect(onMain).toBeGreaterThan(0);
+    expect(guard).toBeGreaterThan(onMain);
     const test = workflow.indexOf('run: npm test');
     const publish = workflow.indexOf('run: npm publish --provenance --access public');
     expect(guard).toBeGreaterThan(0);

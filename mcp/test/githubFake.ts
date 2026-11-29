@@ -63,7 +63,7 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 }
 
-export function fakeGitHub(root: string, options: { truncated?: boolean; defaultBranch?: string; mount?: string } = {}): FakeGitHub {
+export function fakeGitHub(root: string, options: { truncated?: boolean; defaultBranch?: string; mount?: string; extraItems?: Record<string, unknown>[] } = {}): FakeGitHub {
   let tree = buildNode(root);
   if (options.mount) {
     for (const segment of options.mount.split('/').reverse()) {
@@ -99,6 +99,7 @@ export function fakeGitHub(root: string, options: { truncated?: boolean; default
         if (headers['If-None-Match'] === etag) return new Response(null, { status: 304, headers: { etag } });
         const items: Record<string, unknown>[] = [];
         flatten(tree, '', items);
+        items.push(...(options.extraItems ?? []));
         return json({ sha: tree.sha, tree: options.truncated ? items.slice(0, 5) : items, truncated: options.truncated === true }, 200, { etag });
       }
       const subtree = url.match(/\/git\/trees\/([0-9a-f]{40})$/);

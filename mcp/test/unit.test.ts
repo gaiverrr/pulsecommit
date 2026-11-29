@@ -73,7 +73,9 @@ describe('config', () => {
     expect(() => parseConfig([], { PULSECOMMIT_GITHUB_REPO: 'o/r', PULSECOMMIT_GITHUB_TOKEN: 't', PULSECOMMIT_GITHUB_REF: '../main' })).toThrow(/branch or tag/);
     expect(() => parseConfig(['--github-token', 't'], { PULSECOMMIT_GITHUB_REPO: 'o/r' })).toThrow(/never from a flag/);
     expect(() => parseConfig([], { PULSECOMMIT_PATH: '/a', PULSECOMMIT_MAX_RESULT_CHARS: 'lots' })).toThrow(/MAX_RESULT_CHARS/);
-    expect(() => parseConfig(['--routes', 'on'], { PULSECOMMIT_PATH: '/a' })).toThrow(/Unknown argument/);
+    expect(() => parseConfig(['--routes', 'on'], { PULSECOMMIT_PATH: '/a' })).toThrow(/Unknown option "--routes"/);
+    expect(() => parseConfig(['--secret=abc123'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unknown option "--secret"\. Run/);
+    expect(() => parseConfig(['ghp_positional'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unexpected positional argument\. Run/);
     expect(() => parseConfig(['--path'], {})).toThrow(/needs a value/);
   });
 });

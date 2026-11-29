@@ -3,11 +3,20 @@ import { isCalendarDate } from '../time.js';
 import { type ExportSource, type JsonRead, SourceError } from './source.js';
 
 export const GITHUB_API = 'https://api.github.com';
-export const GITHUB_REPO_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
-export const GITHUB_REF_PATTERN = /^(?!\/)(?!.*\/\/)(?!.*\.\.)[A-Za-z0-9._/-]+$/;
 export const TREE_TTL_MS = 60_000;
 export const MAX_CONCURRENT_REQUESTS = 6;
 export const BLOB_CACHE_BYTES = 64 * 1024 * 1024;
+export const MAX_CACHED_SUBTREES = 2048;
+
+export function isValidGitHubRepo(value: string): boolean {
+  const match = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(value);
+  return match !== null && match[2] !== '.' && match[2] !== '..';
+}
+
+export function isValidGitHubRef(value: string): boolean {
+  if (!/^[A-Za-z0-9._/-]+$/.test(value) || value.includes('..')) return false;
+  return value.split('/').every((segment) => segment !== '' && segment !== '.');
+}
 
 const DAY_NAME = /^\d{4}-\d{2}-\d{2}$/;
 const CATEGORY_FILE = /^([a-z0-9_]+)\.json$/;
@@ -25,6 +34,8 @@ export interface GitHubSourceOptions {
   subdir?: string;
   fetch?: typeof fetch;
   now?: () => number;
+  blobCacheBytes?: number;
+  maxSubtrees?: number;
 }
 
 interface Entry {
@@ -83,6 +94,8 @@ export class GitHubSource implements ExportSource {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly limiter = new Limiter(MAX_CONCURRENT_REQUESTS);
+  private readonly blobCacheBytes: number;
+  private readonly maxSubtrees: number;
   private ref?: string;
   private refRequest?: Promise<string>;
   private snapshotRequest?: Promise<Snapshot>;
@@ -95,14 +108,16 @@ export class GitHubSource implements ExportSource {
   private blobBytes = 0;
 
   constructor(options: GitHubSourceOptions) {
-    if (!GITHUB_REPO_PATTERN.test(options.repo)) throw new Error('Invalid GitHub repository name.');
-    if (options.ref !== undefined && !GITHUB_REF_PATTERN.test(options.ref)) throw new Error('Invalid GitHub ref.');
+    if (!isValidGitHubRepo(options.repo)) throw new Error('Invalid GitHub repository name.');
+    if (options.ref !== undefined && !isValidGitHubRef(options.ref)) throw new Error('Invalid GitHub ref.');
     this.repo = options.repo;
     this.token = options.token;
     this.ref = options.ref;
     this.subdir = options.subdir;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.now = options.now ?? Date.now;
+    this.blobCacheBytes = options.blobCacheBytes ?? BLOB_CACHE_BYTES;
+    this.maxSubtrees = options.maxSubtrees ?? MAX_CACHED_SUBTREES;
   }
 
   async describe(): Promise<string> {
@@ -211,7 +226,7 @@ export class GitHubSource implements ExportSource {
     if (!this.refRequest) {
       this.refRequest = this.get(`/repos/${this.repoPath()}`).then((response) => {
         const branch = (response.body as { default_branch?: unknown })?.default_branch;
-        if (typeof branch !== 'string' || !GITHUB_REF_PATTERN.test(branch)) throw this.unexpectedResponse();
+        if (typeof branch !== 'string' || !isValidGitHubRef(branch)) throw this.unexpectedResponse();
         this.ref = branch;
         return branch;
       });
@@ -236,7 +251,11 @@ export class GitHubSource implements ExportSource {
 
   private subtree(sha: string): Promise<Dir> {
     const cached = this.subtrees.get(sha);
-    if (cached) return cached;
+    if (cached) {
+      this.subtrees.delete(sha);
+      this.subtrees.set(sha, cached);
+      return cached;
+    }
     const request = this.get(`/repos/${this.repoPath()}/git/trees/${sha}`).then((response) => {
       const tree = (response.body as { tree?: unknown })?.tree;
       if (!Array.isArray(tree)) throw this.unexpectedResponse();
@@ -244,6 +263,10 @@ export class GitHubSource implements ExportSource {
     });
     this.subtrees.set(sha, request);
     request.catch(() => this.subtrees.delete(sha));
+    for (const oldest of this.subtrees.keys()) {
+      if (this.subtrees.size <= this.maxSubtrees) break;
+      this.subtrees.delete(oldest);
+    }
     return request;
   }
 
@@ -330,11 +353,11 @@ export class GitHubSource implements ExportSource {
 
   private remember(sha: string, text: string): void {
     const size = Buffer.byteLength(text);
-    if (size > BLOB_CACHE_BYTES) return;
+    if (size > this.blobCacheBytes) return;
     this.blobs.set(sha, text);
     this.blobBytes += size;
     for (const [oldSha, oldText] of this.blobs) {
-      if (this.blobBytes <= BLOB_CACHE_BYTES) break;
+      if (this.blobBytes <= this.blobCacheBytes) break;
       this.blobs.delete(oldSha);
       this.blobBytes -= Buffer.byteLength(oldText);
     }
@@ -350,7 +373,7 @@ export class GitHubSource implements ExportSource {
       try {
         response = await this.fetchImpl(`${GITHUB_API}${path}`, {
           method: 'GET',
-          redirect: 'error',
+          redirect: 'manual',
           headers: {
             Accept: 'application/vnd.github+json',
             Authorization: `Bearer ${this.token}`,
@@ -361,6 +384,12 @@ export class GitHubSource implements ExportSource {
         });
       } catch {
         throw new SourceError('Cannot reach api.github.com.', 'Check the network connection, then try again.');
+      }
+      if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400 && response.status !== 304)) {
+        throw new SourceError(
+          `GitHub reports that ${this.repo} moved or was renamed.`,
+          'Update PULSECOMMIT_GITHUB_REPO to the new owner/repo. The server does not follow redirects.',
+        );
       }
       if (response.status === 304) return { status: 304, etag: response.headers.get('etag') ?? undefined, body: undefined };
       if (response.status !== 200) throw this.statusError(response, await response.text().catch(() => ''));

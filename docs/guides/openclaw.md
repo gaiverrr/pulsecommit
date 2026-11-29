@@ -82,4 +82,6 @@ openclaw mcp add pulsecommit \
 openclaw mcp doctor pulsecommit --probe
 ```
 
+While the OpenClaw Gateway is running, `mcp add` refuses until you pass `--no-probe`; stop the Gateway to probe.
+
 Source: [MCP registry CLI](https://docs.openclaw.ai/cli/mcp/registry). The GitHub API variant and the full setup are in the [MCP README](../../mcp/README.md#openclaw).

@@ -100,6 +100,8 @@ openclaw mcp add pulsecommit \
 openclaw mcp doctor pulsecommit --probe
 ```
 
+`mcp add` probes the server before saving. While the OpenClaw Gateway is running, `add` refuses until you pass `--no-probe`; stop the Gateway to probe.
+
 For the GitHub source, pass `--env PULSECOMMIT_GITHUB_REPO=you/health-export --env PULSECOMMIT_GITHUB_TOKEN=github_pat_...` instead.
 
 ### Hermes Agent
@@ -153,13 +155,19 @@ The local source never runs `git`. Pull the export repository on a schedule, for
 4. Pick an expiration and generate the token.
 5. Set `PULSECOMMIT_GITHUB_REPO=owner/repo` and `PULSECOMMIT_GITHUB_TOKEN=<token>` in the client config.
 
+Keep the token out of shell history. A command such as `claude mcp add --env PULSECOMMIT_GITHUB_TOKEN=...` or `openclaw mcp add --env ...` is saved in your shell history with the token in it. Instead, put the token in a file only you can read:
+
+- Claude Desktop and Cursor: edit the JSON config file directly, then `chmod 600` it.
+- Hermes: put it in `~/.hermes/.env` (`chmod 600 ~/.hermes/.env`) and reference it from `config.yaml` as shown above.
+- Claude Code and OpenClaw: if you used the CLI, remove the line from your shell history afterwards (in zsh or bash, edit `~/.zsh_history` or `~/.bash_history`), and check that the file the client saved it to is readable only by you.
+
 How it reads:
 
 - One tree request lists every path in the repository. The tree is reused for 60 seconds, then revalidated with `If-None-Match`.
-- Files are fetched by blob SHA, at most 6 requests at a time, and kept in memory (up to 64 MB). A repeated call makes no new file requests.
+- Files are fetched by blob SHA, up to 6 requests at a time, and kept in memory (up to 64 MB). Tools that span many days read up to 6 days at a time. A repeated call makes no new file requests.
 - If the tree is too large for one response (`truncated`), the server lists one folder at a time instead.
 - Rate limits are honoured with no automatic retry. A limit returns `github_rate_limited` with the reset time. HTTP 401, 403 and 404 return `github_auth`.
-- A cold year of data is one tree request plus up to one request per day, against GitHub's limit of 5,000 requests per hour for a token.
+- A cold year of data is one tree request plus up to one request per day, against GitHub's limit of 5,000 requests per hour for a token. Cold timing against a real repository has not been measured yet.
 
 ## Configuration
 

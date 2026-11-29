@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { loadDays } from '../src/export.js';
 import { GitHubSource, MAX_CONCURRENT_REQUESTS, TREE_TTL_MS } from '../src/sources/github.js';
+import type { ExportSource } from '../src/sources/source.js';
 import { connectSource, errorCode, EXPORT_V1, FIXTURES, MCP_ROOT, type ToolCall } from './helpers.js';
 import { FAKE_REPO, FAKE_TOKEN, type FakeGitHub, fakeGitHub } from './githubFake.js';
 
@@ -106,7 +108,7 @@ describe('requests', () => {
       expect(r.method).toBe('GET');
       expect(new URL(r.url).origin).toBe('https://api.github.com');
       expect(r.url).not.toContain(FAKE_TOKEN);
-      expect(r.redirect).toBe('error');
+      expect(r.redirect).toBe('manual');
       expect(r.headers.Authorization).toBe(`Bearer ${FAKE_TOKEN}`);
       const others = Object.entries(r.headers).filter(([k]) => k !== 'Authorization');
       expect(JSON.stringify(others)).not.toContain(FAKE_TOKEN);
@@ -310,3 +312,147 @@ describe('the token never leaks', () => {
     }
   });
 });
+
+function delayed(fake: FakeGitHub, ms = 5): { fetch: typeof fetch; peak: () => number } {
+  let active = 0;
+  let peak = 0;
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    active++;
+    peak = Math.max(peak, active);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      return await fake.fetch(input, init);
+    } finally {
+      active--;
+    }
+  }) as typeof fetch;
+  return { fetch: fetchImpl, peak: () => peak };
+}
+
+describe('tools load days in parallel', () => {
+  for (const [tool, args] of [
+    ['get_overview', {}],
+    ['get_daily_metrics', { metrics: ['steps.total'], ...FULL }],
+    ['list_workouts', FULL],
+    ['get_workout', { id: '00000000' }],
+  ] as [string, Record<string, unknown>][]) {
+    test(`${tool} reads summaries with more than one and at most ${MAX_CONCURRENT_REQUESTS} requests in flight`, async () => {
+      const fake = fakeGitHub(EXPORT_V1);
+      const slow = delayed(fake);
+      const h = await connectSource(new GitHubSource({ repo: FAKE_REPO, token: FAKE_TOKEN, fetch: slow.fetch }));
+      await h.call(tool, args);
+      expect(fake.count('blob')).toBeGreaterThan(1);
+      expect(slow.peak()).toBeGreaterThan(1);
+      expect(slow.peak()).toBeLessThanOrEqual(MAX_CONCURRENT_REQUESTS);
+      await h.close();
+    });
+  }
+
+  test('a rate-limit error stops further blob requests', async () => {
+    const fake = fakeGitHub(EXPORT_V1);
+    fake.respond = (r) => (r.url.includes('/git/blobs/') ? status(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1798761600' }) : undefined);
+    const slow = delayed(fake);
+    const h = await connectSource(new GitHubSource({ repo: FAKE_REPO, token: FAKE_TOKEN, fetch: slow.fetch }));
+    const r = await h.call('get_daily_metrics', { metrics: ['steps.total'], ...FULL });
+    expect(errorCode(r)).toBe('github_rate_limited');
+    expect(fake.count('blob')).toBeLessThanOrEqual(MAX_CONCURRENT_REQUESTS);
+    expect(fake.count('blob')).toBeLessThan(13);
+    await h.close();
+  });
+
+  test('loadDays keeps the order of the dates and stops dispatching after the first rejection', async () => {
+    const started: string[] = [];
+    const stub = (fail: string | undefined): ExportSource => ({
+      kind: 'local',
+      openWorld: false,
+      describe: async () => 'stub',
+      listDays: async () => [],
+      readText: async () => undefined,
+      listSampleCategories: async () => [],
+      readSamples: async () => ({ kind: 'missing' }),
+      readJson: async (date: string) => {
+        started.push(date);
+        await new Promise((resolve) => setTimeout(resolve, date === fail ? 1 : 20 - Number(date.slice(-2))));
+        if (date === fail) throw new Error('boom');
+        return { kind: 'missing' };
+      },
+    });
+    const dates = Array.from({ length: 12 }, (_, i) => `2026-05-${String(i + 1).padStart(2, '0')}`);
+    const loads = await loadDays(stub(undefined), dates, 3);
+    expect(loads.map((l) => l.date)).toEqual(dates);
+    started.length = 0;
+    await expect(loadDays(stub('2026-05-01'), dates, 3)).rejects.toThrow('boom');
+    expect(started).toEqual(['2026-05-01', '2026-05-02', '2026-05-03']);
+  });
+});
+
+describe('tree hygiene and caches', () => {
+  const sha = 'a'.repeat(40);
+  test('symlink entries and paths with dot segments are dropped', async () => {
+    const fake = fakeGitHub(EXPORT_V1, {
+      extraItems: [
+        { path: '2026-05-01/samples/linked.json', mode: '120000', type: 'blob', sha },
+        { path: '2026-05-20', mode: '040000', type: 'tree', sha },
+        { path: '2026-05-20/summary.json', mode: '120000', type: 'blob', sha },
+        { path: '../2026-05-21/summary.json', mode: '100644', type: 'blob', sha },
+        { path: '2026-05-22/../2026-05-22/summary.json', mode: '100644', type: 'blob', sha },
+        { path: '2026-05-01/samples/./dot.json', mode: '100644', type: 'blob', sha },
+      ],
+    });
+    const s = source(fake);
+    expect(await s.listDays()).toEqual((await source(fakeGitHub(EXPORT_V1)).listDays()));
+    expect(await s.listSampleCategories('2026-05-01')).not.toContain('linked');
+    expect(await s.listSampleCategories('2026-05-01')).not.toContain('dot');
+    expect(await s.readSamples('2026-05-01', 'linked')).toEqual({ kind: 'missing' });
+  });
+
+  test('the blob cache evicts the least recently used file past its cap', async () => {
+    const fake = fakeGitHub(EXPORT_V1);
+    const sizes = ['2026-05-01', '2026-05-02'].map((d) => readFileSync(path.join(EXPORT_V1, d, 'summary.json')).length);
+    const s = new GitHubSource({ repo: FAKE_REPO, token: FAKE_TOKEN, fetch: fake.fetch, blobCacheBytes: Math.max(...sizes) + 1 });
+    await s.readJson('2026-05-01', 'summary.json');
+    await s.readJson('2026-05-02', 'summary.json');
+    fake.reset();
+    await s.readJson('2026-05-02', 'summary.json');
+    expect(fake.count('blob')).toBe(0);
+    await s.readJson('2026-05-01', 'summary.json');
+    expect(fake.count('blob')).toBe(1);
+  });
+
+  test('the truncated-mode subtree cache is capped and still reads correctly', async () => {
+    const fake = fakeGitHub(EXPORT_V1, { truncated: true });
+    const s = new GitHubSource({ repo: FAKE_REPO, token: FAKE_TOKEN, fetch: fake.fetch, maxSubtrees: 2 });
+    const days = await s.listDays();
+    expect(days).toHaveLength(13);
+    const before = fake.count('subtree');
+    expect((await s.readJson('2026-05-01', 'summary.json')).kind).toBe('ok');
+    expect(fake.count('subtree')).toBeGreaterThan(before);
+  });
+
+  test('a redirect says the repository moved and is never followed', async () => {
+    const fake = fakeGitHub(EXPORT_V1);
+    fake.respond = () => new Response(null, { status: 301, headers: { location: 'https://api.github.com/repositories/1' } });
+    const h = await connectSource(source(fake));
+    const r = await h.call('get_overview');
+    expect(errorCode(r)).toBe('source_unreachable');
+    expect((r.json.error as any).message).toContain('moved or was renamed');
+    expect((r.json.error as any).hint).toContain('PULSECOMMIT_GITHUB_REPO');
+    expect(fake.requests).toHaveLength(1);
+    await h.close();
+  });
+
+  test('repository names and refs with dot segments are rejected', async () => {
+    const { parseConfig } = await import('../src/config.js');
+    const env = { PULSECOMMIT_GITHUB_TOKEN: 't' };
+    for (const repo of ['o/.', 'o/..', './r', 'o/r/x']) {
+      expect(() => parseConfig([], { ...env, PULSECOMMIT_GITHUB_REPO: repo })).toThrow(/owner\/repo/);
+    }
+    for (const ref of ['.', '..', 'a/../b', 'a/./b', 'a//b', '/a', 'a/']) {
+      expect(() => parseConfig([], { ...env, PULSECOMMIT_GITHUB_REPO: 'o/r', PULSECOMMIT_GITHUB_REF: ref })).toThrow(/branch or tag/);
+    }
+    expect(parseConfig([], { ...env, PULSECOMMIT_GITHUB_REPO: 'o/r.data', PULSECOMMIT_GITHUB_REF: 'release/v1.2' })).toMatchObject({
+      github: { repo: 'o/r.data', ref: 'release/v1.2' },
+    });
+  });
+});
+
