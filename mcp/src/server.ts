@@ -1,0 +1,120 @@
+import { type CallToolResult, McpServer } from '@modelcontextprotocol/server';
+import * as z from 'zod';
+import { ToolError } from './errors.js';
+import { asToolError } from './export.js';
+import { budgetedResult, errorResult } from './output.js';
+import { SCHEMA_URI, schemaMarkdown } from './schema/resource.js';
+import type { ExportSource } from './sources/source.js';
+import { READ_ONLY_ANNOTATIONS, type ToolContext } from './tools/context.js';
+import { DAILY_METRICS_DESCRIPTION, getDailyMetrics, MAX_RANGE_DAYS } from './tools/dailyMetrics.js';
+import { DAY_DESCRIPTION, getDay } from './tools/day.js';
+import { getOverview, OVERVIEW_DESCRIPTION } from './tools/overview.js';
+
+export const SERVER_NAME = 'pulsecommit';
+
+export const INSTRUCTIONS =
+  'Reads the user\'s Pulse Commit Apple Health export, one folder per day. Start with get_overview to see the date span, metric names and units. For anything spanning more than one day use get_daily_metrics, not repeated get_day calls. Report units with every value. A null value is missing data, not zero. Partial days were exported before the day ended. Do not give medical advice.';
+
+export type Logger = (line: string) => void;
+
+export const stderrLogger: Logger = (line) => {
+  process.stderr.write(`pulsecommit-mcp: ${line}\n`);
+};
+
+export interface ServerOptions {
+  source: ExportSource;
+  serverVersion: string;
+  maxResultChars: number;
+  logger?: Logger;
+}
+
+const dateArg = z.string().max(32);
+
+export function createServer(options: ServerOptions): McpServer {
+  const logger = options.logger ?? stderrLogger;
+  const ctx: ToolContext = {
+    source: options.source,
+    serverVersion: options.serverVersion,
+    maxResultChars: options.maxResultChars,
+  };
+  const annotations = { ...READ_ONLY_ANNOTATIONS, openWorldHint: options.source.openWorld };
+  const server = new McpServer({ name: SERVER_NAME, version: options.serverVersion }, { instructions: INSTRUCTIONS });
+
+  async function run(tool: string, fix: string, handler: () => Promise<unknown>): Promise<CallToolResult> {
+    const started = performance.now();
+    let result: CallToolResult;
+    let outcome = 'ok';
+    try {
+      result = budgetedResult(await handler(), ctx.maxResultChars, fix);
+      if (result.isError) outcome = 'result_too_large';
+    } catch (raw) {
+      const error = asToolError(raw);
+      if (!(error instanceof ToolError)) {
+        logger(`tool=${tool} error=internal`);
+        throw error;
+      }
+      outcome = error.code;
+      result = errorResult(error);
+    }
+    logger(`tool=${tool} ms=${Math.round(performance.now() - started)} result=${outcome}`);
+    return result;
+  }
+
+  server.registerTool(
+    'get_overview',
+    { description: OVERVIEW_DESCRIPTION, inputSchema: z.strictObject({}), annotations },
+    () => run('get_overview', 'The export has too many metrics to list; report this as a bug.', () => getOverview(ctx)),
+  );
+
+  server.registerTool(
+    'get_day',
+    {
+      description: DAY_DESCRIPTION,
+      inputSchema: z.strictObject({
+        date: dateArg.default('latest').describe('YYYY-MM-DD, or "latest" for the most recent exported day'),
+        format: z.enum(['json', 'markdown']).default('json'),
+      }),
+      annotations,
+    },
+    (args) => run('get_day', 'Use format "json", or ask for fewer days at a time.', () => getDay(ctx, args)),
+  );
+
+  server.registerTool(
+    'get_daily_metrics',
+    {
+      description: DAILY_METRICS_DESCRIPTION,
+      inputSchema: z.strictObject({
+        metrics: z
+          .array(z.string().max(80))
+          .min(1)
+          .max(8)
+          .describe('category.key names from get_overview, e.g. ["sleep.duration_minutes", "hrv_sdnn.avg"]'),
+        start_date: dateArg.optional().describe('YYYY-MM-DD or "latest". Default: end_date minus days + 1'),
+        end_date: dateArg.optional().describe('YYYY-MM-DD or "latest". Default: the latest exported day'),
+        days: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_RANGE_DAYS)
+          .optional()
+          .describe('Range length, default 30. Ignored when start_date and end_date are both given'),
+        granularity: z.enum(['day', 'week', 'month']).default('day'),
+        exclude_partial: z.boolean().default(false).describe('Leave days exported before they ended out of stats and buckets'),
+      }),
+      annotations,
+    },
+    (args) =>
+      run('get_daily_metrics', 'Ask for fewer metrics, use granularity "week" or "month", or a shorter range.', () =>
+        getDailyMetrics(ctx, args),
+      ),
+  );
+
+  server.registerResource(
+    'schema',
+    SCHEMA_URI,
+    { title: 'Pulse Commit export schema', description: 'Layout, metric catalog with units and aggregation, and reading rules.', mimeType: 'text/markdown' },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: schemaMarkdown() }] }),
+  );
+
+  return server;
+}

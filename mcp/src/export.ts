@@ -1,0 +1,135 @@
+import { ToolError } from './errors.js';
+import { checkSchemaVersion, newerMinorWarning, SUPPORTED_SCHEMA } from './schema/version.js';
+import type { ExportSource } from './sources/source.js';
+import { SourceError } from './sources/source.js';
+import { isCalendarDate, isDateString, isKnownTimeZone, localDayEndUtcMs, parseInstant } from './time.js';
+
+export interface Summary {
+  date: string;
+  timezone: string;
+  generated_at?: string;
+  latest_sample_at?: string;
+  device?: string;
+  app_version?: string;
+  unavailable_categories: string[];
+  metrics: Record<string, Record<string, unknown>>;
+  workouts: Record<string, unknown>[];
+  state_of_mind: Record<string, unknown>[];
+}
+
+export type DayLoad =
+  | { status: 'ok'; date: string; summary: Summary; version: string; partial: boolean; warnings: string[] }
+  | { status: 'unsupported'; date: string; version: string }
+  | { status: 'invalid'; date: string; path: string; reason: string }
+  | { status: 'missing'; date: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function recordArray(value: unknown): Record<string, unknown>[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return undefined;
+  return value.filter(isRecord);
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+export async function loadDay(source: ExportSource, date: string): Promise<DayLoad> {
+  const file = `${date}/summary.json`;
+  const read = await source.readJson(date, 'summary.json');
+  if (read.kind === 'missing') return { status: 'missing', date };
+  if (read.kind === 'invalid') return { status: 'invalid', date, path: file, reason: read.reason };
+  const raw = read.value;
+  if (!isRecord(raw)) return { status: 'invalid', date, path: file, reason: 'not a JSON object' };
+  const version = checkSchemaVersion(raw.schema_version);
+  if (version.status === 'invalid') return { status: 'invalid', date, path: file, reason: version.reason };
+  if (version.status === 'unsupported') return { status: 'unsupported', date, version: version.version };
+
+  const metrics = raw.metrics === undefined ? {} : raw.metrics;
+  const workouts = recordArray(raw.workouts);
+  const stateOfMind = recordArray(raw.state_of_mind);
+  const unavailable = raw.unavailable_categories === undefined ? [] : raw.unavailable_categories;
+  if (!isRecord(metrics) || !workouts || !stateOfMind || !Array.isArray(unavailable)) {
+    return { status: 'invalid', date, path: file, reason: 'metrics, workouts, state_of_mind or unavailable_categories has the wrong type' };
+  }
+  const warnings: string[] = [];
+  if (version.newerMinor) warnings.push(newerMinorWarning(date, version.version));
+  let timezone = optionalString(raw.timezone) ?? 'UTC';
+  if (!isKnownTimeZone(timezone)) {
+    warnings.push(`${date}: unknown timezone ${JSON.stringify(timezone)}; times are shown in UTC.`);
+    timezone = 'UTC';
+  }
+  const metricEntries: Record<string, Record<string, unknown>> = {};
+  for (const [category, value] of Object.entries(metrics)) {
+    if (isRecord(value)) metricEntries[category] = value;
+  }
+  const summary: Summary = {
+    date,
+    timezone,
+    generated_at: optionalString(raw.generated_at),
+    latest_sample_at: optionalString(raw.latest_sample_at),
+    device: optionalString(raw.device),
+    app_version: optionalString(raw.app_version),
+    unavailable_categories: unavailable.filter((c): c is string => typeof c === 'string'),
+    metrics: metricEntries,
+    workouts,
+    state_of_mind: stateOfMind,
+  };
+  const generated = parseInstant(summary.generated_at);
+  const partial = generated !== undefined && generated < localDayEndUtcMs(date, timezone);
+  return { status: 'ok', date, summary, version: version.version, partial, warnings };
+}
+
+export async function listDays(source: ExportSource): Promise<string[]> {
+  try {
+    return await source.listDays();
+  } catch (error) {
+    throw asToolError(error);
+  }
+}
+
+export function asToolError(error: unknown): unknown {
+  if (error instanceof SourceError) return new ToolError('source_unreachable', error.message, error.hint);
+  return error;
+}
+
+export function parseDateArgument(value: string, days: string[], name = 'date'): string {
+  if (value === 'latest') {
+    const latest = days[days.length - 1];
+    if (!latest) throw new ToolError('day_not_found', 'The export has no days yet.', 'Run an export from the app, then pull the repository.');
+    return latest;
+  }
+  if (!isDateString(value) || !isCalendarDate(value)) {
+    throw new ToolError(
+      'invalid_date',
+      `${name} ${JSON.stringify(value)} is not a calendar date.`,
+      'Use YYYY-MM-DD, for example 2026-05-14, or "latest".',
+    );
+  }
+  return value;
+}
+
+export function nearestDays(date: string, days: string[]): string {
+  const earlier = [...days].reverse().find((d) => d < date);
+  const later = days.find((d) => d > date);
+  const parts = [earlier, later].filter((d): d is string => d !== undefined);
+  return parts.length > 0 ? `Nearest exported days: ${parts.join(', ')}.` : 'The export has no days.';
+}
+
+export function dayLoadError(load: Exclude<DayLoad, { status: 'ok' }>, days: string[], serverVersion: string): ToolError {
+  switch (load.status) {
+    case 'missing':
+      return new ToolError('day_not_found', `No export for ${load.date}.`, nearestDays(load.date, days));
+    case 'unsupported':
+      return new ToolError(
+        'schema_major_unsupported',
+        `${load.date} uses export schema ${load.version}; this server reads ${SUPPORTED_SCHEMA}.`,
+        `pulsecommit-mcp ${serverVersion} supports schema ${SUPPORTED_SCHEMA}. Update the server to read schema ${load.version}.`,
+      );
+    case 'invalid':
+      return new ToolError('invalid_export_file', `${load.path} cannot be read: ${load.reason}.`, `Re-export ${load.date} from the app or restore ${load.path}.`);
+  }
+}
