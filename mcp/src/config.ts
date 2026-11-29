@@ -62,7 +62,8 @@ export function parseConfig(argv: string[], env: NodeJS.ProcessEnv): Config {
       switches.add(arg);
     } else {
       if (!arg.startsWith('-')) throw new ConfigError('Unexpected positional argument. Run pulsecommit-mcp --help.');
-      throw new ConfigError(`Unknown option ${JSON.stringify(name)}. Run pulsecommit-mcp --help.`);
+      const shown = name.startsWith('--') ? name : name.slice(0, 2);
+      throw new ConfigError(`Unknown option ${JSON.stringify(shown)}. Run pulsecommit-mcp --help.`);
     }
   }
   if (switches.has('--help') || switches.has('-h')) return { mode: 'help' };

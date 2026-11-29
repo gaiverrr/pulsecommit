@@ -76,6 +76,8 @@ describe('config', () => {
     expect(() => parseConfig(['--routes', 'on'], { PULSECOMMIT_PATH: '/a' })).toThrow(/Unknown option "--routes"/);
     expect(() => parseConfig(['--secret=abc123'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unknown option "--secret"\. Run/);
     expect(() => parseConfig(['ghp_positional'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unexpected positional argument\. Run/);
+    expect(() => parseConfig(['-tSECRET'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unknown option "-t"\. Run/);
+    expect(() => parseConfig(['-tSECRET'], { PULSECOMMIT_PATH: '/a' })).not.toThrow(/SECRET/);
     expect(() => parseConfig(['--path'], {})).toThrow(/needs a value/);
   });
 });
