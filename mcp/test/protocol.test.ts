@@ -13,9 +13,9 @@ afterAll(async () => {
 });
 
 describe('in-memory protocol', () => {
-  test('tools/list returns exactly the three tools with read-only annotations', async () => {
+  test('tools/list returns exactly the six tools with read-only annotations', async () => {
     const { tools } = await h.client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['get_overview', 'get_day', 'get_daily_metrics']);
+    expect(tools.map((t) => t.name)).toEqual(['get_overview', 'get_day', 'get_daily_metrics', 'list_workouts', 'get_workout', 'get_samples']);
     for (const tool of tools) {
       expect(tool.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
       expect(tool.description!.length).toBeLessThan(400);
@@ -35,6 +35,9 @@ describe('in-memory protocol', () => {
       ['get_overview', {}],
       ['get_day', { date: 'latest' }],
       ['get_daily_metrics', { metrics: ['steps.total'] }],
+      ['list_workouts', {}],
+      ['get_workout', { id: '00000000-0000-4000-8000-0000000000A1' }],
+      ['get_samples', { category: 'heart_rate', date: 'latest' }],
     ] as const) {
       const result = await h.client.callTool({ name, arguments: args });
       const content = result.content as { type: string; text: string }[];

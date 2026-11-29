@@ -34,6 +34,12 @@ describe('local source makes no network requests', () => {
       ['get_day', { date: '2026-05-08' }],
       ['get_daily_metrics', { metrics: ['steps.total', 'sleep.sleep_start'] }],
       ['get_daily_metrics', { metrics: ['heart_rate.avg'], granularity: 'month', days: 400 }],
+      ['list_workouts', { days: 3660 }],
+      ['get_workout', { id: '00000000-0000-4000-8000-0000000000B2' }],
+      ['get_workout', { id: '00000000' }],
+      ['get_samples', { category: 'sleep', date: '2026-05-11', end_date: '2026-05-12' }],
+      ['get_samples', { category: 'steps', date: 'latest', bucket: 'hour' }],
+      ['get_samples', { category: 'workouts', date: '2026-05-03' }],
     ];
     for (const [name, args] of calls) {
       const r = await h.call(name, args);

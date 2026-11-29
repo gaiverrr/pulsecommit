@@ -8,7 +8,10 @@ import type { ExportSource } from './sources/source.js';
 import { READ_ONLY_ANNOTATIONS, type ToolContext } from './tools/context.js';
 import { DAILY_METRICS_DESCRIPTION, getDailyMetrics, MAX_RANGE_DAYS } from './tools/dailyMetrics.js';
 import { DAY_DESCRIPTION, getDay } from './tools/day.js';
+import { LIST_WORKOUTS_DESCRIPTION, listWorkouts } from './tools/listWorkouts.js';
 import { getOverview, OVERVIEW_DESCRIPTION } from './tools/overview.js';
+import { getSamples, MAX_SAMPLE_DAYS, SAMPLES_DESCRIPTION } from './tools/samples.js';
+import { getWorkout, WORKOUT_DESCRIPTION } from './tools/workout.js';
 
 export const SERVER_NAME = 'pulsecommit';
 
@@ -107,6 +110,54 @@ export function createServer(options: ServerOptions): McpServer {
       run('get_daily_metrics', 'Ask for fewer metrics, use granularity "week" or "month", or a shorter range.', () =>
         getDailyMetrics(ctx, args),
       ),
+  );
+
+  server.registerTool(
+    'list_workouts',
+    {
+      description: LIST_WORKOUTS_DESCRIPTION,
+      inputSchema: z.strictObject({
+        start_date: dateArg.optional().describe('YYYY-MM-DD or "latest". Default: end_date minus days + 1'),
+        end_date: dateArg.optional().describe('YYYY-MM-DD or "latest". Default: the latest exported day'),
+        days: z.number().int().min(1).max(MAX_RANGE_DAYS).optional().describe('Range length, default 30'),
+        type: z.string().max(64).optional().describe('Workout type, e.g. outdoor_run'),
+        limit: z.number().int().min(1).max(200).default(50),
+        offset: z.number().int().min(0).default(0),
+      }),
+      annotations,
+    },
+    (args) => run('list_workouts', 'Use a smaller limit or a shorter range.', () => listWorkouts(ctx, args)),
+  );
+
+  server.registerTool(
+    'get_workout',
+    {
+      description: WORKOUT_DESCRIPTION,
+      inputSchema: z.strictObject({
+        id: z.string().max(64).describe('Full workout id, or a unique prefix of 8+ characters'),
+        date: dateArg.optional().describe('Optional YYYY-MM-DD hint for a faster lookup'),
+        include_intervals: z.boolean().default(true),
+      }),
+      annotations,
+    },
+    (args) => run('get_workout', 'Pass include_intervals: false.', () => getWorkout(ctx, args)),
+  );
+
+  server.registerTool(
+    'get_samples',
+    {
+      description: SAMPLES_DESCRIPTION,
+      inputSchema: z.strictObject({
+        category: z.string().max(64).describe('Sample category from get_overview, e.g. heart_rate, sleep'),
+        date: dateArg.describe('YYYY-MM-DD or "latest"'),
+        end_date: dateArg.optional().describe(`Optional last day; at most ${MAX_SAMPLE_DAYS} days in total`),
+        bucket: z.enum(['raw', '5min', '15min', 'hour']).default('raw'),
+        limit: z.number().int().min(1).max(1000).default(200),
+        offset: z.number().int().min(0).default(0),
+      }),
+      annotations,
+    },
+    (args) => run('get_samples', 'Use a smaller limit, a bucket, or a shorter range.', () => getSamples(ctx, args)),
   );
 
   server.registerResource(

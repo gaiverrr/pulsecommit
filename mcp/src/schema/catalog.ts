@@ -128,3 +128,44 @@ export const WORKOUT_COLUMNS = {
   columns: ['id', 'type', 'start', 'duration_min', 'distance_km', 'active_energy_kcal', 'avg_hr', 'max_hr', 'has_route'],
   units: [null, null, null, 'min', 'km', 'kcal', 'bpm', 'bpm', null],
 } as const;
+
+export interface SampleSpec {
+  unit: string | null;
+  additive: boolean;
+  subUnits?: Record<string, string>;
+}
+
+export const SAMPLE_CATALOG: Record<string, SampleSpec> = {
+  steps: { unit: 'count', additive: true },
+  active_energy: { unit: 'kcal', additive: true },
+  distance_walking_running: { unit: 'km', additive: true },
+  activity_rings: { unit: null, additive: true, subUnits: { stand: 'min', exercise: 'min' } },
+  heart_rate: { unit: 'bpm', additive: false },
+  resting_heart_rate: { unit: 'bpm', additive: false },
+  hrv_sdnn: { unit: 'ms', additive: false },
+  vo2_max: { unit: 'ml/kg·min', additive: false },
+  respiratory_rate: { unit: 'breaths/min', additive: false },
+  body_mass: { unit: 'kg', additive: false },
+  wrist_temperature: { unit: 'degC', additive: false },
+  nutrition: {
+    unit: null,
+    additive: true,
+    subUnits: { energy: 'kcal', protein: 'g', carbs: 'g', fat: 'g', fiber: 'g', sugar: 'g', water: 'mL', caffeine: 'mg' },
+  },
+  sleep: { unit: 'min', additive: false },
+  state_of_mind: { unit: 'valence', additive: false },
+};
+
+export const WORKOUT_TYPES: readonly string[] = [
+  'outdoor_run',
+  'indoor_run',
+  'outdoor_cycling',
+  'indoor_cycling',
+  'functional_strength_training',
+  'traditional_strength_training',
+  'walking',
+  'hiking',
+  'yoga',
+  'swimming',
+  'other',
+];

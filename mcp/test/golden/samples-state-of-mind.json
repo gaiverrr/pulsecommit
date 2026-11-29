@@ -1,0 +1,55 @@
+{
+  "category": "state_of_mind",
+  "range": {
+    "start": "2026-05-14",
+    "end": "2026-05-14",
+    "days": 1
+  },
+  "timezones": [
+    "Europe/Berlin"
+  ],
+  "bucket": "raw",
+  "unit": "valence",
+  "columns": [
+    "time",
+    "valence",
+    "labels",
+    "source"
+  ],
+  "units": [
+    null,
+    "valence",
+    null,
+    null
+  ],
+  "rows": [
+    [
+      "2026-05-14T12:00:00+02:00",
+      -0.2,
+      [
+        "label_9"
+      ],
+      "Fixture iPhone"
+    ]
+  ],
+  "total": 1,
+  "returned": 1,
+  "truncated": false,
+  "next_offset": null,
+  "coverage": {
+    "days_with_samples": [
+      "2026-05-14"
+    ],
+    "missing_days": [],
+    "unavailable_days": [],
+    "days_without_file": [],
+    "unsupported_schema": [],
+    "partial_days": [
+      "2026-05-14"
+    ]
+  },
+  "notes": [
+    "2026-05-14 was exported before the day ended; samples stop at generated_at."
+  ],
+  "warnings": []
+}

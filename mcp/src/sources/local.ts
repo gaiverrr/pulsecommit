@@ -6,6 +6,8 @@ import { type ExportSource, type JsonRead, SourceError } from './source.js';
 
 const DAY_NAME = /^\d{4}-\d{2}-\d{2}$/;
 const CATEGORY_FILE = /^([a-z0-9_]+)\.json$/;
+const SAMPLE_CATEGORY = /^[a-z0-9_]+$/;
+const SAMPLE_FILE = /^samples\/[a-z0-9_]+\.json$/;
 const ALLOWED_FILES = new Set(['summary.json', 'summary.md']);
 const MAX_DETECT_DEPTH = 2;
 
@@ -94,8 +96,22 @@ export class LocalSource implements ExportSource {
       .sort();
   }
 
+  async readSamples(date: string, category: string): Promise<JsonRead> {
+    if (!SAMPLE_CATEGORY.test(category) || category === 'workouts') {
+      throw new Error(`Refusing sample category: ${JSON.stringify(category)}`);
+    }
+    const filePath = await this.safePath(date, `samples/${category}.json`);
+    if (!filePath) return { kind: 'missing' };
+    try {
+      if (!(await fs.stat(filePath)).isFile()) return { kind: 'missing' };
+      return { kind: 'ok', value: JSON.parse(await fs.readFile(filePath, 'utf8')) };
+    } catch (error) {
+      return { kind: 'invalid', reason: error instanceof SyntaxError ? 'not valid JSON' : 'unreadable' };
+    }
+  }
+
   private async safePath(date: string, relative: string): Promise<string | undefined> {
-    if (!DAY_NAME.test(date) || !(ALLOWED_FILES.has(relative) || relative === 'samples')) {
+    if (!DAY_NAME.test(date) || !(ALLOWED_FILES.has(relative) || relative === 'samples' || SAMPLE_FILE.test(relative))) {
       throw new Error(`Refusing unsafe path component: ${JSON.stringify(date)}/${JSON.stringify(relative)}`);
     }
     const root = await this.resolveDataRoot();

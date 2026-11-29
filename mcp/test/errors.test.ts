@@ -144,6 +144,7 @@ describe('path traversal', () => {
     readJson: () => Promise.reject(new Error('file access')),
     readText: () => Promise.reject(new Error('file access')),
     listSampleCategories: () => Promise.reject(new Error('file access')),
+    readSamples: () => Promise.reject(new Error('file access')),
   };
   const ctx = { source: throwingSource, serverVersion: 't', maxResultChars: 40_000 };
 

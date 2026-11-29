@@ -1,0 +1,161 @@
+{
+  "category": "sleep",
+  "range": {
+    "start": "2026-05-11",
+    "end": "2026-05-12",
+    "days": 2
+  },
+  "timezones": [
+    "Europe/Berlin",
+    "America/New_York"
+  ],
+  "bucket": "raw",
+  "unit": "min",
+  "columns": [
+    "start",
+    "end",
+    "stage",
+    "minutes",
+    "source"
+  ],
+  "units": [
+    null,
+    null,
+    null,
+    "min",
+    null
+  ],
+  "rows": [
+    [
+      "2026-05-11T00:45:00+02:00",
+      "2026-05-11T01:35:00+02:00",
+      "deep",
+      50,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-11T01:35:00+02:00",
+      "2026-05-11T02:55:00+02:00",
+      "core",
+      80,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-11T02:55:00+02:00",
+      "2026-05-11T03:40:00+02:00",
+      "rem",
+      45,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-11T03:40:00+02:00",
+      "2026-05-11T03:47:00+02:00",
+      "awake",
+      7,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-11T03:47:00+02:00",
+      "2026-05-11T05:15:00+02:00",
+      "core",
+      88,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-11T05:15:00+02:00",
+      "2026-05-11T05:40:00+02:00",
+      "deep",
+      25,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-11T05:40:00+02:00",
+      "2026-05-11T06:10:00+02:00",
+      "rem",
+      30,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-11T06:10:00+02:00",
+      "2026-05-11T06:55:00+02:00",
+      "core",
+      45,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T00:50:00-04:00",
+      "2026-05-12T01:40:00-04:00",
+      "deep",
+      50,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T01:40:00-04:00",
+      "2026-05-12T03:00:00-04:00",
+      "core",
+      80,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T03:00:00-04:00",
+      "2026-05-12T03:45:00-04:00",
+      "rem",
+      45,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T03:45:00-04:00",
+      "2026-05-12T03:52:00-04:00",
+      "awake",
+      7,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T03:52:00-04:00",
+      "2026-05-12T05:20:00-04:00",
+      "core",
+      88,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T05:20:00-04:00",
+      "2026-05-12T05:45:00-04:00",
+      "deep",
+      25,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T05:45:00-04:00",
+      "2026-05-12T06:15:00-04:00",
+      "rem",
+      30,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T06:15:00-04:00",
+      "2026-05-12T07:00:00-04:00",
+      "core",
+      45,
+      "Fixture Watch"
+    ]
+  ],
+  "total": 16,
+  "returned": 16,
+  "truncated": false,
+  "next_offset": null,
+  "coverage": {
+    "days_with_samples": [
+      "2026-05-11",
+      "2026-05-12"
+    ],
+    "missing_days": [],
+    "unavailable_days": [],
+    "days_without_file": [],
+    "unsupported_schema": [],
+    "partial_days": []
+  },
+  "notes": [
+    "Raw sleep samples are filed by start time, so stages that start before midnight are in the previous day's file. Use end_date to read both days. The sleep summary in get_day is dated by wake time."
+  ],
+  "warnings": []
+}

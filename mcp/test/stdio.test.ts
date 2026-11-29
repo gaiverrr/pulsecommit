@@ -81,7 +81,7 @@ describe('stdio smoke test', () => {
     send({ jsonrpc: '2.0', method: 'notifications/initialized' });
     send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const list = await waitFor(2);
-    expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(['get_overview', 'get_day', 'get_daily_metrics']);
+    expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(['get_overview', 'get_day', 'get_daily_metrics', 'list_workouts', 'get_workout', 'get_samples']);
     send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_day', arguments: { date: '2026-05-03' } } });
     const call = await waitFor(3);
     expect(JSON.parse(call.result.content[0].text).date).toBe('2026-05-03');
@@ -97,7 +97,7 @@ describe('stdio smoke test', () => {
     const client = new Client({ name: 'smoke', version: '0' });
     await client.connect(transport);
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(3);
+    expect(tools).toHaveLength(6);
     const overview = await client.callTool({ name: 'get_overview', arguments: {} });
     expect(overview.isError).toBeFalsy();
     await client.close();

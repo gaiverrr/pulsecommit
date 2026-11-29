@@ -93,7 +93,7 @@ export function parseInstant(value: unknown): number | undefined {
 
 export function formatLocal(value: unknown, timeZone: string): string | null {
   const ms = parseInstant(value);
-  if (ms === undefined) return typeof value === 'string' ? value : null;
+  if (ms === undefined) return null;
   const offset = offsetMinutes(timeZone, ms);
   const local = new Date(ms + offset * 60_000);
   const sign = offset < 0 ? '-' : '+';

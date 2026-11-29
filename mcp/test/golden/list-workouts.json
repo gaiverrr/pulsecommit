@@ -1,0 +1,136 @@
+{
+  "range": {
+    "start": "2026-05-01",
+    "end": "2026-05-14",
+    "days": 14
+  },
+  "type": null,
+  "columns": [
+    "date",
+    "id",
+    "type",
+    "start",
+    "duration_min",
+    "distance_km",
+    "active_energy_kcal",
+    "avg_hr",
+    "max_hr",
+    "pace_s_per_km",
+    "speed_kph",
+    "has_route"
+  ],
+  "units": [
+    null,
+    null,
+    null,
+    null,
+    "min",
+    "km",
+    "kcal",
+    "bpm",
+    "bpm",
+    "s/km",
+    "km/h",
+    null
+  ],
+  "rows": [
+    [
+      "2026-05-10",
+      "00000000-0000-4000-8000-0000000000C3",
+      "traditional_strength_training",
+      "2026-05-10T18:00:00+02:00",
+      45,
+      null,
+      220,
+      118,
+      151,
+      null,
+      null,
+      false
+    ],
+    [
+      "2026-05-06",
+      "00000000-0000-4000-8000-0000000000B2",
+      "indoor_cycling",
+      "2026-05-06T17:00:00+02:00",
+      60,
+      24.5,
+      560,
+      137,
+      168,
+      null,
+      24.5,
+      false
+    ],
+    [
+      "2026-05-03",
+      "00000000-0000-4000-8000-0000000000A1",
+      "outdoor_run",
+      "2026-05-03T07:30:00+02:00",
+      38,
+      6.2,
+      410,
+      152,
+      174,
+      367.741935,
+      null,
+      true
+    ]
+  ],
+  "total": 3,
+  "returned": 3,
+  "truncated": false,
+  "next_offset": null,
+  "totals_by_type": {
+    "columns": [
+      "type",
+      "count",
+      "duration_min",
+      "distance_km",
+      "active_energy_kcal"
+    ],
+    "units": [
+      null,
+      "workouts",
+      "min",
+      "km",
+      "kcal"
+    ],
+    "rows": [
+      [
+        "indoor_cycling",
+        1,
+        60,
+        24.5,
+        560
+      ],
+      [
+        "outdoor_run",
+        1,
+        38,
+        6.2,
+        410
+      ],
+      [
+        "traditional_strength_training",
+        1,
+        45,
+        null,
+        220
+      ]
+    ]
+  },
+  "coverage": {
+    "days_expected": 14,
+    "days_exported": 13,
+    "partial_days": [
+      "2026-05-14"
+    ],
+    "unsupported_schema": []
+  },
+  "notes": [
+    "Partial days were exported before they ended; a workout after generated_at is not in them yet.",
+    "Route coordinates are not available from this server."
+  ],
+  "warnings": []
+}

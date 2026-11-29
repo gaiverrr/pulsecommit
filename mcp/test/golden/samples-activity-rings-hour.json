@@ -1,0 +1,146 @@
+{
+  "category": "activity_rings",
+  "range": {
+    "start": "2026-05-03",
+    "end": "2026-05-03",
+    "days": 1
+  },
+  "timezones": [
+    "Europe/Berlin"
+  ],
+  "bucket": "hour",
+  "unit": null,
+  "columns": [
+    "start",
+    "sub",
+    "n",
+    "avg",
+    "min",
+    "max",
+    "sum",
+    "unit"
+  ],
+  "units": [
+    null,
+    null,
+    "samples",
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "rows": [
+    [
+      "2026-05-03T07:00:00+02:00",
+      "exercise",
+      1,
+      38,
+      38,
+      38,
+      38,
+      "min"
+    ],
+    [
+      "2026-05-03T08:00:00+02:00",
+      "stand",
+      1,
+      6,
+      6,
+      6,
+      6,
+      "min"
+    ],
+    [
+      "2026-05-03T10:00:00+02:00",
+      "stand",
+      1,
+      5,
+      5,
+      5,
+      5,
+      "min"
+    ],
+    [
+      "2026-05-03T12:00:00+02:00",
+      "exercise",
+      1,
+      15,
+      15,
+      15,
+      15,
+      "min"
+    ],
+    [
+      "2026-05-03T12:00:00+02:00",
+      "stand",
+      1,
+      4,
+      4,
+      4,
+      4,
+      "min"
+    ],
+    [
+      "2026-05-03T14:00:00+02:00",
+      "stand",
+      1,
+      6,
+      6,
+      6,
+      6,
+      "min"
+    ],
+    [
+      "2026-05-03T16:00:00+02:00",
+      "stand",
+      1,
+      5,
+      5,
+      5,
+      5,
+      "min"
+    ],
+    [
+      "2026-05-03T18:00:00+02:00",
+      "stand",
+      1,
+      4,
+      4,
+      4,
+      4,
+      "min"
+    ],
+    [
+      "2026-05-03T20:00:00+02:00",
+      "stand",
+      1,
+      6,
+      6,
+      6,
+      6,
+      "min"
+    ]
+  ],
+  "total": 9,
+  "returned": 9,
+  "truncated": false,
+  "next_offset": null,
+  "coverage": {
+    "days_with_samples": [
+      "2026-05-03"
+    ],
+    "missing_days": [],
+    "unavailable_days": [],
+    "days_without_file": [],
+    "unsupported_schema": [],
+    "partial_days": []
+  },
+  "notes": [
+    "Raw samples are per source and not deduplicated. Use get_day for daily totals.",
+    "Each row carries its own unit in the unit column.",
+    "A sample that spans an interval is counted wholly in the bucket where it starts.",
+    "Buckets are aligned to local clock time in each day's timezone; start is the bucket start."
+  ],
+  "warnings": []
+}

@@ -1,0 +1,112 @@
+{
+  "category": "steps",
+  "range": {
+    "start": "2026-05-12",
+    "end": "2026-05-12",
+    "days": 1
+  },
+  "timezones": [
+    "America/New_York"
+  ],
+  "bucket": "raw",
+  "unit": "count",
+  "columns": [
+    "start",
+    "end",
+    "value",
+    "source"
+  ],
+  "units": [
+    null,
+    null,
+    "count",
+    null
+  ],
+  "rows": [
+    [
+      "2026-05-12T07:00:00-04:00",
+      "2026-05-12T07:20:00-04:00",
+      478,
+      "Fixture iPhone"
+    ],
+    [
+      "2026-05-12T08:00:00-04:00",
+      "2026-05-12T08:59:00-04:00",
+      1074,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T08:00:00-04:00",
+      "2026-05-12T08:59:00-04:00",
+      1014,
+      "Fixture iPhone"
+    ],
+    [
+      "2026-05-12T10:00:00-04:00",
+      "2026-05-12T10:59:00-04:00",
+      632,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T10:00:00-04:00",
+      "2026-05-12T10:59:00-04:00",
+      582,
+      "Fixture iPhone"
+    ],
+    [
+      "2026-05-12T12:00:00-04:00",
+      "2026-05-12T12:59:00-04:00",
+      690,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T12:00:00-04:00",
+      "2026-05-12T12:59:00-04:00",
+      650,
+      "Fixture iPhone"
+    ],
+    [
+      "2026-05-12T14:00:00-04:00",
+      "2026-05-12T14:59:00-04:00",
+      748,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T14:00:00-04:00",
+      "2026-05-12T14:59:00-04:00",
+      688,
+      "Fixture iPhone"
+    ],
+    [
+      "2026-05-12T16:00:00-04:00",
+      "2026-05-12T16:59:00-04:00",
+      806,
+      "Fixture Watch"
+    ],
+    [
+      "2026-05-12T16:00:00-04:00",
+      "2026-05-12T16:59:00-04:00",
+      756,
+      "Fixture iPhone"
+    ]
+  ],
+  "total": 11,
+  "returned": 11,
+  "truncated": false,
+  "next_offset": null,
+  "coverage": {
+    "days_with_samples": [
+      "2026-05-12"
+    ],
+    "missing_days": [],
+    "unavailable_days": [],
+    "days_without_file": [],
+    "unsupported_schema": [],
+    "partial_days": []
+  },
+  "notes": [
+    "Raw samples are per source and not deduplicated. Use get_day for daily totals.",
+    "steps has samples from more than one source (Fixture Watch, Fixture iPhone) on 2026-05-12. They overlap, so adding them up double counts; no cross-source total is computed. get_day has the deduplicated total."
+  ],
+  "warnings": []
+}

@@ -59,7 +59,7 @@ function closest(name: string, candidates: string[]): string[] {
     .map((x) => x.c);
 }
 
-function resolveRange(args: DailyMetricsArgs, days: string[], notes: string[]): { start: string; end: string } {
+export function resolveRange(args: Pick<DailyMetricsArgs, 'start_date' | 'end_date' | 'days'>, days: string[], notes: string[]): { start: string; end: string } {
   const daysGiven = args.days !== undefined;
   const length = args.days ?? DEFAULT_DAYS;
   let start: string;
