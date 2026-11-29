@@ -31,6 +31,23 @@ The owner delegated the open questions at the end of this file. Resolved as foll
 11. README may mention the server with the usual "not yet tested end to end" status line until it has been run against a real export.
 12. Node 20 or newer.
 
+### Amendments after technical review (2026-11-29)
+
+These override the body of the spec wherever they disagree. Line numbers refer to this file before this block was added.
+
+1. Units are keyed by category, never by unit string. `heart_rate` and `resting_heart_rate` report `bpm`; `respiratory_rate` samples are also exported as `count/min` but report `breaths/min`. Sections that still say "pass the unit through" (2.2, `get_overview`, `get_samples`) follow this rule instead.
+2. Routes (decision 4) remove these parts: the GPX scanner, route gating, `max_route_points`, the routes env switch, the `routes_disabled` error, `gpx.ts`, and every acceptance criterion or test about route output. The "routes off returns no coordinates" criterion becomes unconditional. Kept: the `has_route` column, the `workouts` refusal in `get_samples`, and the routed fixture workout (it proves no coordinates leak).
+3. Error codes with no v1 trigger (`routes_disabled`, `not_available_in_source`) are dropped from the table and from the acceptance list.
+4. Invalid arguments: the SDK validates `inputSchema` itself and answers with `isError: true` and plain text, not the section 2.8 body. Pass a strict object schema (`z.strictObject`) so unknown keys are rejected, and do not promise the 2.8 body for argument validation errors. Every other error uses the 2.8 body.
+5. SDK line: use the current stable MCP TypeScript SDK (v2, `@modelcontextprotocol/server`) unless it blocks something in this spec; the 1.x line is in maintenance. Check the API names (tool and resource registration, in-memory transport) against the v2 README when implementing.
+6. Day boundaries: sleep, wrist temperature and respiratory rate summaries are dated by wake time while raw sample files are bucketed by sample start. `get_day` and `get_daily_metrics` take the summary date as the authority and say so in the schema resource.
+7. Sample shapes: add `state_of_mind` (`{categoryId, sourceName, sourceBundleId, entry: {time, valence, labels}}`, labels `label_<n>`). Key case is mixed: most sample keys are camelCase, but `heartRateZones` and `recordedIntervals` contents are snake_case. Read keys as exported, do not assume one case.
+8. Partial days: a day exported before it ended is still returned and still counted, with `partial: true` on the row. It is not dropped from stats by default.
+9. `get_workout` reads the workout entry from `summary.json`; `workouts/*.json` adds nothing and is not read in v1.
+10. Date arguments: `"latest"` is accepted wherever a single date is; when `start_date`, `end_date` and `days` are combined, `start_date` plus `end_date` win and `days` is ignored with a note in the response. `get_samples` ranges longer than 7 days return `range_too_large`.
+11. Fixtures (issue 1): respiratory rate also needs its real summary path; build the fixture from several pipeline runs (one timezone and one `generatedAt` each); pass the regenerate flag as `TEST_RUNNER_UPDATE_MCP_FIXTURES=1` so it reaches the simulator test process.
+12. Until the owner approves an npm publish, install snippets use a local clone (`node /path/to/mcp/dist/index.js`), not `npx -y pulsecommit-mcp`.
+
 ---
 
 ## Summary
