@@ -13,6 +13,7 @@ export interface ExportSource {
   readJson(date: string, file: 'summary.json'): Promise<JsonRead>;
   readText(date: string, file: 'summary.md'): Promise<string | undefined>;
   listSampleCategories(date: string): Promise<string[]>;
+  readSamples(date: string, category: string): Promise<JsonRead>;
 }
 
 export class SourceError extends Error {

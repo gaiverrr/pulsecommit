@@ -1,0 +1,120 @@
+{
+  "date": "2026-05-06",
+  "timezone": "Europe/Berlin",
+  "partial": false,
+  "id": "00000000-0000-4000-8000-0000000000B2",
+  "type": "indoor_cycling",
+  "start": "2026-05-06T17:00:00+02:00",
+  "end": "2026-05-06T18:00:00+02:00",
+  "duration": {
+    "value": 3600,
+    "unit": "s"
+  },
+  "distance": {
+    "value": 24500,
+    "unit": "m"
+  },
+  "average_pace": null,
+  "average_speed": {
+    "value": 24.5,
+    "unit": "km/h"
+  },
+  "active_energy": {
+    "value": 560,
+    "unit": "kcal"
+  },
+  "heart_rate": {
+    "avg": 137,
+    "max": 168,
+    "unit": "bpm"
+  },
+  "heart_rate_zones": {
+    "columns": [
+      "zone",
+      "from_bpm",
+      "to_bpm",
+      "seconds"
+    ],
+    "units": [
+      null,
+      "bpm",
+      "bpm",
+      "s"
+    ],
+    "rows": [
+      [
+        1,
+        null,
+        110,
+        360
+      ],
+      [
+        2,
+        110,
+        130,
+        1080
+      ],
+      [
+        3,
+        130,
+        150,
+        1080
+      ],
+      [
+        4,
+        150,
+        170,
+        1080
+      ],
+      [
+        5,
+        170,
+        null,
+        0
+      ]
+    ],
+    "active_seconds": {
+      "value": 3600,
+      "unit": "s"
+    },
+    "method": "custom_thresholds_forward_hold_max_30s",
+    "notes": [
+      "Zones use the thresholds set in the app. Seconds are estimated from heart-rate readings, each held for at most 30 s."
+    ]
+  },
+  "intervals": {
+    "columns": [
+      "kind",
+      "start",
+      "end",
+      "duration_s"
+    ],
+    "units": [
+      null,
+      null,
+      null,
+      "s"
+    ],
+    "rows": [
+      [
+        "segment",
+        "2026-05-06T17:00:00+02:00",
+        "2026-05-06T17:30:00+02:00",
+        1800
+      ],
+      [
+        "segment",
+        "2026-05-06T17:30:00+02:00",
+        "2026-05-06T18:00:00+02:00",
+        1800
+      ]
+    ],
+    "total": 2,
+    "returned": 2,
+    "truncated": false,
+    "next_offset": null
+  },
+  "has_route": false,
+  "notes": [],
+  "warnings": []
+}

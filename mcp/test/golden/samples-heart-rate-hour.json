@@ -1,0 +1,104 @@
+{
+  "category": "heart_rate",
+  "range": {
+    "start": "2026-05-06",
+    "end": "2026-05-06",
+    "days": 1
+  },
+  "timezones": [
+    "Europe/Berlin"
+  ],
+  "bucket": "hour",
+  "unit": "bpm",
+  "columns": [
+    "start",
+    "n",
+    "avg",
+    "min",
+    "max"
+  ],
+  "units": [
+    null,
+    "samples",
+    "bpm",
+    "bpm",
+    "bpm"
+  ],
+  "rows": [
+    [
+      "2026-05-06T08:00:00+02:00",
+      1,
+      76,
+      76,
+      76
+    ],
+    [
+      "2026-05-06T10:00:00+02:00",
+      1,
+      82,
+      82,
+      82
+    ],
+    [
+      "2026-05-06T12:00:00+02:00",
+      1,
+      63,
+      63,
+      63
+    ],
+    [
+      "2026-05-06T14:00:00+02:00",
+      1,
+      69,
+      69,
+      69
+    ],
+    [
+      "2026-05-06T16:00:00+02:00",
+      1,
+      75,
+      75,
+      75
+    ],
+    [
+      "2026-05-06T17:00:00+02:00",
+      120,
+      136.5,
+      105,
+      168
+    ],
+    [
+      "2026-05-06T18:00:00+02:00",
+      1,
+      81,
+      81,
+      81
+    ],
+    [
+      "2026-05-06T20:00:00+02:00",
+      1,
+      62,
+      62,
+      62
+    ]
+  ],
+  "total": 8,
+  "returned": 8,
+  "truncated": false,
+  "next_offset": null,
+  "coverage": {
+    "days_with_samples": [
+      "2026-05-06"
+    ],
+    "missing_days": [],
+    "unavailable_days": [],
+    "days_without_file": [],
+    "unsupported_schema": [],
+    "partial_days": []
+  },
+  "notes": [
+    "Raw samples are per source and not deduplicated. Use get_day for daily totals.",
+    "Buckets are aligned to local clock time in each day's timezone; start is the bucket start."
+  ],
+  "warnings": []
+}

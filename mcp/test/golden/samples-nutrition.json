@@ -1,0 +1,202 @@
+{
+  "category": "nutrition",
+  "range": {
+    "start": "2026-05-02",
+    "end": "2026-05-02",
+    "days": 1
+  },
+  "timezones": [
+    "Europe/Berlin"
+  ],
+  "bucket": "raw",
+  "unit": null,
+  "columns": [
+    "start",
+    "sub",
+    "value",
+    "unit",
+    "source"
+  ],
+  "units": [
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "rows": [
+    [
+      "2026-05-02T08:30:00+02:00",
+      "caffeine",
+      95,
+      "mg",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T08:30:00+02:00",
+      "carbs",
+      60,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T08:30:00+02:00",
+      "energy",
+      520,
+      "kcal",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T08:30:00+02:00",
+      "fat",
+      18,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T08:30:00+02:00",
+      "fiber",
+      6,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T08:30:00+02:00",
+      "protein",
+      28,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T08:30:00+02:00",
+      "sugar",
+      12,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T08:30:00+02:00",
+      "water",
+      250,
+      "mL",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T13:00:00+02:00",
+      "carbs",
+      80,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T13:00:00+02:00",
+      "energy",
+      740,
+      "kcal",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T13:00:00+02:00",
+      "fat",
+      25,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T13:00:00+02:00",
+      "fiber",
+      9,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T13:00:00+02:00",
+      "protein",
+      41,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T13:00:00+02:00",
+      "sugar",
+      15,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T13:00:00+02:00",
+      "water",
+      500,
+      "mL",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T19:30:00+02:00",
+      "carbs",
+      70,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T19:30:00+02:00",
+      "energy",
+      680,
+      "kcal",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T19:30:00+02:00",
+      "fat",
+      22,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T19:30:00+02:00",
+      "fiber",
+      8,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T19:30:00+02:00",
+      "protein",
+      35,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T19:30:00+02:00",
+      "sugar",
+      10,
+      "g",
+      "Fixture Food Log"
+    ],
+    [
+      "2026-05-02T19:30:00+02:00",
+      "water",
+      330,
+      "mL",
+      "Fixture Food Log"
+    ]
+  ],
+  "total": 22,
+  "returned": 22,
+  "truncated": false,
+  "next_offset": null,
+  "coverage": {
+    "days_with_samples": [
+      "2026-05-02"
+    ],
+    "missing_days": [],
+    "unavailable_days": [],
+    "days_without_file": [],
+    "unsupported_schema": [],
+    "partial_days": []
+  },
+  "notes": [
+    "Raw samples are per source and not deduplicated. Use get_day for daily totals.",
+    "Each row carries its own unit in the unit column."
+  ],
+  "warnings": []
+}

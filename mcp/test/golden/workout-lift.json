@@ -1,0 +1,32 @@
+{
+  "date": "2026-05-10",
+  "timezone": "Europe/Berlin",
+  "partial": false,
+  "id": "00000000-0000-4000-8000-0000000000C3",
+  "type": "traditional_strength_training",
+  "start": "2026-05-10T18:00:00+02:00",
+  "end": "2026-05-10T18:45:00+02:00",
+  "duration": {
+    "value": 2700,
+    "unit": "s"
+  },
+  "distance": null,
+  "average_pace": null,
+  "average_speed": null,
+  "active_energy": {
+    "value": 220,
+    "unit": "kcal"
+  },
+  "heart_rate": {
+    "avg": 118,
+    "max": 151,
+    "unit": "bpm"
+  },
+  "heart_rate_zones": null,
+  "intervals": null,
+  "has_route": false,
+  "notes": [
+    "No laps or segments were recorded for this workout."
+  ],
+  "warnings": []
+}

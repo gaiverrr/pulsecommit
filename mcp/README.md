@@ -44,6 +44,9 @@ The server reads files only. It never runs `git`, makes no network requests and 
 | `get_overview` | Date span, missing days, timezones, metric names with units, workout counts |
 | `get_day` | One day's summary as JSON, or the app's `summary.md` text |
 | `get_daily_metrics` | Up to 8 metrics over a range, by day, ISO week or month, with stats and coverage |
+| `list_workouts` | Workouts in a range, newest first, paged, with totals by type |
+| `get_workout` | One workout by id or unique 8+ character prefix: zones, laps and segments. No route coordinates |
+| `get_samples` | Raw samples for one category over 1 to 7 days, raw or in 5 min, 15 min or hour buckets aligned to local time, paged |
 
 Resource: `pulsecommit://schema` describes the layout, units and reading rules.
 

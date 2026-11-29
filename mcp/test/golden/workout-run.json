@@ -1,0 +1,93 @@
+{
+  "date": "2026-05-03",
+  "timezone": "Europe/Berlin",
+  "partial": false,
+  "id": "00000000-0000-4000-8000-0000000000A1",
+  "type": "outdoor_run",
+  "start": "2026-05-03T07:30:00+02:00",
+  "end": "2026-05-03T08:08:00+02:00",
+  "duration": {
+    "value": 2280,
+    "unit": "s"
+  },
+  "distance": {
+    "value": 6200,
+    "unit": "m"
+  },
+  "average_pace": {
+    "value": 367.741935,
+    "unit": "s/km"
+  },
+  "average_speed": null,
+  "active_energy": {
+    "value": 410,
+    "unit": "kcal"
+  },
+  "heart_rate": {
+    "avg": 152,
+    "max": 174,
+    "unit": "bpm"
+  },
+  "heart_rate_zones": null,
+  "intervals": {
+    "columns": [
+      "kind",
+      "start",
+      "end",
+      "duration_s"
+    ],
+    "units": [
+      null,
+      null,
+      null,
+      "s"
+    ],
+    "rows": [
+      [
+        "lap",
+        "2026-05-03T07:30:00+02:00",
+        "2026-05-03T07:36:20+02:00",
+        380
+      ],
+      [
+        "lap",
+        "2026-05-03T07:36:20+02:00",
+        "2026-05-03T07:42:40+02:00",
+        380
+      ],
+      [
+        "lap",
+        "2026-05-03T07:42:40+02:00",
+        "2026-05-03T07:49:00+02:00",
+        380
+      ],
+      [
+        "lap",
+        "2026-05-03T07:49:00+02:00",
+        "2026-05-03T07:55:20+02:00",
+        380
+      ],
+      [
+        "lap",
+        "2026-05-03T07:55:20+02:00",
+        "2026-05-03T08:01:40+02:00",
+        380
+      ],
+      [
+        "lap",
+        "2026-05-03T08:01:40+02:00",
+        "2026-05-03T08:08:00+02:00",
+        380
+      ]
+    ],
+    "total": 6,
+    "returned": 6,
+    "truncated": false,
+    "next_offset": null
+  },
+  "has_route": true,
+  "notes": [
+    "This workout has a route; route coordinates are not available from this server."
+  ],
+  "warnings": []
+}
