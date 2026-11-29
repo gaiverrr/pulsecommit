@@ -1,5 +1,5 @@
 import { ToolError } from '../errors.js';
-import { listDays, loadDay, type Summary } from '../export.js';
+import { type DayLoad, listDays, loadDayMap, type Summary } from '../export.js';
 import { round } from '../output.js';
 import { WORKOUT_TYPES } from '../schema/catalog.js';
 import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
@@ -58,8 +58,9 @@ function row(found: Found): unknown[] {
 
 async function typesPresent(ctx: ToolContext, days: string[]): Promise<string[]> {
   const types = new Set<string>();
+  const loads = await loadDayMap(ctx.source, days);
   for (const date of days) {
-    const load = await loadDay(ctx.source, date);
+    const load = loads.get(date) as DayLoad;
     if (load.status !== 'ok') continue;
     for (const w of load.summary.workouts) if (typeof w.type === 'string') types.add(w.type);
   }
@@ -101,10 +102,11 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
   const warnings: string[] = [];
   const typesInRange = new Set<string>();
   let daysExported = 0;
+  const loads = await loadDayMap(ctx.source, eachDate(start, end).filter((date) => exported.has(date)));
   for (const date of eachDate(start, end)) {
     if (!exported.has(date)) continue;
     daysExported += 1;
-    const load = await loadDay(ctx.source, date);
+    const load = loads.get(date) as DayLoad;
     if (load.status !== 'ok') {
       unsupported.push(date);
       if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);

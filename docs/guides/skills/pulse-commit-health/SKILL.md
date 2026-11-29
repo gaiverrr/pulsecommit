@@ -39,6 +39,10 @@ The commit message looks like `chore: pulse 2026-08-28 · 10055 steps · 2 worko
 
 Only categories the user enabled appear. A missing key means no data, a disabled category or a failed read (see `unavailable_categories`), not zero.
 
+## MCP server
+
+If the agent has the `pulsecommit` MCP server ([pulsecommit-mcp](../../../../mcp/README.md), not yet tested end to end), prefer its tools for anything spanning more than one day: `get_overview` first, then `get_daily_metrics`, `list_workouts`, `get_workout` and `get_samples`. They return tables with units and mark missing days, which saves opening one file per day.
+
 ## schema_version
 
 Every JSON file carries `"schema_version"`, currently `"1.0"`. Changes within a major version are additive, so ignore unknown fields. If the major version is not `1`, stop and tell the user the format changed instead of guessing at field meanings.

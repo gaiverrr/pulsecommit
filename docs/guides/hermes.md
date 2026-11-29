@@ -1,8 +1,8 @@
 # Hermes Agent
 
-Status: not yet tested end to end.
+Status: not yet tested end to end, including section C (MCP server).
 
-Hermes Agent is by Nous Research: [webhooks](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/webhooks), [Telegram](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/telegram). Two setups: a webhook route that turns the daily summary into an agent prompt, and a Telegram group.
+Hermes Agent is by Nous Research: [webhooks](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/webhooks), [Telegram](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/telegram). Two setups: a webhook route that turns the daily summary into an agent prompt, and a Telegram group. Section C adds an MCP server for questions over the exported history.
 
 The webhook destination ships in Pulse Commit 1.0.2 (see [the spec](../specs/2026-11-26-webhook-destination.md)). The payload field `summary_markdown` is the text of `summary.md`.
 
@@ -49,3 +49,18 @@ Source: [Hermes Telegram](https://hermes-agent.nousresearch.com/docs/user-guide/
 7. The section recommends a separate bot token per Hermes profile, one gateway per profile, because Telegram rejects concurrent polling on the same token.
 
 For the Telegram side of a bot-to-bot setup, read [telegram-bot-to-bot.md](telegram-bot-to-bot.md).
+
+## C. MCP server
+
+If you export to GitHub, Hermes can also query the history through [pulsecommit-mcp](../../mcp/README.md), a read-only MCP server installed from a clone of this repository. In `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  pulsecommit:
+    command: "node"
+    args: ["/abs/path/pulsecommit/mcp/dist/index.js"]
+    env:
+      PULSECOMMIT_PATH: "/path/to/health-repo"
+```
+
+Run `/reload-mcp` after editing. Source: [MCP config reference](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference). The GitHub API variant is in the [MCP README](../../mcp/README.md#hermes-agent).

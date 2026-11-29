@@ -1,4 +1,4 @@
-import { type DayLoad, listDays, loadDay } from '../export.js';
+import { type DayLoad, listDays, loadDays } from '../export.js';
 import { metricInfo, type ValueType } from '../schema/catalog.js';
 import { SUPPORTED_SCHEMA } from '../schema/version.js';
 import { daysInclusive, formatLocal } from '../time.js';
@@ -18,8 +18,7 @@ interface MetricSeen {
 
 export async function getOverview(ctx: ToolContext): Promise<unknown> {
   const days = await listDays(ctx.source);
-  const loads: DayLoad[] = [];
-  for (const date of days) loads.push(await loadDay(ctx.source, date));
+  const loads: DayLoad[] = await loadDays(ctx.source, days);
 
   const versions = new Set<string>();
   const timezones: string[] = [];

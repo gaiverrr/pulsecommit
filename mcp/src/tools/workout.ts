@@ -1,5 +1,5 @@
 import { ToolError } from '../errors.js';
-import { listDays, loadDay, parseDateArgument, type Summary } from '../export.js';
+import { type DayLoad, listDays, loadDays, parseDateArgument, type Summary } from '../export.js';
 import { formatLocal } from '../time.js';
 import type { ToolContext } from './context.js';
 import { compareText, numberOrNull, stringOrNull } from './listWorkouts.js';
@@ -75,7 +75,7 @@ function intervals(raw: unknown, timeZone: string): Record<string, unknown> | nu
   };
 }
 
-function matchesIn(load: Awaited<ReturnType<typeof loadDay>>, prefix: string): Match[] {
+function matchesIn(load: DayLoad, prefix: string): Match[] {
   if (load.status !== 'ok') return [];
   return load.summary.workouts
     .filter((w) => typeof w.id === 'string' && w.id.toUpperCase().startsWith(prefix))
@@ -84,7 +84,7 @@ function matchesIn(load: Awaited<ReturnType<typeof loadDay>>, prefix: string): M
 
 async function find(ctx: ToolContext, prefix: string, dates: string[]): Promise<Match[]> {
   const matches: Match[] = [];
-  for (const date of dates) matches.push(...matchesIn(await loadDay(ctx.source, date), prefix));
+  for (const load of await loadDays(ctx.source, dates)) matches.push(...matchesIn(load, prefix));
   return matches;
 }
 

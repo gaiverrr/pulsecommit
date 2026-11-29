@@ -1,5 +1,5 @@
 import { ToolError } from '../errors.js';
-import { type DayLoad, listDays, loadDay, parseDateArgument } from '../export.js';
+import { type DayLoad, listDays, loadDayMap, parseDateArgument } from '../export.js';
 import { round } from '../output.js';
 import { CATALOG, catalogMetricNames, metricInfo, type MetricInfo } from '../schema/catalog.js';
 import { addDays, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
@@ -86,8 +86,9 @@ export function resolveRange(args: Pick<DailyMetricsArgs, 'start_date' | 'end_da
 
 async function seenMetricNames(ctx: ToolContext, days: string[]): Promise<Map<string, unknown>> {
   const seen = new Map<string, unknown>();
+  const loads = await loadDayMap(ctx.source, days);
   for (const date of days) {
-    const load = await loadDay(ctx.source, date);
+    const load = loads.get(date) as DayLoad;
     if (load.status !== 'ok') continue;
     for (const [category, values] of Object.entries(load.summary.metrics)) {
       for (const [key, value] of Object.entries(values)) {
@@ -172,6 +173,7 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
   const unavailable: Record<string, string[]> = {};
   const warnings: string[] = [];
   let ambiguousNull = false;
+  const loads = await loadDayMap(ctx.source, eachDate(start, end).filter((date) => exported.has(date)));
 
   for (const date of eachDate(start, end)) {
     if (!exported.has(date)) {
@@ -179,7 +181,7 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       cells.push({ date, partial: false, values: metrics.map(() => null) });
       continue;
     }
-    const load = await loadDay(ctx.source, date);
+    const load = loads.get(date) as DayLoad;
     if (load.status !== 'ok') {
       unsupported.push(date);
       if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);

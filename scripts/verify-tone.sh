@@ -8,6 +8,8 @@
 #   docs/legal/                        hosted policy markdown
 #   docs/store/                        App Store Connect metadata
 #   marketing/video/src/               hero animation copy
+#   mcp/README.md                      MCP server docs
+#   docs/guides/                       agent setup guides
 #
 # Exits 0 if clean, 1 if any forbidden word is found.
 
@@ -39,6 +41,8 @@ PATHS=(
   docs/legal
   docs/store
   marketing/video/src
+  mcp/README.md
+  docs/guides
 )
 
 hits=0

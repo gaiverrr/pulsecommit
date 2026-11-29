@@ -49,6 +49,16 @@ describe('config', () => {
     expect(parseConfig([], { PULSECOMMIT_PATH: '/a', PULSECOMMIT_MAX_RESULT_CHARS: '20000' })).toMatchObject({ maxResultChars: 20000 });
   });
 
+  test('GitHub repository, token from the environment, ref and subfolder', () => {
+    expect(
+      parseConfig(['--github-ref', 'main', '--subdir', 'health'], { PULSECOMMIT_GITHUB_REPO: 'o/r', PULSECOMMIT_GITHUB_TOKEN: 'tok' }),
+    ).toEqual({ mode: 'serve', github: { repo: 'o/r', token: 'tok', ref: 'main' }, subdir: 'health', maxResultChars: DEFAULT_MAX_RESULT_CHARS });
+    expect(parseConfig(['--check'], { PULSECOMMIT_GITHUB_REPO: 'o/r', PULSECOMMIT_GITHUB_TOKEN: 'tok' })).toMatchObject({
+      mode: 'check',
+      github: { repo: 'o/r', token: 'tok', ref: undefined },
+    });
+  });
+
   test('help and version need no source', () => {
     expect(parseConfig(['--help'], {})).toEqual({ mode: 'help' });
     expect(parseConfig(['--version'], {})).toEqual({ mode: 'version' });
@@ -58,9 +68,16 @@ describe('config', () => {
     expect(() => parseConfig([], {})).toThrow(ConfigError);
     expect(() => parseConfig([], { PULSECOMMIT_PATH: '  ' })).toThrow(/No export source/);
     expect(() => parseConfig([], { PULSECOMMIT_PATH: '/a', PULSECOMMIT_GITHUB_REPO: 'o/r' })).toThrow(/Both/);
-    expect(() => parseConfig(['--github-repo', 'o/r'], {})).toThrow(/not available/);
+    expect(() => parseConfig(['--github-repo', 'o/r'], {})).toThrow(/PULSECOMMIT_GITHUB_TOKEN is empty/);
+    expect(() => parseConfig([], { PULSECOMMIT_GITHUB_REPO: 'https://github.com/o/r', PULSECOMMIT_GITHUB_TOKEN: 't' })).toThrow(/owner\/repo/);
+    expect(() => parseConfig([], { PULSECOMMIT_GITHUB_REPO: 'o/r', PULSECOMMIT_GITHUB_TOKEN: 't', PULSECOMMIT_GITHUB_REF: '../main' })).toThrow(/branch or tag/);
+    expect(() => parseConfig(['--github-token', 't'], { PULSECOMMIT_GITHUB_REPO: 'o/r' })).toThrow(/never from a flag/);
     expect(() => parseConfig([], { PULSECOMMIT_PATH: '/a', PULSECOMMIT_MAX_RESULT_CHARS: 'lots' })).toThrow(/MAX_RESULT_CHARS/);
-    expect(() => parseConfig(['--routes', 'on'], { PULSECOMMIT_PATH: '/a' })).toThrow(/Unknown argument/);
+    expect(() => parseConfig(['--routes', 'on'], { PULSECOMMIT_PATH: '/a' })).toThrow(/Unknown option "--routes"/);
+    expect(() => parseConfig(['--secret=abc123'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unknown option "--secret"\. Run/);
+    expect(() => parseConfig(['ghp_positional'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unexpected positional argument\. Run/);
+    expect(() => parseConfig(['-tSECRET'], { PULSECOMMIT_PATH: '/a' })).toThrow(/^Unknown option "-t"\. Run/);
+    expect(() => parseConfig(['-tSECRET'], { PULSECOMMIT_PATH: '/a' })).not.toThrow(/SECRET/);
     expect(() => parseConfig(['--path'], {})).toThrow(/needs a value/);
   });
 });
