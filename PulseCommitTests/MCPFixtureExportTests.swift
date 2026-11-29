@@ -336,7 +336,7 @@ private enum MCPFixture {
                 calendar.timeZone = timezone
                 let lookback = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: from))!
                 let samples = window(raw, from: lookback, to: to).compactMap { $0 as? QuantitySampleDTO }
-                return WristTemperatureCategory.summarySamples(from: samples, from: from, to: to, timezone: timezone)
+                return WristTemperatureCategory.summarySamples(samples, from: from, to: to, timezone: timezone)
             }
         default:
             if category.isCumulative {
@@ -472,7 +472,8 @@ private enum MCPFixture {
             dataset.add(
                 CategorySampleDTO(
                     categoryID: "sleep", startDate: day.at(start + s), endDate: day.at(end + s),
-                    value: stage.rawValue, sourceName: watch.name, sourceBundleID: watch.bundleID
+                    value: stage.rawValue, metadata: [HKMetadataKeyTimeZone: day.timezone.identifier],
+                    sourceName: watch.name, sourceBundleID: watch.bundleID
                 ),
                 to: "sleep"
             )
@@ -589,7 +590,9 @@ private enum MCPFixture {
         let ride = WorkoutDTO(
             id: "00000000-0000-4000-8000-000000000002", type: .indoorCycling,
             startDate: rideStart, endDate: rideEnd, durationMinutes: 60,
-            distanceKm: 24.5, activeEnergyKcal: 560, avgHeartRate: 139, maxHeartRate: 174, route: [],
+            distanceKm: 24.5, activeEnergyKcal: 560,
+            avgHeartRate: (rideRates.reduce(0.0) { $0 + $1.value } / Double(rideRates.count)).rounded(),
+            maxHeartRate: rideRates.map(\.value).max(), route: [],
             heartRateZones: rideZones, durationSeconds: 3600, distanceMeters: 24500, recordedIntervals: segments
         )
 

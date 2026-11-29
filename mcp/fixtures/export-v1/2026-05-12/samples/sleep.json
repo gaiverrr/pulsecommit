@@ -5,7 +5,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T05:40:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -16,7 +16,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T07:00:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -27,7 +27,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T07:45:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -38,7 +38,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T07:52:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -49,7 +49,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T09:20:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -60,7 +60,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T09:45:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -71,7 +71,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T10:15:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -82,7 +82,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-12T11:00:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "America/New_York"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",

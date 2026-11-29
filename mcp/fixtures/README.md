@@ -56,7 +56,7 @@ Each run has one timezone and one `generated_at`, like one export from the app. 
 | 2026-05-13 | no sleep, respiratory rate, HRV or wrist temperature summary; raw `sleep.json` and `wrist_temperature.json` hold the next night's samples that start before midnight |
 | 2026-05-14 | partial day: samples after 18:30 local are not exported; State of Mind entry; body mass |
 
-Every day has steps from two overlapping sources, a sleep night that starts before local midnight (summary dated by wake time, raw pre-midnight stages in the previous day's `samples/sleep.json` when that day is in the same run), and per-source raw samples.
+Every day has steps from two overlapping sources and per-source raw samples. Every day except 2026-05-13 has a sleep night that starts before local midnight (summary dated by wake time, raw pre-midnight stages in the previous day's `samples/sleep.json` when that day is in the same run).
 
 ### Values that are hand-written, not produced by HealthKit
 
@@ -64,9 +64,10 @@ The HealthKit-to-DTO mapping is not exercised here. In particular:
 
 - Raw sample `unit` strings come from `HKUnit.unitString` for the same units the categories request (`count/min`, `mL/min·kg`, `mL`, ...), computed in the test, not read from a HealthKit query.
 - Sleep stage `value` integers are `HKCategoryValueSleepAnalysis` raw values (0 in bed, 2 awake, 3 core, 4 deep, 5 REM), chosen by the test.
+- Watch sleep stages carry one metadata key, `HKTimeZone`, set to the day's timezone; the iPhone in-bed sample has none.
 - State of Mind labels (`label_3`, `label_6`, `label_9`, `label_12`) are hand-written strings in the app's `label_<n>` format.
 - Cumulative summary totals (steps, distance, active energy, activity rings, nutrition) stand in for `HKStatisticsQuery` deduplication: the Watch sample wins where an iPhone sample overlaps it. Summing raw `samples/steps.json` therefore gives roughly twice the summary total, as it would with real data.
-- Workout statistics (distance, energy, average and maximum heart rate) and workout ids are fixed values.
+- Workout ids, distance, energy and the run and strength workouts' heart-rate statistics are fixed values. The indoor ride's average and maximum heart rate are computed from its own synthetic heart-rate samples.
 
 One real export should be checked against these before `pulsecommit-mcp` 1.0.0.
 
@@ -77,7 +78,7 @@ One real export should be checked against these before `pulsecommit-mcp` 1.0.0.
 - `device`: `Fixture iPhone`
 - source names: `Fixture iPhone`, `Fixture Watch`, `Fixture Scale`, `Fixture Food Log`
 - source bundle ids: `app.pulsecommit.fixture.iphone`, `app.pulsecommit.fixture.watch`, `app.pulsecommit.fixture.scale`, `app.pulsecommit.fixture.foodlog`
-- coordinates (`lat`/`lon` in `samples/workouts.json`, workout JSON and GPX): 0.01 to 0.03 degrees, open sea near 0, 0
+- coordinates (`lat`/`lon` in `samples/workouts.json` and `routes/*.gpx`; `workouts/*.json` carries no coordinates): 0.01 to 0.03 degrees, open sea near 0, 0
 
 ## `stale-v1/` - by hand
 

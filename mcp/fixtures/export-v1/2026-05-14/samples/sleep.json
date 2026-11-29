@@ -5,7 +5,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-13T23:35:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -16,7 +16,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-14T00:55:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -27,7 +27,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-14T01:40:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -38,7 +38,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-14T01:47:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -49,7 +49,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-14T03:15:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -60,7 +60,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-14T03:40:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -71,7 +71,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-14T04:10:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",
@@ -82,7 +82,7 @@
       "categoryId" : "sleep",
       "endDate" : "2026-05-14T04:55:00Z",
       "metadata" : {
-
+        "HKTimeZone" : "Europe/Berlin"
       },
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",

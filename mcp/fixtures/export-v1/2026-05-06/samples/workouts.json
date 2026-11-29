@@ -7,7 +7,7 @@
       "sourceName" : "Fixture Watch",
       "workout" : {
         "activeEnergyKcal" : 560,
-        "avgHeartRate" : 139,
+        "avgHeartRate" : 137,
         "distanceKm" : 24.5,
         "distanceMeters" : 24500,
         "durationMinutes" : 60,
@@ -31,7 +31,7 @@
           ]
         },
         "id" : "00000000-0000-4000-8000-000000000002",
-        "maxHeartRate" : 174,
+        "maxHeartRate" : 168,
         "recordedIntervals" : [
           {
             "duration_seconds" : 1800,

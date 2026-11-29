@@ -81,7 +81,7 @@
     {
       "active_energy_kcal" : 560,
       "average_speed_kph" : 24.5,
-      "avg_hr" : 139,
+      "avg_hr" : 137,
       "distance_km" : 24.5,
       "distance_meters" : 24500,
       "duration_minutes" : 60,
@@ -106,7 +106,7 @@
         ]
       },
       "id" : "00000000-0000-4000-8000-000000000002",
-      "max_hr" : 174,
+      "max_hr" : 168,
       "recorded_intervals" : [
         {
           "duration_seconds" : 1800,

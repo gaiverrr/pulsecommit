@@ -18,7 +18,7 @@
   Time (Europe/Berlin): 17:00–18:00
   Duration: 1h 0m 0s · Distance: 24.5 km
   Avg speed: 24.5 km/h · Active energy: 560 kcal
-  Heart rate: avg 139 bpm · max 174 bpm
+  Heart rate: avg 137 bpm · max 168 bpm
   Recorded segments (2, elapsed)
     Segment 1: 17:00:00–17:30:00 · 30m 0s
     Segment 2: 17:30:00–18:00:00 · 30m 0s
