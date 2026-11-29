@@ -363,7 +363,7 @@ export class GitHubSource implements ExportSource {
         throw new SourceError('Cannot reach api.github.com.', 'Check the network connection, then try again.');
       }
       if (response.status === 304) return { status: 304, etag: response.headers.get('etag') ?? undefined, body: undefined };
-      if (response.status !== 200) throw this.statusError(response);
+      if (response.status !== 200) throw this.statusError(response, await response.text().catch(() => ''));
       let body: unknown;
       try {
         body = await response.json();
@@ -374,11 +374,11 @@ export class GitHubSource implements ExportSource {
     });
   }
 
-  private statusError(response: Response): Error {
+  private statusError(response: Response, body: string): Error {
     const { status, headers } = response;
     const remaining = headers.get('x-ratelimit-remaining');
     const retryAfter = headers.get('retry-after');
-    if (status === 429 || (status === 403 && (remaining === '0' || retryAfter !== null))) {
+    if (status === 429 || (status === 403 && (remaining === '0' || retryAfter !== null || /rate limit/i.test(body)))) {
       return new ToolError('github_rate_limited', `GitHub rate limit reached while reading ${this.repo} (HTTP ${status}).`, this.resetHint(headers));
     }
     const tokenHint = `Set PULSECOMMIT_GITHUB_TOKEN to a fine-grained token with Contents: Read-only on ${this.repo}.`;

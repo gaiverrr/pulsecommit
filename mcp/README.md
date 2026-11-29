@@ -222,3 +222,5 @@ Client config shapes were checked against these pages on 2026-11-29:
 - Hermes Agent: https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp and https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference
 - GitHub fine-grained tokens: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
 - GitHub trees and blobs: https://docs.github.com/en/rest/git/trees and https://docs.github.com/en/rest/git/blobs
+- GitHub rate limits: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+- npm provenance: https://docs.npmjs.com/generating-provenance-statements

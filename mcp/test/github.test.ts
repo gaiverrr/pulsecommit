@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { GitHubSource, MAX_CONCURRENT_REQUESTS, TREE_TTL_MS } from '../src/sources/github.js';
@@ -56,6 +56,11 @@ function status(code: number, headers: Record<string, string> = {}): Response {
 }
 
 describe('GitHub source matches the local goldens', () => {
+  test('the parity list covers every golden file', () => {
+    const files = readdirSync(path.join(MCP_ROOT, 'test', 'golden')).map((f) => f.replace(/\.json$/, '')).sort();
+    expect(GOLDEN_CALLS.map(([name]) => name).sort()).toEqual(files);
+  });
+
   for (const truncated of [false, true]) {
     test(`every golden is identical${truncated ? ' with a truncated tree' : ''}`, async () => {
       const fake = fakeGitHub(EXPORT_V1, { truncated });
@@ -211,6 +216,7 @@ describe('errors', () => {
     ['403 with an exhausted limit', () => status(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1798761600' }), 'github_rate_limited', /2027-01-01T00:00:00Z/],
     ['429 with retry-after', () => status(429, { 'retry-after': '60' }), 'github_rate_limited', /resets at/],
     ['429 without headers', () => status(429), 'github_rate_limited', /Wait a few minutes/],
+    ['403 secondary limit', () => new Response(JSON.stringify({ message: 'You have exceeded a secondary rate limit.' }), { status: 403 }), 'github_rate_limited', /Wait a few minutes/],
     ['500', () => status(500), 'source_unreachable', /Try again/],
     ['409 empty repository', () => status(409), 'source_unreachable', /Run an export/],
   ];

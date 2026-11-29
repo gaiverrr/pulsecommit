@@ -4,6 +4,12 @@
   "private": true,
   "description": "Read-only MCP server for a Pulse Commit Apple Health export",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gaiverrr/pulsecommit.git",
+    "directory": "mcp"
+  },
+  "homepage": "https://github.com/gaiverrr/pulsecommit/tree/main/mcp#readme",
   "type": "module",
   "bin": {
     "pulsecommit-mcp": "dist/index.js"
