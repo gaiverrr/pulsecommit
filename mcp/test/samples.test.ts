@@ -341,4 +341,36 @@ describe('get_samples path safety', () => {
     await expect(local.readSamples('2026-05-03', '../summary')).rejects.toThrow();
     expect((await local.readSamples('2026-05-03', 'steps')).kind).toBe('ok');
   });
+
+  test('a symlinked sample file is not followed', async () => {
+    const dir = await copyExport(await tempDir());
+    const outside = await tempDir('pulsecommit-mcp-outside-');
+    const target = path.join(outside, 'steps.json');
+    await fs.copyFile(path.join(dir, '2026-05-03', 'samples', 'steps.json'), target);
+    const link = path.join(dir, '2026-05-03', 'samples', 'steps.json');
+    await fs.rm(link);
+    await fs.symlink(target, link);
+    const t = await connect(dir);
+    expect(errorCode(await t.call('get_samples', { category: 'steps', date: '2026-05-03' }))).toBe('category_not_in_day');
+    await t.close();
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(outside, { recursive: true, force: true });
+  });
+});
+
+describe('get_samples budget', () => {
+  test('result_too_large instead of cut JSON, and a smaller page fits', async () => {
+    const small = await connect(EXPORT_V1, { maxResultChars: 2000 });
+    const big = await small.call('get_samples', { category: 'heart_rate', date: '2026-05-06', limit: 1000 });
+    expect(errorCode(big)).toBe('result_too_large');
+    expect((big.json.error as any).hint).toContain('limit');
+    const fits = await small.call('get_samples', { category: 'heart_rate', date: '2026-05-06', limit: 5 });
+    expect(fits.isError).toBe(false);
+    expect(fits.text.length).toBeLessThanOrEqual(2000);
+    const tiny = await connect(EXPORT_V1, { maxResultChars: 500 });
+    expect(errorCode(await tiny.call('list_workouts', { start_date: '2026-05-01', end_date: '2026-05-14' }))).toBe('result_too_large');
+    expect(errorCode(await tiny.call('get_workout', { id: '00000000-0000-4000-8000-0000000000B2' }))).toBe('result_too_large');
+    await tiny.close();
+    await small.close();
+  });
 });
