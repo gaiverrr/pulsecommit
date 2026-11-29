@@ -1,0 +1,139 @@
+{
+  "app_version" : "1.0.2",
+  "date" : "2026-05-03",
+  "device" : "Fixture iPhone",
+  "generated_at" : "2026-05-08T05:30:00Z",
+  "latest_sample_at" : "2026-05-04T04:55:00Z",
+  "metrics" : {
+    "active_energy" : {
+      "total" : 294,
+      "unit" : "kcal"
+    },
+    "activity_rings" : {
+      "exercise_minutes" : 53,
+      "stand_hours" : 0.6,
+      "unit" : "mixed"
+    },
+    "distance_walking_running" : {
+      "total" : 4.51,
+      "unit" : "km"
+    },
+    "heart_rate" : {
+      "avg" : 75,
+      "max" : 86,
+      "unit" : "count/min"
+    },
+    "hrv_sdnn" : {
+      "avg" : 45,
+      "sample_count" : 3,
+      "unit" : "ms"
+    },
+    "respiratory_rate" : {
+      "sample_count" : 13,
+      "sleep_avg" : 14.2,
+      "unit" : "breaths/min"
+    },
+    "resting_heart_rate" : {
+      "unit" : "bpm",
+      "value" : 55
+    },
+    "sleep" : {
+      "duration_minutes" : 448,
+      "sleep_end" : "2026-05-03T05:00:00Z",
+      "sleep_start" : "2026-05-02T21:25:00Z",
+      "stage_awake" : 7,
+      "stage_core" : 298,
+      "stage_deep" : 75,
+      "stage_rem" : 75,
+      "unit" : "min"
+    },
+    "steps" : {
+      "total" : 6312,
+      "unit" : "count"
+    },
+    "vo2_max" : {
+      "unit" : "ml/kg·min",
+      "value" : 44.6
+    },
+    "workouts" : {
+      "count" : 1,
+      "unit" : "workouts"
+    },
+    "wrist_temperature" : {
+      "avg_c" : 36.4,
+      "baseline_c" : 36.16,
+      "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
+      "baseline_minimum_nights" : 5,
+      "baseline_nights" : 5,
+      "baseline_window_days" : 28,
+      "deviation_c" : 0.24,
+      "sample_count" : 1,
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
+      "unit" : "degC"
+    }
+  },
+  "schema_version" : "1.0",
+  "state_of_mind" : [
+
+  ],
+  "timezone" : "Europe/Berlin",
+  "unavailable_categories" : [
+
+  ],
+  "workouts" : [
+    {
+      "active_energy_kcal" : 410,
+      "average_pace_seconds_per_km" : 367.741935,
+      "avg_hr" : 152,
+      "distance_km" : 6.2,
+      "distance_meters" : 6200,
+      "duration_minutes" : 38,
+      "duration_seconds" : 2280,
+      "end_date" : "2026-05-03T06:08:00Z",
+      "has_route" : true,
+      "id" : "00000000-0000-4000-8000-0000000000A1",
+      "max_hr" : 174,
+      "recorded_intervals" : [
+        {
+          "duration_seconds" : 380,
+          "end_date" : "2026-05-03T05:36:20Z",
+          "kind" : "lap",
+          "start_date" : "2026-05-03T05:30:00Z"
+        },
+        {
+          "duration_seconds" : 380,
+          "end_date" : "2026-05-03T05:42:40Z",
+          "kind" : "lap",
+          "start_date" : "2026-05-03T05:36:20Z"
+        },
+        {
+          "duration_seconds" : 380,
+          "end_date" : "2026-05-03T05:49:00Z",
+          "kind" : "lap",
+          "start_date" : "2026-05-03T05:42:40Z"
+        },
+        {
+          "duration_seconds" : 380,
+          "end_date" : "2026-05-03T05:55:20Z",
+          "kind" : "lap",
+          "start_date" : "2026-05-03T05:49:00Z"
+        },
+        {
+          "duration_seconds" : 380,
+          "end_date" : "2026-05-03T06:01:40Z",
+          "kind" : "lap",
+          "start_date" : "2026-05-03T05:55:20Z"
+        },
+        {
+          "duration_seconds" : 380,
+          "end_date" : "2026-05-03T06:08:00Z",
+          "kind" : "lap",
+          "start_date" : "2026-05-03T06:01:40Z"
+        }
+      ],
+      "start_date" : "2026-05-03T05:30:00Z",
+      "type" : "outdoor_run"
+    }
+  ]
+}

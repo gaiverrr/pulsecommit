@@ -1,0 +1,88 @@
+{
+  "app_version" : "1.0.2",
+  "date" : "2026-05-02",
+  "device" : "Fixture iPhone",
+  "generated_at" : "2026-05-08T05:30:00Z",
+  "latest_sample_at" : "2026-05-03T05:05:00Z",
+  "metrics" : {
+    "active_energy" : {
+      "total" : 305,
+      "unit" : "kcal"
+    },
+    "activity_rings" : {
+      "exercise_minutes" : 15,
+      "stand_hours" : 0.6,
+      "unit" : "mixed"
+    },
+    "distance_walking_running" : {
+      "total" : 4.24,
+      "unit" : "km"
+    },
+    "heart_rate" : {
+      "avg" : 74,
+      "max" : 86,
+      "unit" : "count/min"
+    },
+    "hrv_sdnn" : {
+      "avg" : 51,
+      "sample_count" : 3,
+      "unit" : "ms"
+    },
+    "nutrition" : {
+      "caffeine_mg" : 95,
+      "carbs_g" : 210,
+      "energy_kcal" : 1940,
+      "fat_g" : 65,
+      "fiber_g" : 23,
+      "protein_g" : 104,
+      "sugar_g" : 37,
+      "unit" : "mixed",
+      "water_ml" : 1080
+    },
+    "respiratory_rate" : {
+      "sample_count" : 13,
+      "sleep_avg" : 14.2,
+      "unit" : "breaths/min"
+    },
+    "resting_heart_rate" : {
+      "unit" : "bpm",
+      "value" : 54
+    },
+    "sleep" : {
+      "duration_minutes" : 448,
+      "sleep_end" : "2026-05-02T04:55:00Z",
+      "sleep_start" : "2026-05-01T21:20:00Z",
+      "stage_awake" : 7,
+      "stage_core" : 298,
+      "stage_deep" : 75,
+      "stage_rem" : 75,
+      "unit" : "min"
+    },
+    "steps" : {
+      "total" : 5934,
+      "unit" : "count"
+    },
+    "wrist_temperature" : {
+      "avg_c" : 36.05,
+      "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
+      "baseline_minimum_nights" : 5,
+      "baseline_nights" : 4,
+      "baseline_window_days" : 28,
+      "sample_count" : 1,
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
+      "unit" : "degC"
+    }
+  },
+  "schema_version" : "1.0",
+  "state_of_mind" : [
+
+  ],
+  "timezone" : "Europe/Berlin",
+  "unavailable_categories" : [
+
+  ],
+  "workouts" : [
+
+  ]
+}

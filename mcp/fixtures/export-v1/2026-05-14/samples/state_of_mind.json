@@ -1,0 +1,18 @@
+{
+  "category" : "state_of_mind",
+  "samples" : [
+    {
+      "categoryId" : "state_of_mind",
+      "entry" : {
+        "labels" : [
+          "label_9"
+        ],
+        "time" : "2026-05-14T10:00:00Z",
+        "valence" : -0.2
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone"
+    }
+  ],
+  "schema_version" : "1.0"
+}

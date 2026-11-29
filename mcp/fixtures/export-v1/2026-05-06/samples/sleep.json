@@ -1,0 +1,116 @@
+{
+  "category" : "sleep",
+  "samples" : [
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-05T23:40:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T22:50:00Z",
+      "value" : 4
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T01:00:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T23:40:00Z",
+      "value" : 3
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T01:45:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T01:00:00Z",
+      "value" : 5
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T01:52:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T01:45:00Z",
+      "value" : 2
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T03:20:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T01:52:00Z",
+      "value" : 3
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T03:45:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T03:20:00Z",
+      "value" : 4
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T04:15:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T03:45:00Z",
+      "value" : 5
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T05:00:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T04:15:00Z",
+      "value" : 3
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-07T04:55:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-06T21:05:00Z",
+      "value" : 0
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-06T22:40:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T21:15:00Z",
+      "value" : 3
+    }
+  ],
+  "schema_version" : "1.0"
+}

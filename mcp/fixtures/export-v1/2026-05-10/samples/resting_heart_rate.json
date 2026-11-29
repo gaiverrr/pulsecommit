@@ -1,0 +1,15 @@
+{
+  "category" : "resting_heart_rate",
+  "samples" : [
+    {
+      "categoryId" : "resting_heart_rate",
+      "endDate" : "2026-05-10T05:05:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-10T05:05:00Z",
+      "unit" : "count/min",
+      "value" : 50
+    }
+  ],
+  "schema_version" : "1.0"
+}

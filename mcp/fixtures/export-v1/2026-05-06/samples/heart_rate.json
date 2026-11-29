@@ -1,0 +1,1149 @@
+{
+  "category" : "heart_rate",
+  "samples" : [
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T06:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T06:15:00Z",
+      "unit" : "count/min",
+      "value" : 76
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T08:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T08:15:00Z",
+      "unit" : "count/min",
+      "value" : 82
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T10:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T10:15:00Z",
+      "unit" : "count/min",
+      "value" : 63
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T12:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T12:15:00Z",
+      "unit" : "count/min",
+      "value" : 69
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T14:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T14:15:00Z",
+      "unit" : "count/min",
+      "value" : 75
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:00:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:00:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:00:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:01:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:01:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:01:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:01:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:02:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:02:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:02:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:02:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:03:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:03:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:03:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:03:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:04:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:04:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:04:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:04:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:05:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:05:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:05:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:05:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:06:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:06:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:06:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:06:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:07:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:07:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:07:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:07:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:08:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:08:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:08:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:08:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:09:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:09:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:09:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:09:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:10:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:10:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:10:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:10:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:11:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:11:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:11:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:11:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:12:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:12:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:12:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:12:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:13:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:13:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:13:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:13:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:14:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:14:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:14:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:14:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:15:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:15:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:15:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:16:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:16:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:16:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:16:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:17:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:17:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:17:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:17:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:18:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:18:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:18:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:18:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:19:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:19:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:19:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:19:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:20:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:20:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:20:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:20:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:21:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:21:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:21:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:21:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:22:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:22:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:22:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:22:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:23:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:23:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:23:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:23:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:24:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:24:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:24:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:24:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:25:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:25:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:25:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:25:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:26:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:26:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:26:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:26:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:27:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:27:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:27:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:27:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:28:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:28:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:28:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:28:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:29:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:29:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:29:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:29:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:30:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:30:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:30:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:31:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:31:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:31:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:31:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:32:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:32:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:32:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:32:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:33:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:33:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:33:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:33:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:34:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:34:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:34:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:34:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:35:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:35:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:35:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:35:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:36:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:36:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:36:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:36:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:37:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:37:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:37:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:37:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:38:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:38:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:38:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:38:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:39:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:39:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:39:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:39:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:40:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:40:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:40:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:40:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:41:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:41:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:41:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:41:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:42:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:42:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:42:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:42:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:43:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:43:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:43:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:43:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:44:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:44:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:44:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:44:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:45:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:45:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:45:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:46:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:46:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:46:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:46:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:47:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:47:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:47:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:47:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:48:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:48:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:48:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:48:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:49:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:49:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:49:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:49:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:50:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:50:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:50:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:50:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:51:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:51:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:51:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:51:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:52:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:52:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:52:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:52:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:53:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:53:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:53:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:53:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:54:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:54:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:54:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:54:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:55:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:55:00Z",
+      "unit" : "count/min",
+      "value" : 105
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:55:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:55:30Z",
+      "unit" : "count/min",
+      "value" : 112
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:56:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:56:00Z",
+      "unit" : "count/min",
+      "value" : 119
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:56:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:56:30Z",
+      "unit" : "count/min",
+      "value" : 126
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:57:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:57:00Z",
+      "unit" : "count/min",
+      "value" : 133
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:57:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:57:30Z",
+      "unit" : "count/min",
+      "value" : 140
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:58:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:58:00Z",
+      "unit" : "count/min",
+      "value" : 147
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:58:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:58:30Z",
+      "unit" : "count/min",
+      "value" : 154
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:59:00Z",
+      "unit" : "count/min",
+      "value" : 161
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T15:59:30Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T15:59:30Z",
+      "unit" : "count/min",
+      "value" : 168
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T16:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T16:15:00Z",
+      "unit" : "count/min",
+      "value" : 81
+    },
+    {
+      "categoryId" : "heart_rate",
+      "endDate" : "2026-05-06T18:15:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-06T18:15:00Z",
+      "unit" : "count/min",
+      "value" : 62
+    }
+  ],
+  "schema_version" : "1.0"
+}

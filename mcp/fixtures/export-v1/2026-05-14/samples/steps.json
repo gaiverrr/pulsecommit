@@ -1,0 +1,105 @@
+{
+  "category" : "steps",
+  "samples" : [
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T05:20:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-14T05:00:00Z",
+      "unit" : "count",
+      "value" : 492
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T06:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T06:00:00Z",
+      "unit" : "count",
+      "value" : 680
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T06:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-14T06:00:00Z",
+      "unit" : "count",
+      "value" : 620
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T08:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T08:00:00Z",
+      "unit" : "count",
+      "value" : 738
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T08:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-14T08:00:00Z",
+      "unit" : "count",
+      "value" : 688
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T10:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T10:00:00Z",
+      "unit" : "count",
+      "value" : 796
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T10:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-14T10:00:00Z",
+      "unit" : "count",
+      "value" : 756
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T12:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T12:00:00Z",
+      "unit" : "count",
+      "value" : 854
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T12:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-14T12:00:00Z",
+      "unit" : "count",
+      "value" : 794
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T14:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-14T14:00:00Z",
+      "unit" : "count",
+      "value" : 912
+    },
+    {
+      "categoryId" : "steps",
+      "endDate" : "2026-05-14T14:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-14T14:00:00Z",
+      "unit" : "count",
+      "value" : 862
+    }
+  ],
+  "schema_version" : "1.0"
+}

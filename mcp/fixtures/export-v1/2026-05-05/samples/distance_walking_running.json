@@ -1,0 +1,78 @@
+{
+  "category" : "distance_walking_running",
+  "samples" : [
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T05:20:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-05T05:00:00Z",
+      "unit" : "km",
+      "value" : 0.27
+    },
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T06:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T06:00:00Z",
+      "unit" : "km",
+      "value" : 0.506
+    },
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T08:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T08:00:00Z",
+      "unit" : "km",
+      "value" : 0.547
+    },
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T10:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T10:00:00Z",
+      "unit" : "km",
+      "value" : 0.589
+    },
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T12:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T12:00:00Z",
+      "unit" : "km",
+      "value" : 0.631
+    },
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T14:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T14:00:00Z",
+      "unit" : "km",
+      "value" : 0.673
+    },
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T16:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T16:00:00Z",
+      "unit" : "km",
+      "value" : 0.714
+    },
+    {
+      "categoryId" : "distance_walking_running",
+      "endDate" : "2026-05-05T18:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-05T18:00:00Z",
+      "unit" : "km",
+      "value" : 0.756
+    }
+  ],
+  "schema_version" : "1.0"
+}

@@ -1,0 +1,204 @@
+{
+  "category" : "nutrition",
+  "samples" : [
+    {
+      "categoryId" : "nutrition.energy",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "kcal",
+      "value" : 520
+    },
+    {
+      "categoryId" : "nutrition.protein",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "g",
+      "value" : 28
+    },
+    {
+      "categoryId" : "nutrition.carbs",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "g",
+      "value" : 60
+    },
+    {
+      "categoryId" : "nutrition.fat",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "g",
+      "value" : 18
+    },
+    {
+      "categoryId" : "nutrition.fiber",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "g",
+      "value" : 6
+    },
+    {
+      "categoryId" : "nutrition.sugar",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "g",
+      "value" : 12
+    },
+    {
+      "categoryId" : "nutrition.water",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "mL",
+      "value" : 250
+    },
+    {
+      "categoryId" : "nutrition.caffeine",
+      "endDate" : "2026-05-02T06:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T06:30:00Z",
+      "unit" : "mg",
+      "value" : 95
+    },
+    {
+      "categoryId" : "nutrition.energy",
+      "endDate" : "2026-05-02T11:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T11:00:00Z",
+      "unit" : "kcal",
+      "value" : 740
+    },
+    {
+      "categoryId" : "nutrition.protein",
+      "endDate" : "2026-05-02T11:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T11:00:00Z",
+      "unit" : "g",
+      "value" : 41
+    },
+    {
+      "categoryId" : "nutrition.carbs",
+      "endDate" : "2026-05-02T11:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T11:00:00Z",
+      "unit" : "g",
+      "value" : 80
+    },
+    {
+      "categoryId" : "nutrition.fat",
+      "endDate" : "2026-05-02T11:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T11:00:00Z",
+      "unit" : "g",
+      "value" : 25
+    },
+    {
+      "categoryId" : "nutrition.fiber",
+      "endDate" : "2026-05-02T11:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T11:00:00Z",
+      "unit" : "g",
+      "value" : 9
+    },
+    {
+      "categoryId" : "nutrition.sugar",
+      "endDate" : "2026-05-02T11:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T11:00:00Z",
+      "unit" : "g",
+      "value" : 15
+    },
+    {
+      "categoryId" : "nutrition.water",
+      "endDate" : "2026-05-02T11:00:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T11:00:00Z",
+      "unit" : "mL",
+      "value" : 500
+    },
+    {
+      "categoryId" : "nutrition.energy",
+      "endDate" : "2026-05-02T17:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T17:30:00Z",
+      "unit" : "kcal",
+      "value" : 680
+    },
+    {
+      "categoryId" : "nutrition.protein",
+      "endDate" : "2026-05-02T17:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T17:30:00Z",
+      "unit" : "g",
+      "value" : 35
+    },
+    {
+      "categoryId" : "nutrition.carbs",
+      "endDate" : "2026-05-02T17:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T17:30:00Z",
+      "unit" : "g",
+      "value" : 70
+    },
+    {
+      "categoryId" : "nutrition.fat",
+      "endDate" : "2026-05-02T17:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T17:30:00Z",
+      "unit" : "g",
+      "value" : 22
+    },
+    {
+      "categoryId" : "nutrition.fiber",
+      "endDate" : "2026-05-02T17:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T17:30:00Z",
+      "unit" : "g",
+      "value" : 8
+    },
+    {
+      "categoryId" : "nutrition.sugar",
+      "endDate" : "2026-05-02T17:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T17:30:00Z",
+      "unit" : "g",
+      "value" : 10
+    },
+    {
+      "categoryId" : "nutrition.water",
+      "endDate" : "2026-05-02T17:30:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.foodlog",
+      "sourceName" : "Fixture Food Log",
+      "startDate" : "2026-05-02T17:30:00Z",
+      "unit" : "mL",
+      "value" : 330
+    }
+  ],
+  "schema_version" : "1.0"
+}

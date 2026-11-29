@@ -1,0 +1,28 @@
+{
+  "category" : "sleep",
+  "samples" : [
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-14T05:00:00Z",
+      "metadata" : {
+
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
+      "sourceName" : "Fixture iPhone",
+      "startDate" : "2026-05-13T21:10:00Z",
+      "value" : 0
+    },
+    {
+      "categoryId" : "sleep",
+      "endDate" : "2026-05-13T22:45:00Z",
+      "metadata" : {
+        "HKTimeZone" : "Europe/Berlin"
+      },
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-13T21:20:00Z",
+      "value" : 3
+    }
+  ],
+  "schema_version" : "1.0"
+}

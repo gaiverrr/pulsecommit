@@ -1,0 +1,83 @@
+{
+  "app_version" : "1.0.2",
+  "date" : "2026-05-07",
+  "device" : "Fixture iPhone",
+  "generated_at" : "2026-05-08T05:30:00Z",
+  "latest_sample_at" : "2026-05-08T05:00:00Z",
+  "metrics" : {
+    "active_energy" : {
+      "total" : 280,
+      "unit" : "kcal"
+    },
+    "activity_rings" : {
+      "exercise_minutes" : 15,
+      "stand_hours" : 0.6,
+      "unit" : "mixed"
+    },
+    "body_mass" : {
+      "unit" : "kg",
+      "value" : 78.1
+    },
+    "distance_walking_running" : {
+      "total" : 4.86,
+      "unit" : "km"
+    },
+    "heart_rate" : {
+      "avg" : 74,
+      "max" : 86,
+      "unit" : "count/min"
+    },
+    "hrv_sdnn" : {
+      "avg" : 46,
+      "sample_count" : 3,
+      "unit" : "ms"
+    },
+    "respiratory_rate" : {
+      "sample_count" : 13,
+      "sleep_avg" : 14.1,
+      "unit" : "breaths/min"
+    },
+    "resting_heart_rate" : {
+      "unit" : "bpm",
+      "value" : 53
+    },
+    "sleep" : {
+      "duration_minutes" : 448,
+      "sleep_end" : "2026-05-07T04:50:00Z",
+      "sleep_start" : "2026-05-06T21:15:00Z",
+      "stage_awake" : 7,
+      "stage_core" : 298,
+      "stage_deep" : 75,
+      "stage_rem" : 75,
+      "unit" : "min"
+    },
+    "steps" : {
+      "total" : 6824,
+      "unit" : "count"
+    },
+    "wrist_temperature" : {
+      "avg_c" : 36,
+      "baseline_c" : 36.2,
+      "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
+      "baseline_minimum_nights" : 5,
+      "baseline_nights" : 9,
+      "baseline_window_days" : 28,
+      "deviation_c" : -0.2,
+      "sample_count" : 1,
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
+      "unit" : "degC"
+    }
+  },
+  "schema_version" : "1.0",
+  "state_of_mind" : [
+
+  ],
+  "timezone" : "Europe/Berlin",
+  "unavailable_categories" : [
+
+  ],
+  "workouts" : [
+
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "category" : "wrist_temperature",
+  "samples" : [
+    {
+      "categoryId" : "wrist_temperature",
+      "endDate" : "2026-05-04T04:50:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-03T21:15:00Z",
+      "unit" : "degC",
+      "value" : 36.3
+    }
+  ],
+  "schema_version" : "1.0"
+}

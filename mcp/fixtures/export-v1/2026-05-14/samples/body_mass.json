@@ -1,0 +1,15 @@
+{
+  "category" : "body_mass",
+  "samples" : [
+    {
+      "categoryId" : "body_mass",
+      "endDate" : "2026-05-14T05:02:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.scale",
+      "sourceName" : "Fixture Scale",
+      "startDate" : "2026-05-14T05:02:00Z",
+      "unit" : "kg",
+      "value" : 77.9
+    }
+  ],
+  "schema_version" : "1.0"
+}

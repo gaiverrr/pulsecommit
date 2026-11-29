@@ -1,0 +1,69 @@
+{
+  "category" : "active_energy",
+  "samples" : [
+    {
+      "categoryId" : "active_energy",
+      "endDate" : "2026-05-09T06:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-09T06:00:00Z",
+      "unit" : "kcal",
+      "value" : 36
+    },
+    {
+      "categoryId" : "active_energy",
+      "endDate" : "2026-05-09T08:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-09T08:00:00Z",
+      "unit" : "kcal",
+      "value" : 42
+    },
+    {
+      "categoryId" : "active_energy",
+      "endDate" : "2026-05-09T10:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-09T10:00:00Z",
+      "unit" : "kcal",
+      "value" : 48
+    },
+    {
+      "categoryId" : "active_energy",
+      "endDate" : "2026-05-09T12:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-09T12:00:00Z",
+      "unit" : "kcal",
+      "value" : 54
+    },
+    {
+      "categoryId" : "active_energy",
+      "endDate" : "2026-05-09T14:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-09T14:00:00Z",
+      "unit" : "kcal",
+      "value" : 30
+    },
+    {
+      "categoryId" : "active_energy",
+      "endDate" : "2026-05-09T16:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-09T16:00:00Z",
+      "unit" : "kcal",
+      "value" : 36
+    },
+    {
+      "categoryId" : "active_energy",
+      "endDate" : "2026-05-09T18:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-09T18:00:00Z",
+      "unit" : "kcal",
+      "value" : 42
+    }
+  ],
+  "schema_version" : "1.0"
+}

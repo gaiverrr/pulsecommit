@@ -27,7 +27,11 @@ public final class WristTemperatureCategory: HealthCategory {
         // first baseline day. Baseline membership is based on local end dates.
         let lookback = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: from))!
         let samples = try await fetch(from: lookback, to: to).compactMap { $0 as? QuantitySampleDTO }
-        return WristTemperatureBaseline.summaries(samples: samples, from: from, to: to, timezone: timezone).map {
+        return Self.summarySamples(samples, from: from, to: to, timezone: timezone)
+    }
+
+    static func summarySamples(_ samples: [QuantitySampleDTO], from: Date, to: Date, timezone: TimeZone) -> [any SampleDTO] {
+        WristTemperatureBaseline.summaries(samples: samples, from: from, to: to, timezone: timezone).map {
             WristTemperatureSummarySample(startDate: $0.date, fragment: $0.fragment)
         }
     }
