@@ -54,15 +54,6 @@
       "startDate" : "2026-05-14T14:00:00Z",
       "unit" : "km",
       "value" : 0.656
-    },
-    {
-      "categoryId" : "distance_walking_running",
-      "endDate" : "2026-05-14T16:59:00Z",
-      "sourceBundleId" : "app.pulsecommit.fixture.watch",
-      "sourceName" : "Fixture Watch",
-      "startDate" : "2026-05-14T16:00:00Z",
-      "unit" : "km",
-      "value" : 0.698
     }
   ],
   "schema_version" : "1.0"

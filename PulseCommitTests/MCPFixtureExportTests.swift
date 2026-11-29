@@ -70,6 +70,18 @@ final class MCPFixtureExportTests: XCTestCase {
             return generatedAt < MCPFixture.local(date, minutes: 24 * 60, timezone)
         }
         XCTAssertEqual(partial.compactMap { $0["date"] as? String }, ["2026-05-14"])
+        let partialGeneratedAt = try XCTUnwrap(
+            (partial.first?["generated_at"] as? String).flatMap(MCPFixture.iso8601.date(from:))
+        )
+        for (path, data) in tree where path.hasPrefix("2026-05-14/samples/") {
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            for sample in json["samples"] as? [[String: Any]] ?? [] {
+                let end = (sample["endDate"] as? String).flatMap(MCPFixture.iso8601.date(from:))
+                    ?? ((sample["entry"] as? [String: Any])?["time"] as? String).flatMap(MCPFixture.iso8601.date(from:))
+                let endDate = try XCTUnwrap(end, path)
+                XCTAssertLessThanOrEqual(endDate, partialGeneratedAt, path)
+            }
+        }
 
         let workouts = summaries.values.flatMap { $0["workouts"] as? [[String: Any]] ?? [] }
         XCTAssertGreaterThanOrEqual(Set(workouts.compactMap { $0["type"] as? String }).count, 3)
@@ -92,6 +104,21 @@ final class MCPFixtureExportTests: XCTestCase {
             return Set(samples.compactMap { $0["sourceName"] as? String }).count > 1
         }
         XCTAssertTrue(multiSource)
+    }
+
+    func test_staleFixtureSharesItsExportDayBytes() throws {
+        let stale = try MCPFixture.readTree(at: MCPFixture.staleDirectory)
+        let export = try MCPFixture.readTree(at: MCPFixture.exportDirectory).filter { $0.key.hasPrefix("2026-05-09/") }
+        XCTAssertFalse(export.isEmpty)
+        XCTAssertEqual(Set(export.keys).subtracting(stale.keys), [])
+        for (path, data) in export {
+            XCTAssertEqual(stale[path], data, "stale-v1/\(path) differs from export-v1; copy the day again")
+        }
+        XCTAssertEqual(Set(stale.keys).subtracting(export.keys), [
+            "2026-05-09/workouts/00000000-0000-4000-8000-0000000000FF-outdoor-run.json",
+            "2026-05-09/routes/00000000-0000-4000-8000-0000000000FF-outdoor-run.gpx",
+            "2026-05-09/samples/vo2_max.json"
+        ])
     }
 
     func test_committedFixturesContainOnlySyntheticIdentities() throws {
@@ -388,7 +415,7 @@ private enum MCPFixture {
                 key: key,
                 index: index,
                 timezone: inNewYork ? newYork : berlin,
-                lastHour: inNewYork ? 16 : 20,
+                lastHour: inNewYork || key == "2026-05-14" ? 16 : 20,
                 sleeps: key != "2026-05-13"
             )
             addActivity(day, to: &dataset)
@@ -561,7 +588,7 @@ private enum MCPFixture {
             )
         }
         let run = WorkoutDTO(
-            id: "00000000-0000-4000-8000-000000000001", type: .outdoorRun,
+            id: "00000000-0000-4000-8000-0000000000A1", type: .outdoorRun,
             startDate: runStart, endDate: runStart.addingTimeInterval(2280), durationMinutes: 38,
             distanceKm: 6.2, activeEnergyKcal: 410, avgHeartRate: 152, maxHeartRate: 174, route: route,
             durationSeconds: 2280, distanceMeters: 6200, recordedIntervals: laps
@@ -588,7 +615,7 @@ private enum MCPFixture {
             )
         }
         let ride = WorkoutDTO(
-            id: "00000000-0000-4000-8000-000000000002", type: .indoorCycling,
+            id: "00000000-0000-4000-8000-0000000000B2", type: .indoorCycling,
             startDate: rideStart, endDate: rideEnd, durationMinutes: 60,
             distanceKm: 24.5, activeEnergyKcal: 560,
             avgHeartRate: (rideRates.reduce(0.0) { $0 + $1.value } / Double(rideRates.count)).rounded(),
@@ -598,7 +625,7 @@ private enum MCPFixture {
 
         let liftStart = local("2026-05-10", minutes: 18 * 60, berlin)
         let lift = WorkoutDTO(
-            id: "00000000-0000-4000-8000-000000000003", type: .traditionalStrengthTraining,
+            id: "00000000-0000-4000-8000-0000000000C3", type: .traditionalStrengthTraining,
             startDate: liftStart, endDate: liftStart.addingTimeInterval(2700), durationMinutes: 45,
             distanceKm: nil, activeEnergyKcal: 220, avgHeartRate: 118, maxHeartRate: 151, route: [],
             durationSeconds: 2700

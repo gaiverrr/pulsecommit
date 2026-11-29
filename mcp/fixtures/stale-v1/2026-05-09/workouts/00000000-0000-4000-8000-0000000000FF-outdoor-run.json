@@ -8,7 +8,7 @@
   "duration_seconds" : 2280,
   "end_date" : "2026-05-09T06:08:00Z",
   "has_route" : true,
-  "id" : "00000000-0000-4000-8000-0000000000ff",
+  "id" : "00000000-0000-4000-8000-0000000000FF",
   "max_hr" : 174,
   "recorded_intervals" : [
     {

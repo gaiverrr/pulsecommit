@@ -99,24 +99,6 @@
       "startDate" : "2026-05-14T14:00:00Z",
       "unit" : "count",
       "value" : 862
-    },
-    {
-      "categoryId" : "steps",
-      "endDate" : "2026-05-14T16:59:00Z",
-      "sourceBundleId" : "app.pulsecommit.fixture.watch",
-      "sourceName" : "Fixture Watch",
-      "startDate" : "2026-05-14T16:00:00Z",
-      "unit" : "count",
-      "value" : 970
-    },
-    {
-      "categoryId" : "steps",
-      "endDate" : "2026-05-14T16:59:00Z",
-      "sourceBundleId" : "app.pulsecommit.fixture.iphone",
-      "sourceName" : "Fixture iPhone",
-      "startDate" : "2026-05-14T16:00:00Z",
-      "unit" : "count",
-      "value" : 930
     }
   ],
   "schema_version" : "1.0"

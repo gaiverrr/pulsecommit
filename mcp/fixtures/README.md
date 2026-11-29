@@ -23,6 +23,8 @@ TEST_RUNNER_UPDATE_MCP_FIXTURES=1 xcodebuild test -project PulseCommit.xcodeproj
 
 xcodebuild strips the `TEST_RUNNER_` prefix, so the test process sees `UPDATE_MCP_FIXTURES=1`.
 
+The bytes depend on the iOS runtime: raw `unit` strings come from `HKUnit.unitString`, and `JSONEncoder` decides how doubles are printed. The committed tree was generated on the iOS 27.0 simulator. CI picks the newest available iPhone simulator, so a different runtime there can fail the compare without any app change; regenerate on iOS 27.0 or check the diff before accepting new bytes.
+
 ### Pipeline runs
 
 Each run has one timezone and one `generated_at`, like one export from the app. No day is written by two runs.
@@ -54,7 +56,7 @@ Each run has one timezone and one `generated_at`, like one export from the app. 
 | 2026-05-11 | nutrition |
 | 2026-05-12 | America/New_York day, shorter activity window |
 | 2026-05-13 | no sleep, respiratory rate, HRV or wrist temperature summary; raw `sleep.json` and `wrist_temperature.json` hold the next night's samples that start before midnight |
-| 2026-05-14 | partial day: samples after 18:30 local are not exported; State of Mind entry; body mass |
+| 2026-05-14 | partial day: activity stops at 17:00 local, so no sample ends after `generated_at` (18:30 local); State of Mind entry; body mass |
 
 Every day has steps from two overlapping sources and per-source raw samples. Every day except 2026-05-13 has a sleep night that starts before local midnight (summary dated by wake time, raw pre-midnight stages in the previous day's `samples/sleep.json` when that day is in the same run).
 
@@ -67,7 +69,7 @@ The HealthKit-to-DTO mapping is not exercised here. In particular:
 - Watch sleep stages carry one metadata key, `HKTimeZone`, set to the day's timezone; the iPhone in-bed sample has none.
 - State of Mind labels (`label_3`, `label_6`, `label_9`, `label_12`) are hand-written strings in the app's `label_<n>` format.
 - Cumulative summary totals (steps, distance, active energy, activity rings, nutrition) stand in for `HKStatisticsQuery` deduplication: the Watch sample wins where an iPhone sample overlaps it. Summing raw `samples/steps.json` therefore gives roughly twice the summary total, as it would with real data.
-- Workout ids, distance, energy and the run and strength workouts' heart-rate statistics are fixed values. The indoor ride's average and maximum heart rate are computed from its own synthetic heart-rate samples.
+- Workout ids (uppercase UUID strings, as `HKWorkoutMapping` writes `uuid.uuidString`), distance, energy and the run and strength workouts' heart-rate statistics are fixed values. The indoor ride's average and maximum heart rate are computed from its own synthetic heart-rate samples.
 
 One real export should be checked against these before `pulsecommit-mcp` 1.0.0.
 
@@ -84,7 +86,7 @@ One real export should be checked against these before `pulsecommit-mcp` 1.0.0.
 
 A copy of `export-v1/2026-05-09` with files that an earlier export could have left behind, because commits never delete files:
 
-- `workouts/00000000-0000-4000-8000-0000000000ff-outdoor-run.json` and the matching `routes/*.gpx`: a workout whose id is not in `summary.json` `workouts`;
+- `workouts/00000000-0000-4000-8000-0000000000FF-outdoor-run.json` and the matching `routes/*.gpx`: a workout whose id is not in `summary.json` `workouts`;
 - `samples/vo2_max.json`: a sample file for a category listed in `unavailable_categories`.
 
 The server must ignore all three. Regeneration does not touch this folder. If `export-v1/2026-05-09` changes, copy it again and keep the three extra files.

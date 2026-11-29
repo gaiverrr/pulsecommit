@@ -3,10 +3,10 @@
   "date" : "2026-05-14",
   "device" : "Fixture iPhone",
   "generated_at" : "2026-05-14T16:30:00Z",
-  "latest_sample_at" : "2026-05-14T16:15:00Z",
+  "latest_sample_at" : "2026-05-14T14:59:00Z",
   "metrics" : {
     "active_energy" : {
-      "total" : 246,
+      "total" : 205,
       "unit" : "kcal"
     },
     "activity_rings" : {
@@ -19,7 +19,7 @@
       "value" : 77.9
     },
     "distance_walking_running" : {
-      "total" : 3.83,
+      "total" : 3.13,
       "unit" : "km"
     },
     "heart_rate" : {
@@ -57,7 +57,7 @@
       "unit" : "entries"
     },
     "steps" : {
-      "total" : 5442,
+      "total" : 4472,
       "unit" : "count"
     },
     "wrist_temperature" : {

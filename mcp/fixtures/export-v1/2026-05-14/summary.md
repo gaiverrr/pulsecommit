@@ -1,8 +1,8 @@
 🫀 *Pulse Commit · 2026-05-14*
 
 🏃 *Activity*
-• Steps: 5 442
-• Active energy: 246 kcal
+• Steps: 4 472
+• Active energy: 205 kcal
 • Stand: 0 h · Exercise: 15 min
 
 ❤️ *Heart*

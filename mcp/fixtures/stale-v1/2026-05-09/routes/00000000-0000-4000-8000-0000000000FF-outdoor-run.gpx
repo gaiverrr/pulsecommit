@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Pulse Commit" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
-    <name>00000000-0000-4000-8000-0000000000ff-outdoor-run</name>
+    <name>00000000-0000-4000-8000-0000000000FF-outdoor-run</name>
     <trkseg>
       <trkpt lat="0.015" lon="0.012">
         <ele>12</ele>
