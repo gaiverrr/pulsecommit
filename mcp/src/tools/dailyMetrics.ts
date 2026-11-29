@@ -54,7 +54,7 @@ function levenshtein(a: string, b: string): number {
 function closest(name: string, candidates: string[]): string[] {
   return [...new Set(candidates)]
     .map((c) => ({ c, d: levenshtein(name, c) }))
-    .sort((x, y) => x.d - y.d || x.c.localeCompare(y.c))
+    .sort((x, y) => x.d - y.d || (x.c < y.c ? -1 : x.c > y.c ? 1 : 0))
     .slice(0, 5)
     .map((x) => x.c);
 }

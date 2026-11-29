@@ -76,7 +76,7 @@ export function createServer(options: ServerOptions): McpServer {
       }),
       annotations,
     },
-    (args) => run('get_day', 'Use format "json", or ask for fewer days at a time.', () => getDay(ctx, args)),
+    (args) => run('get_day', 'Try the other format, or raise PULSECOMMIT_MAX_RESULT_CHARS.', () => getDay(ctx, args)),
   );
 
   server.registerTool(

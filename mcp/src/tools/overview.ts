@@ -99,13 +99,13 @@ export async function getOverview(ctx: ToolContext): Promise<unknown> {
     metrics: {
       columns: ['metric', 'unit', 'type', 'days_with_data', 'first', 'last', 'aggregation'],
       rows: [...metrics.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([name, m]) => [name, m.unit, m.type, m.days, m.first, m.last, m.aggregation]),
     },
     sample_categories: [...sampleCategories].sort(),
     workouts: {
       count: workoutCount,
-      by_type: Object.fromEntries(Object.entries(byType).sort(([a], [b]) => a.localeCompare(b))),
+      by_type: Object.fromEntries(Object.entries(byType).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
     },
     warnings,
   };
