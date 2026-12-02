@@ -6,7 +6,7 @@ import { budgetedResult, errorResult } from './output.js';
 import { SCHEMA_URI, schemaMarkdown } from './schema/resource.js';
 import type { ExportSource } from './sources/source.js';
 import { READ_ONLY_ANNOTATIONS, type ToolContext } from './tools/context.js';
-import { DAILY_METRICS_DESCRIPTION, getDailyMetrics, MAX_RANGE_DAYS } from './tools/dailyMetrics.js';
+import { DAILY_METRICS_DESCRIPTION, dailyMetricsTooLargeFix, getDailyMetrics, MAX_RANGE_DAYS } from './tools/dailyMetrics.js';
 import { DAY_DESCRIPTION, getDay } from './tools/day.js';
 import { LIST_WORKOUTS_DESCRIPTION, listWorkouts } from './tools/listWorkouts.js';
 import { getOverview, OVERVIEW_DESCRIPTION } from './tools/overview.js';
@@ -107,7 +107,7 @@ export function createServer(options: ServerOptions): McpServer {
       annotations,
     },
     (args) =>
-      run('get_daily_metrics', 'Ask for fewer metrics, use granularity "week" or "month", or a shorter range.', () =>
+      run('get_daily_metrics', dailyMetricsTooLargeFix(args.granularity), () =>
         getDailyMetrics(ctx, args),
       ),
   );

@@ -123,8 +123,12 @@
   "coverage": {
     "days_expected": 14,
     "days_exported": 13,
+    "days_partial": 1,
     "partial_days": [
-      "2026-05-14"
+      [
+        "2026-05-14",
+        "2026-05-14"
+      ]
     ],
     "unsupported_schema": []
   },

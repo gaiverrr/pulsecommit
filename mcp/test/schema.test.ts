@@ -76,7 +76,7 @@ describe('2.0 and unreadable days', () => {
     expect(cell(r, '2026-05-04', 'steps.total')).toBeNull();
     expect(cell(r, '2026-05-05', 'steps.total')).toBeNull();
     expect(cell(r, '2026-05-06', 'steps.total')).toEqual(expect.any(Number));
-    expect(r.coverage.unsupported_schema).toEqual(['2026-05-04', '2026-05-05']);
+    expect(r.coverage.unsupported_schema).toEqual([['2026-05-04', '2026-05-05']]);
     expect(r.stats.rows[0][3]).toBe(2);
   });
 

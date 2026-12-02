@@ -1,7 +1,7 @@
 import { type BucketSize, bucketStartUtcMs } from '../bucket.js';
 import { ToolError } from '../errors.js';
 import { dayLoadError, listDays, loadDay, nearestDays, parseDateArgument } from '../export.js';
-import { round } from '../output.js';
+import { RANGES_TRUNCATED_NOTE, rangeLists, round } from '../output.js';
 import { SAMPLE_CATALOG } from '../schema/catalog.js';
 import { checkSchemaVersion, newerMinorWarning } from '../schema/version.js';
 import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
@@ -399,6 +399,8 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
     notes.push(`bucket applies to numeric samples; ${args.category} is returned raw.`);
   }
   if (partialDays.length > 0) notes.push(`${partialDays.join(', ')} was exported before the day ended; samples stop at generated_at.`);
+  const lists = rangeLists({ missing_days: missing, partial_days: partialDays, unsupported_schema: unsupported });
+  if (lists.truncated) notes.push(RANGES_TRUNCATED_NOTE);
 
   return {
     category: args.category,
@@ -408,11 +410,14 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
     ...table,
     coverage: {
       days_with_samples: files.map((f) => f.date),
-      missing_days: missing,
+      days_missing: missing.length,
+      days_partial: partialDays.length,
+      missing_days: lists.ranges.missing_days,
       unavailable_days: unavailableDays,
       days_without_file: withoutFile,
-      unsupported_schema: unsupported,
-      partial_days: partialDays,
+      unsupported_schema: lists.ranges.unsupported_schema,
+      partial_days: lists.ranges.partial_days,
+      ...(lists.truncated ? { ranges_truncated: true } : {}),
     },
     notes,
     warnings: [...new Set(warnings)],

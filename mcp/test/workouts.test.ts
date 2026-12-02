@@ -41,7 +41,8 @@ describe('list_workouts', () => {
     expect(r.units[r.columns.indexOf('avg_hr')]).toBe('bpm');
     expect(r.rows[0][r.columns.indexOf('distance_km')]).toBeNull();
     expect(r.rows[0][r.columns.indexOf('pace_s_per_km')]).toBeNull();
-    expect(r.coverage.partial_days).toEqual(['2026-05-14']);
+    expect(r.coverage.partial_days).toEqual([['2026-05-14', '2026-05-14']]);
+    expect(r.coverage.days_partial).toBe(1);
     expect(r).toMatchObject({ total: 3, returned: 3, truncated: false, next_offset: null });
   });
 
@@ -89,6 +90,45 @@ describe('list_workouts', () => {
     expect(errorCode(reversed)).toBe('invalid_date');
     const huge = await h.call('list_workouts', { start_date: '2000-01-01', end_date: '2026-05-14' });
     expect(errorCode(huge)).toBe('range_too_large');
+  });
+
+  test('workouts without start_date are ordered by date, then start, then id', async () => {
+    const dir = await copyExport(await tempDir());
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const added: Record<string, Record<string, unknown>[]> = {
+      '2026-05-13': [{ id: id(1), start_date: '2026-05-13T06:00:00Z' }],
+      '2026-05-12': [{ id: id(5) }, { id: id(9), start_date: '2026-05-12T06:00:00Z' }],
+      '2026-05-11': [{ id: id(7) }, { id: id(6) }],
+      '2026-05-05': [{ id: id(3) }],
+      '2026-05-02': [{ id: id(2) }],
+    };
+    for (const [date, workouts] of Object.entries(added)) {
+      await editSummary(path.join(dir, date), (s) => {
+        (s.workouts as unknown[]).push(...workouts.map((w) => ({ ...w, type: 'outdoor_run', duration_minutes: 30 })));
+      });
+    }
+    for (const date of ['2026-05-03', '2026-05-06', '2026-05-10']) {
+      await editSummary(path.join(dir, date), (s) => {
+        for (const workout of s.workouts as Record<string, unknown>[]) delete workout.start_date;
+      });
+    }
+    const local = await connect(dir);
+    const r = (await local.call('list_workouts', FULL)).json as any;
+    expect(column(r, 'id')).toEqual([id(1), id(9), id(5), id(6), id(7), LIFT, RIDE, id(3), RUN, id(2)]);
+    expect(column(r, 'date')).toEqual([
+      '2026-05-13',
+      '2026-05-12',
+      '2026-05-12',
+      '2026-05-11',
+      '2026-05-11',
+      '2026-05-10',
+      '2026-05-06',
+      '2026-05-05',
+      '2026-05-03',
+      '2026-05-02',
+    ]);
+    await local.close();
+    await fs.rm(dir, { recursive: true, force: true });
   });
 
   test('a stale workout file whose id is not in the summary is ignored', async () => {

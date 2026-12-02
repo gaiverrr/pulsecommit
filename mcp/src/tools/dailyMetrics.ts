@@ -1,6 +1,6 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, parseDateArgument } from '../export.js';
-import { round } from '../output.js';
+import { RANGES_TRUNCATED_NOTE, rangeLists, round } from '../output.js';
 import { CATALOG, catalogMetricNames, metricInfo, type MetricInfo } from '../schema/catalog.js';
 import { addDays, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
 import type { ToolContext } from './context.js';
@@ -13,6 +13,12 @@ export const MAX_RANGE_DAYS = 3660;
 const DEFAULT_DAYS = 30;
 const METRIC_NAME = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const TIMESTAMP_METRICS = new Set(['sleep.sleep_start', 'sleep.sleep_end']);
+
+export function dailyMetricsTooLargeFix(granularity: DailyMetricsArgs['granularity']): string {
+  if (granularity === 'day') return 'Ask for fewer metrics, use granularity "week" or "month", or a shorter range.';
+  if (granularity === 'week') return 'Ask for fewer metrics, use granularity "month", or a shorter range.';
+  return 'Ask for fewer metrics or a shorter range.';
+}
 
 export interface DailyMetricsArgs {
   metrics: string[];
@@ -282,6 +288,10 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
         : 'Partial days are counted in stats and buckets; pass exclude_partial: true to leave them out.',
     );
   }
+  const lists = rangeLists({ missing_days: missingDays, partial_days: partialDays, unsupported_schema: unsupported });
+  const unavailableLists = rangeLists(unavailable);
+  const truncated = lists.truncated || unavailableLists.truncated;
+  if (truncated) notes.push(RANGES_TRUNCATED_NOTE);
 
   return {
     range: { start, end, days: span },
@@ -294,10 +304,13 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
     coverage: {
       days_expected: span,
       days_exported: span - missingDays.length,
-      missing_days: missingDays,
-      partial_days: partialDays,
-      unavailable,
-      unsupported_schema: unsupported,
+      days_missing: missingDays.length,
+      days_partial: partialDays.length,
+      missing_days: lists.ranges.missing_days,
+      partial_days: lists.ranges.partial_days,
+      unavailable: unavailableLists.ranges,
+      unsupported_schema: lists.ranges.unsupported_schema,
+      ...(truncated ? { ranges_truncated: true } : {}),
     },
     notes,
     warnings: [...new Set(warnings)],

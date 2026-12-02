@@ -126,7 +126,8 @@ describe('get_daily_metrics', () => {
     expect(cell(table, '2026-05-08', 'steps.total')).toBeNull();
     expect(cell(table, '2026-05-08', 'partial')).toBeNull();
     expect(cell(table, '2026-05-14', 'partial')).toBe(true);
-    expect(r.coverage.missing_days).toEqual(['2026-05-08']);
+    expect(r.coverage.missing_days).toEqual([['2026-05-08', '2026-05-08']]);
+    expect(r.coverage.days_missing).toBe(1);
     expect(r.coverage.days_expected).toBe(14);
     expect(r.coverage.days_exported).toBe(13);
     expect(r.units).toEqual([null, 'count', null]);
@@ -135,7 +136,7 @@ describe('get_daily_metrics', () => {
   test('unavailable category is null and listed, not zero', async () => {
     const r = (await h.call('get_daily_metrics', { metrics: ['vo2_max.value', 'state_of_mind.count'], start_date: '2026-05-01', end_date: '2026-05-14' })).json as any;
     expect(cell(r, '2026-05-09', 'vo2_max.value')).toBeNull();
-    expect(r.coverage.unavailable).toEqual({ vo2_max: ['2026-05-09'], state_of_mind: ['2026-05-09'] });
+    expect(r.coverage.unavailable).toEqual({ vo2_max: [['2026-05-09', '2026-05-09']], state_of_mind: [['2026-05-09', '2026-05-09']] });
   });
 
   test('a night with no sleep is null but not unavailable', async () => {
@@ -157,7 +158,8 @@ describe('get_daily_metrics', () => {
     expect(statsRow(excluded)[3]).toBe(2);
     expect(statsRow(excluded)[7]).toBe(steps('2026-05-12') + steps('2026-05-13'));
     expect(cell(excluded, '2026-05-14', 'steps.total')).toBe(steps('2026-05-14'));
-    expect(included.coverage.partial_days).toEqual(['2026-05-14']);
+    expect(included.coverage.partial_days).toEqual([['2026-05-14', '2026-05-14']]);
+    expect(included.coverage.days_partial).toBe(1);
   });
 
   test('week and month buckets sum additive metrics, average the rest, and count days_present', async () => {
@@ -197,7 +199,33 @@ describe('get_daily_metrics', () => {
     expect(all.notes).toContain('days was ignored because start_date and end_date were both given.');
     const defaults = (await h.call('get_daily_metrics', { metrics: ['steps.total'] })).json as any;
     expect(defaults.range).toEqual({ start: '2026-04-15', end: '2026-05-14', days: 30 });
-    expect(defaults.coverage.missing_days).toHaveLength(17);
+    expect(defaults.coverage.missing_days).toEqual([['2026-04-15', '2026-04-30'], ['2026-05-08', '2026-05-08']]);
+    expect(defaults.coverage.days_missing).toBe(17);
+  });
+
+  test('whole-history month range fits the budget and reports missing days as ranges', async () => {
+    const r = await h.call('get_daily_metrics', { metrics: ['steps.total'], days: 3660, granularity: 'month' });
+    expect(r.isError).toBe(false);
+    const json = r.json as any;
+    expect(json.range).toEqual({ start: '2016-05-07', end: '2026-05-14', days: 3660 });
+    expect(json.coverage.missing_days).toEqual([['2016-05-07', '2026-04-30'], ['2026-05-08', '2026-05-08']]);
+    expect(json.coverage.days_missing).toBe(3647);
+    expect(json.coverage.days_exported).toBe(13);
+    expect(json.coverage.partial_days).toEqual([['2026-05-14', '2026-05-14']]);
+  });
+
+  test('result_too_large hint does not repeat the granularity already used', async () => {
+    const small = await connect(EXPORT_V1, { maxResultChars: 500 });
+    const hint = async (granularity: string) => {
+      const r = await small.call('get_daily_metrics', { metrics: ['steps.total'], start_date: '2026-05-01', end_date: '2026-05-14', granularity });
+      expect(r.isError).toBe(true);
+      return (r.json.error as { hint: string }).hint;
+    };
+    expect(await hint('day')).toContain('"week" or "month"');
+    expect(await hint('week')).toContain('"month"');
+    expect(await hint('week')).not.toContain('"week"');
+    expect(await hint('month')).not.toContain('granularity');
+    await small.close();
   });
 });
 

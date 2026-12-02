@@ -123,3 +123,13 @@ export function isoWeekLabel(date: string): string {
 export function monthLabel(date: string): string {
   return date.slice(0, 7);
 }
+
+export function dateRanges(dates: string[]): [string, string][] {
+  const ranges: [string, string][] = [];
+  for (const date of dates) {
+    const last = ranges[ranges.length - 1];
+    if (last && addDays(last[1], 1) === date) last[1] = date;
+    else ranges.push([date, date]);
+  }
+  return ranges;
+}

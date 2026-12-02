@@ -70,7 +70,7 @@ describe('symlinks inside the root', () => {
     expect((day.json.error as any).code).toBe('invalid_export_file');
     expect((day.json.error as any).message).toContain('does not match the folder name');
     const range = (await t.call('get_daily_metrics', { metrics: ['steps.total'], start_date: '2026-05-03', end_date: '2026-05-05' })).json as any;
-    expect(range.coverage.unsupported_schema).toEqual(['2026-05-04']);
+    expect(range.coverage.unsupported_schema).toEqual([['2026-05-04', '2026-05-04']]);
     expect(range.warnings.some((w: string) => w.includes('2026-05-04/summary.json'))).toBe(true);
     await t.close();
   });
@@ -113,7 +113,7 @@ describe('bucket and range rules', () => {
       { source: vanishing, serverVersion: 't', maxResultChars: 40_000 },
       { metrics: ['steps.total'], start_date: '2026-05-01', end_date: '2026-05-01', granularity: 'day', exclude_partial: false },
     )) as any;
-    expect(r.coverage.unsupported_schema).toEqual(['2026-05-01']);
+    expect(r.coverage.unsupported_schema).toEqual([['2026-05-01', '2026-05-01']]);
     expect(r.warnings).toEqual(['2026-05-01/summary.json disappeared while it was being read.']);
   });
 });

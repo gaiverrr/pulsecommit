@@ -115,7 +115,8 @@ describe('get_samples rows', () => {
   test('the partial day is flagged', async () => {
     const r = (await h.call('get_samples', { category: 'steps', date: 'latest' })).json as any;
     expect(r.range.start).toBe('2026-05-14');
-    expect(r.coverage.partial_days).toEqual(['2026-05-14']);
+    expect(r.coverage.partial_days).toEqual([['2026-05-14', '2026-05-14']]);
+    expect(r.coverage.days_partial).toBe(1);
     expect(r.notes.join(' ')).toContain('exported before the day ended');
   });
 });
@@ -237,7 +238,8 @@ describe('ranges and paging', () => {
 
   test('a range lists the gap, unavailable days and days without the file', async () => {
     const gap = (await h.call('get_samples', { category: 'heart_rate', date: '2026-05-07', end_date: '2026-05-09' })).json as any;
-    expect(gap.coverage.missing_days).toEqual(['2026-05-08']);
+    expect(gap.coverage.missing_days).toEqual([['2026-05-08', '2026-05-08']]);
+    expect(gap.coverage.days_missing).toBe(1);
     expect(gap.coverage.days_with_samples).toEqual(['2026-05-07', '2026-05-09']);
     const vo2 = (await h.call('get_samples', { category: 'vo2_max', date: '2026-05-08', end_date: '2026-05-11' })).json as any;
     expect(vo2.coverage.unavailable_days).toEqual(['2026-05-09']);
@@ -297,7 +299,7 @@ describe('get_samples errors', () => {
     expect(newer.total).toBe(rawSamples('2026-05-04', 'steps').length);
     expect(newer.warnings.join(' ')).toContain('1.7');
     const range = (await t.call('get_samples', { category: 'steps', date: '2026-05-01', end_date: '2026-05-04', limit: 1000 })).json as any;
-    expect(range.coverage.unsupported_schema).toEqual(['2026-05-02', '2026-05-03']);
+    expect(range.coverage.unsupported_schema).toEqual([['2026-05-02', '2026-05-03']]);
     expect(range.coverage.days_with_samples).toEqual(['2026-05-01', '2026-05-04']);
     await t.close();
     await fs.rm(dir, { recursive: true, force: true });
