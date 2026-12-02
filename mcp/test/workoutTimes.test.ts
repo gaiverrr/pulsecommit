@@ -41,7 +41,7 @@ async function writeWorkout(root: string, date: string, file: string, content: u
   await fs.writeFile(path.join(root, date, 'workouts', file), typeof content === 'string' ? content : JSON.stringify(content, null, 2));
 }
 
-function github(root: string, options: { omitSizes?: boolean } = {}) {
+function github(root: string, options: { omitSizes?: boolean; truncated?: boolean } = {}) {
   const fake = fakeGitHub(root, options);
   return { fake, source: new GitHubSource({ repo: FAKE_REPO, token: FAKE_TOKEN, fetch: fake.fetch }) };
 }
@@ -242,8 +242,8 @@ describe('GitHub source parity for file starts', () => {
     const root = await oldExport();
     await writeWorkout(root, '2026-05-06', `${RIDE}-indoor-cycling.json`, 'not json');
     const local = await connect(root);
-    for (const omitSizes of [false, true]) {
-      const { source } = github(root, { omitSizes });
+    for (const options of [{}, { omitSizes: true }, { truncated: true }]) {
+      const { source } = github(root, options);
       const remote = await connectSource(source);
       const calls: [string, Record<string, unknown>][] = [
         ['list_workouts', FULL],
