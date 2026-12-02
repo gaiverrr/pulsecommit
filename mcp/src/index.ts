@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { ConfigError, HELP_TEXT, parseConfig, type ServeConfig } from './config.js';
 import { ToolError } from './errors.js';
 import { createServer, stderrLogger } from './server.js';
 import { GitHubSource } from './sources/github.js';
 import { LocalSource } from './sources/local.js';
 import { type ExportSource, SourceError } from './sources/source.js';
+import { connectStdio, DRAIN_TIMEOUT_MS, flush } from './stdio.js';
+
+const EXIT_GRACE_MS = 1_000;
 
 function packageVersion(): string {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
@@ -63,9 +65,16 @@ async function main(): Promise<number | undefined> {
     case 'serve': {
       const source = createSource(config);
       const server = createServer({ source, serverVersion: version, maxResultChars: config.maxResultChars });
-      await server.connect(new StdioServerTransport());
+      const session = await connectStdio(server);
       stderrLogger(`serving ${config.github ? `${config.github.repo} from api.github.com` : config.path} over stdio`);
-      return undefined;
+      const { reason, unfinished } = await session.closed;
+      if (reason === 'transport_closed') stderrLogger(`connection closed; ${unfinished} unfinished request(s) dropped`);
+      else if (reason === 'timeout' && unfinished > 0) stderrLogger(`stdin closed; ${unfinished} unfinished request(s) dropped after ${DRAIN_TIMEOUT_MS} ms`);
+      else if (reason === 'timeout') stderrLogger(`stdin closed; stdout not flushed within ${DRAIN_TIMEOUT_MS} ms`);
+      setTimeout(() => process.exit(0), EXIT_GRACE_MS).unref();
+      await flush(process.stdout);
+      await flush(process.stderr);
+      process.exit(0);
     }
   }
 }
