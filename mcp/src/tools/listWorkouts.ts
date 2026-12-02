@@ -144,7 +144,7 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
     }
   }
   found.sort(compareFound);
-  warnings.push(...(await fillPageStarts(ctx, found, args.offset, args.limit)));
+  for (const problem of await fillPageStarts(ctx, found, args.offset, args.limit)) warnings.problem(problem);
 
   const page = found.slice(args.offset, args.offset + args.limit);
   const nextOffset = args.offset + page.length < found.length ? args.offset + page.length : null;

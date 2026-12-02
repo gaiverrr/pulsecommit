@@ -147,13 +147,13 @@ describe('workout start from workouts/*.json when summary.json has none', () => 
     const h = await connect(root);
     const list = (await h.call('list_workouts', FULL)).json as any;
     expect(column(list, 'start')).toEqual([null, null, null]);
-    expect(list.warnings).toEqual(
-      expect.arrayContaining([
-        `2026-05-03/workouts/${RUN_FILE} cannot be read (larger than 1 MiB); the workout start is null.`,
-        `2026-05-06/workouts/${RIDE}-indoor-cycling.json cannot be read (not valid JSON); the workout start is null.`,
-        `2026-05-10/workouts/${LIFT}-traditional-strength-training.json cannot be read (its id does not match the summary); the workout start is null.`,
-      ]),
-    );
+    const fileProblems = [
+      `2026-05-10/workouts/${LIFT}-traditional-strength-training.json cannot be read (its id does not match the summary); the workout start is null.`,
+      `2026-05-06/workouts/${RIDE}-indoor-cycling.json cannot be read (not valid JSON); the workout start is null.`,
+      `2026-05-03/workouts/${RUN_FILE} cannot be read (larger than 1 MiB); the workout start is null.`,
+    ];
+    const baseline = ((await original.call('list_workouts', FULL)).json as any).warnings as string[];
+    expect(list.warnings).toEqual([...fileProblems, ...baseline]);
     const w = (await h.call('get_workout', { id: RUN })).json as any;
     expect(w.start).toBeNull();
     expect(w.warnings.some((x: string) => x.includes('larger than 1 MiB'))).toBe(true);

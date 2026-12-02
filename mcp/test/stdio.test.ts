@@ -178,6 +178,7 @@ describe('stdin end', () => {
       readText: (date, file) => local.readText(date, file),
       listSampleCategories: (date) => local.listSampleCategories(date),
       readSamples: (date, category) => local.readSamples(date, category),
+      readWorkoutTimes: (date, id, type) => local.readWorkoutTimes(date, id, type),
     };
     const server = createServer({ source: hanging, serverVersion: '0.0.0-test', maxResultChars: 40_000, logger: () => {} });
     const input = new PassThrough();
