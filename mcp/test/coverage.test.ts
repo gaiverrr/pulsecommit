@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { boundedWarnings, MAX_COVERAGE_RANGES, MAX_WARNINGS, RANGES_TRUNCATED_NOTE, sharedRangeLists } from '../src/output.js';
+import { boundedWarnings, DAILY_RANGES_TRUNCATED_NOTE, MAX_COVERAGE_RANGES, MAX_WARNINGS, RANGES_TRUNCATED_NOTE, sharedRangeLists } from '../src/output.js';
 import { addDays } from '../src/time.js';
 import { connect, EXPORT_V1, tempDir } from './helpers.js';
 
@@ -77,7 +77,7 @@ describe('coverage ranges on a long alternate-day export', () => {
     expect(coverage.missing_days).toHaveLength(MAX_COVERAGE_RANGES);
     expect(coverage.missing_days.at(-1)).toEqual([LAST, LAST]);
     expect(coverage.partial_days).toHaveLength(MAX_COVERAGE_RANGES);
-    expect((r.json as any).notes).toContain(RANGES_TRUNCATED_NOTE);
+    expect((r.json as any).notes).toContain(DAILY_RANGES_TRUNCATED_NOTE);
     await h.close();
   }, 30_000);
 
@@ -100,6 +100,7 @@ describe('coverage ranges on a long alternate-day export', () => {
     const coverage = (r.json as any).coverage;
     expect(coverage).toMatchObject({ days_partial: DAYS / 4, ranges_truncated: true });
     expect(coverage.partial_days).toHaveLength(MAX_COVERAGE_RANGES);
+    expect((r.json as any).notes).toContain(RANGES_TRUNCATED_NOTE);
     await h.close();
   }, 30_000);
 
@@ -107,7 +108,7 @@ describe('coverage ranges on a long alternate-day export', () => {
     const h = await connect(EXPORT_V1);
     const r = await h.call('get_daily_metrics', { metrics: ['steps.total'], days: 30 });
     expect((r.json as any).coverage).not.toHaveProperty('ranges_truncated');
-    expect((r.json as any).notes).not.toContain(RANGES_TRUNCATED_NOTE);
+    expect((r.json as any).notes).not.toContain(DAILY_RANGES_TRUNCATED_NOTE);
     await h.close();
   });
 });
@@ -135,7 +136,7 @@ describe('worst-case coverage: unsupported days and several unavailable categori
     expect(Object.keys(coverage.unavailable).sort()).toEqual([...CATEGORIES].sort());
     const kept = Object.values(coverage.unavailable as Record<string, unknown[]>).reduce((n, list) => n + list.length, 0);
     expect(kept).toBe(MAX_COVERAGE_RANGES);
-    expect(json.notes).toContain(RANGES_TRUNCATED_NOTE);
+    expect(json.notes).toContain(DAILY_RANGES_TRUNCATED_NOTE);
     expect(json.warnings).toEqual([`${worstCounts.unsupported} days have export schema 2.0, 3.1 (this server reads 1.x) and are left out; see coverage.unsupported_schema.`]);
     await h.close();
   }, 30_000);

@@ -1,7 +1,7 @@
 import { type BucketSize, bucketStartUtcMs } from '../bucket.js';
 import { ToolError } from '../errors.js';
 import { dayLoadError, listDays, loadDay, nearestDays, parseDateArgument } from '../export.js';
-import { boundedWarnings, RANGES_TRUNCATED_NOTE, rangeLists, round, unsupportedSchemaWarnings } from '../output.js';
+import { RANGES_TRUNCATED_NOTE, RangeWarnings, rangeLists, round } from '../output.js';
 import { SAMPLE_CATALOG } from '../schema/catalog.js';
 import { checkSchemaVersion, newerMinorWarning } from '../schema/version.js';
 import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
@@ -299,10 +299,9 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
   const unavailableDays: string[] = [];
   const withoutFile: string[] = [];
   const unsupported: string[] = [];
-  const unsupportedVersions: string[] = [];
   const partialDays: string[] = [];
   const timezones: string[] = [];
-  const warnings: string[] = [];
+  const warnings = new RangeWarnings();
 
   for (const date of dates) {
     if (!exported.has(date)) {
@@ -313,12 +312,12 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
     if (load.status !== 'ok') {
       if (single) throw dayLoadError(load, days, ctx.serverVersion);
       unsupported.push(date);
-      if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);
-      else if (load.status === 'unsupported') unsupportedVersions.push(load.version);
-      else warnings.push(`${date}/summary.json disappeared while it was being read.`);
+      if (load.status === 'invalid') warnings.problem(`${load.path} cannot be read (${load.reason}).`);
+      if (load.status === 'unsupported') warnings.unsupportedSchema(load.version);
+      if (load.status === 'missing') warnings.problem(`${date}/summary.json disappeared while it was being read.`);
       continue;
     }
-    warnings.push(...load.warnings);
+    warnings.day(load.notices);
     if (load.summary.unavailable_categories.includes(args.category)) {
       unavailableDays.push(date);
       continue;
@@ -345,17 +344,17 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
           throw new ToolError('schema_major_unsupported', `${file} uses export schema ${version.version}; this server reads 1.x.`, `pulsecommit-mcp ${ctx.serverVersion} supports schema 1.x. Update the server to read schema ${version.version}.`);
         }
         unsupported.push(date);
-        unsupportedVersions.push(version.version);
+        warnings.unsupportedSchema(version.version);
         continue;
       } else {
-        if (version.newerMinor) warnings.push(newerMinorWarning(file, version.version));
+        if (version.newerMinor) warnings.info(newerMinorWarning(file, version.version));
         samples = read.value.samples.filter(isRecord);
       }
     }
     if (problem !== undefined) {
       if (single) throw new ToolError('invalid_export_file', `${file} cannot be read: ${problem}.`, `Re-export ${date} from the app or restore ${file}.`);
       unsupported.push(date);
-      warnings.push(`${file} cannot be read (${problem}).`);
+      warnings.problem(`${file} cannot be read (${problem}).`);
       continue;
     }
     if (load.partial) partialDays.push(date);
@@ -383,7 +382,7 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
   }
 
   const badTimes = files.reduce((n, f) => n + f.samples.filter((sample) => !validTimes(args.category, sample)).length, 0);
-  if (badTimes > 0) warnings.push(`${badTimes === 1 ? '1 sample has' : `${badTimes} samples have`} timestamps that are not ISO 8601; their times are shown as null.`);
+  if (badTimes > 0) warnings.info(`${badTimes === 1 ? '1 sample has' : `${badTimes} samples have`} timestamps that are not ISO 8601; their times are shown as null.`);
   const notes: string[] = [];
   let table: Record<string, unknown>;
   if (args.category === 'sleep') {
@@ -424,6 +423,6 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
       ...(lists.truncated ? { ranges_truncated: true } : {}),
     },
     notes,
-    warnings: boundedWarnings([...unsupportedSchemaWarnings(unsupportedVersions), ...warnings]),
+    warnings: warnings.list(),
   };
 }

@@ -1,6 +1,6 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, parseDateArgument } from '../export.js';
-import { boundedWarnings, RANGES_TRUNCATED_NOTE, rangeLists, round, sharedRangeLists, unsupportedSchemaWarnings } from '../output.js';
+import { DAILY_RANGES_TRUNCATED_NOTE, RangeWarnings, rangeLists, round, sharedRangeLists } from '../output.js';
 import { CATALOG, catalogMetricNames, metricInfo, type MetricInfo } from '../schema/catalog.js';
 import { addDays, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
 import type { ToolContext } from './context.js';
@@ -176,9 +176,8 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
   const missingDays: string[] = [];
   const partialDays: string[] = [];
   const unsupported: string[] = [];
-  const unsupportedVersions: string[] = [];
   const unavailable: Record<string, string[]> = {};
-  const warnings: string[] = [];
+  const warnings = new RangeWarnings();
   let ambiguousNull = false;
   const loads = await loadDayMap(ctx.source, eachDate(start, end).filter((date) => exported.has(date)));
 
@@ -191,13 +190,13 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
     const load = loads.get(date) as DayLoad;
     if (load.status !== 'ok') {
       unsupported.push(date);
-      if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);
-      if (load.status === 'unsupported') unsupportedVersions.push(load.version);
-      if (load.status === 'missing') warnings.push(`${date}/summary.json disappeared while it was being read.`);
+      if (load.status === 'invalid') warnings.problem(`${load.path} cannot be read (${load.reason}).`);
+      if (load.status === 'unsupported') warnings.unsupportedSchema(load.version);
+      if (load.status === 'missing') warnings.problem(`${date}/summary.json disappeared while it was being read.`);
       cells.push({ date, load, partial: false, values: metrics.map(() => null) });
       continue;
     }
-    warnings.push(...load.warnings);
+    warnings.day(load.notices);
     if (load.partial) partialDays.push(date);
     const unavailableHere = new Set(load.summary.unavailable_categories);
     const values = metrics.map((metric) => {
@@ -292,7 +291,7 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
   const lists = rangeLists({ missing_days: missingDays, partial_days: partialDays, unsupported_schema: unsupported });
   const unavailableLists = sharedRangeLists(unavailable);
   const truncated = lists.truncated || unavailableLists.truncated;
-  if (truncated) notes.push(RANGES_TRUNCATED_NOTE);
+  if (truncated) notes.push(DAILY_RANGES_TRUNCATED_NOTE);
 
   return {
     range: { start, end, days: span },
@@ -316,6 +315,6 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       ...(truncated ? { ranges_truncated: true } : {}),
     },
     notes,
-    warnings: boundedWarnings([...unsupportedSchemaWarnings(unsupportedVersions), ...warnings]),
+    warnings: warnings.list(),
   };
 }
