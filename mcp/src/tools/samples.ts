@@ -4,7 +4,7 @@ import { dayLoadError, listDays, loadDay, nearestDays, parseDateArgument } from 
 import { round } from '../output.js';
 import { SAMPLE_CATALOG } from '../schema/catalog.js';
 import { checkSchemaVersion, newerMinorWarning } from '../schema/version.js';
-import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
+import { dateRanges, daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
 import type { ToolContext } from './context.js';
 import { compareText, numberOrNull, stringOrNull } from './listWorkouts.js';
 
@@ -408,11 +408,13 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
     ...table,
     coverage: {
       days_with_samples: files.map((f) => f.date),
-      missing_days: missing,
+      days_missing: missing.length,
+      days_partial: partialDays.length,
+      missing_days: dateRanges(missing),
       unavailable_days: unavailableDays,
       days_without_file: withoutFile,
       unsupported_schema: unsupported,
-      partial_days: partialDays,
+      partial_days: dateRanges(partialDays),
     },
     notes,
     warnings: [...new Set(warnings)],

@@ -41,7 +41,8 @@ describe('list_workouts', () => {
     expect(r.units[r.columns.indexOf('avg_hr')]).toBe('bpm');
     expect(r.rows[0][r.columns.indexOf('distance_km')]).toBeNull();
     expect(r.rows[0][r.columns.indexOf('pace_s_per_km')]).toBeNull();
-    expect(r.coverage.partial_days).toEqual(['2026-05-14']);
+    expect(r.coverage.partial_days).toEqual([['2026-05-14', '2026-05-14']]);
+    expect(r.coverage.days_partial).toBe(1);
     expect(r).toMatchObject({ total: 3, returned: 3, truncated: false, next_offset: null });
   });
 
@@ -89,6 +90,32 @@ describe('list_workouts', () => {
     expect(errorCode(reversed)).toBe('invalid_date');
     const huge = await h.call('list_workouts', { start_date: '2000-01-01', end_date: '2026-05-14' });
     expect(errorCode(huge)).toBe('range_too_large');
+  });
+
+  test('workouts without start_date are ordered by date, newest first', async () => {
+    const dir = await copyExport(await tempDir());
+    const ids: Record<string, string> = {
+      '2026-05-02': '00000000-0000-4000-8000-000000000001',
+      '2026-05-12': '00000000-0000-4000-8000-000000000002',
+      '2026-05-05': '00000000-0000-4000-8000-000000000003',
+      '2026-05-11': '00000000-0000-4000-8000-000000000004',
+    };
+    for (const [date, id] of Object.entries(ids)) {
+      await editSummary(path.join(dir, date), (s) => {
+        (s.workouts as unknown[]).push({ id, type: 'outdoor_run', duration_minutes: 30 });
+      });
+    }
+    for (const date of ['2026-05-03', '2026-05-06', '2026-05-10']) {
+      await editSummary(path.join(dir, date), (s) => {
+        for (const workout of s.workouts as Record<string, unknown>[]) delete workout.start_date;
+      });
+    }
+    const local = await connect(dir);
+    const r = (await local.call('list_workouts', FULL)).json as any;
+    expect(column(r, 'date')).toEqual(['2026-05-12', '2026-05-11', '2026-05-10', '2026-05-06', '2026-05-05', '2026-05-03', '2026-05-02']);
+    expect(column(r, 'start')).toEqual([null, null, null, null, null, null, null]);
+    await local.close();
+    await fs.rm(dir, { recursive: true, force: true });
   });
 
   test('a stale workout file whose id is not in the summary is ignored', async () => {

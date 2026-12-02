@@ -148,6 +148,8 @@
       "2026-05-11",
       "2026-05-12"
     ],
+    "days_missing": 0,
+    "days_partial": 0,
     "missing_days": [],
     "unavailable_days": [],
     "days_without_file": [],

@@ -188,6 +188,8 @@
     "days_with_samples": [
       "2026-05-02"
     ],
+    "days_missing": 0,
+    "days_partial": 0,
     "missing_days": [],
     "unavailable_days": [],
     "days_without_file": [],

@@ -40,12 +40,17 @@
     "days_with_samples": [
       "2026-05-14"
     ],
+    "days_missing": 0,
+    "days_partial": 1,
     "missing_days": [],
     "unavailable_days": [],
     "days_without_file": [],
     "unsupported_schema": [],
     "partial_days": [
-      "2026-05-14"
+      [
+        "2026-05-14",
+        "2026-05-14"
+      ]
     ]
   },
   "notes": [

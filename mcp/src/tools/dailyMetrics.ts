@@ -2,7 +2,7 @@ import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, parseDateArgument } from '../export.js';
 import { round } from '../output.js';
 import { CATALOG, catalogMetricNames, metricInfo, type MetricInfo } from '../schema/catalog.js';
-import { addDays, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
+import { addDays, dateRanges, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
 import type { ToolContext } from './context.js';
 
 export const DAILY_METRICS_DESCRIPTION =
@@ -13,6 +13,12 @@ export const MAX_RANGE_DAYS = 3660;
 const DEFAULT_DAYS = 30;
 const METRIC_NAME = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const TIMESTAMP_METRICS = new Set(['sleep.sleep_start', 'sleep.sleep_end']);
+
+export function dailyMetricsTooLargeFix(granularity: DailyMetricsArgs['granularity']): string {
+  if (granularity === 'day') return 'Ask for fewer metrics, use granularity "week" or "month", or a shorter range.';
+  if (granularity === 'week') return 'Ask for fewer metrics, use granularity "month", or a shorter range.';
+  return 'Ask for fewer metrics or a shorter range.';
+}
 
 export interface DailyMetricsArgs {
   metrics: string[];
@@ -294,8 +300,10 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
     coverage: {
       days_expected: span,
       days_exported: span - missingDays.length,
-      missing_days: missingDays,
-      partial_days: partialDays,
+      days_missing: missingDays.length,
+      days_partial: partialDays.length,
+      missing_days: dateRanges(missingDays),
+      partial_days: dateRanges(partialDays),
       unavailable,
       unsupported_schema: unsupported,
     },

@@ -190,11 +190,19 @@
   "coverage": {
     "days_expected": 14,
     "days_exported": 13,
+    "days_missing": 1,
+    "days_partial": 1,
     "missing_days": [
-      "2026-05-08"
+      [
+        "2026-05-08",
+        "2026-05-08"
+      ]
     ],
     "partial_days": [
-      "2026-05-14"
+      [
+        "2026-05-14",
+        "2026-05-14"
+      ]
     ],
     "unavailable": {
       "vo2_max": [

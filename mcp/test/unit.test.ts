@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { ConfigError, DEFAULT_MAX_RESULT_CHARS, parseConfig } from '../src/config.js';
 import {
+  dateRanges,
   formatLocal,
   formatLocalClock,
   isCalendarDate,
@@ -32,6 +33,15 @@ describe('dates and time zones', () => {
     expect(formatLocal('2026-05-14T16:30:00Z', 'Asia/Kolkata')).toBe('2026-05-14T22:00:00+05:30');
     expect(formatLocal(undefined, 'UTC')).toBeNull();
     expect(formatLocalClock('2026-05-13T21:20:00Z', 'Europe/Berlin')).toBe('23:20');
+  });
+
+  test('date ranges', () => {
+    expect(dateRanges([])).toEqual([]);
+    expect(dateRanges(['2026-05-08'])).toEqual([['2026-05-08', '2026-05-08']]);
+    expect(dateRanges(['2026-02-27', '2026-02-28', '2026-03-01', '2026-03-03'])).toEqual([
+      ['2026-02-27', '2026-03-01'],
+      ['2026-03-03', '2026-03-03'],
+    ]);
   });
 
   test('ISO weeks', () => {

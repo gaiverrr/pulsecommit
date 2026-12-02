@@ -2,7 +2,7 @@ import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, type Summary } from '../export.js';
 import { round } from '../output.js';
 import { WORKOUT_TYPES } from '../schema/catalog.js';
-import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
+import { dateRanges, daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
 import type { ToolContext } from './context.js';
 import { MAX_RANGE_DAYS, resolveRange } from './dailyMetrics.js';
 
@@ -121,7 +121,7 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
       found.push({ date, summary: load.summary, workout, startMs: parseInstant(workout.start_date) ?? 0 });
     }
   }
-  found.sort((a, b) => b.startMs - a.startMs || compareText(String(a.workout.id), String(b.workout.id)));
+  found.sort((a, b) => compareText(b.date, a.date) || b.startMs - a.startMs || compareText(String(a.workout.id), String(b.workout.id)));
 
   const page = found.slice(args.offset, args.offset + args.limit);
   const nextOffset = args.offset + page.length < found.length ? args.offset + page.length : null;
@@ -170,7 +170,8 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
     coverage: {
       days_expected: span,
       days_exported: daysExported,
-      partial_days: partialDays,
+      days_partial: partialDays.length,
+      partial_days: dateRanges(partialDays),
       unsupported_schema: unsupported,
     },
     notes,
