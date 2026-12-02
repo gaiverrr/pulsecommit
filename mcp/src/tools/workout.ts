@@ -1,6 +1,7 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDays, parseDateArgument, type Summary } from '../export.js';
 import { formatLocal } from '../time.js';
+import { withFileTimes } from '../workoutTimes.js';
 import type { ToolContext } from './context.js';
 import { compareText, numberOrNull, stringOrNull } from './listWorkouts.js';
 
@@ -132,8 +133,12 @@ export async function getWorkout(ctx: ToolContext, args: WorkoutArgs): Promise<u
     throw new ToolError('workout_not_found', `${matches.length} workouts match ${args.id}.`, candidates(matches));
   }
   const match = (exact[0] ?? matches[0]) as Match;
-  const { workout: w, summary } = match;
+  const { summary } = match;
   const tz = summary.timezone;
+  const fileTimes = await withFileTimes(ctx.source, match.date, match.workout);
+  const w = fileTimes.workout;
+  const warnings = fileTimes.warning ? [...match.warnings, fileTimes.warning] : match.warnings;
+  if (fileTimes.file) notes.push(`summary.json has no start time for this workout; start, end and missing duration come from ${fileTimes.file}.`);
   const hasRoute = typeof w.has_route === 'boolean' ? w.has_route : null;
   if (hasRoute) notes.push('This workout has a route; route coordinates are not available from this server.');
   if (match.partial) notes.push('This day was exported before it ended.');
@@ -161,6 +166,6 @@ export async function getWorkout(ctx: ToolContext, args: WorkoutArgs): Promise<u
     intervals: args.include_intervals ? intervals(w.recorded_intervals, tz) : null,
     has_route: hasRoute,
     notes,
-    warnings: match.warnings,
+    warnings,
   };
 }

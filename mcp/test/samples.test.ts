@@ -320,6 +320,7 @@ describe('get_samples path safety', () => {
       touched.push(`${date}/${category}`);
       return { kind: 'missing' };
     },
+    readWorkoutTimes: async () => ({ kind: 'missing' }),
   };
   const ctx = { source, serverVersion: 't', maxResultChars: 40_000 };
 

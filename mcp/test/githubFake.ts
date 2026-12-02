@@ -46,11 +46,11 @@ function buildNode(dir: string): Node {
   return { type: 'tree', sha: gitSha('tree', Buffer.from(listing)), children };
 }
 
-function flatten(node: Node, prefix: string, out: Record<string, unknown>[]): void {
+function flatten(node: Node, prefix: string, out: Record<string, unknown>[], sizes = true): void {
   for (const [name, child] of node.children ?? []) {
     const p = prefix ? `${prefix}/${name}` : name;
-    out.push({ path: p, mode: child.type === 'tree' ? '040000' : '100644', type: child.type, sha: child.sha });
-    if (child.type === 'tree') flatten(child, p, out);
+    out.push({ path: p, mode: child.type === 'tree' ? '040000' : '100644', type: child.type, sha: child.sha, ...(sizes && child.content ? { size: child.content.length } : {}) });
+    if (child.type === 'tree') flatten(child, p, out, sizes);
   }
 }
 
@@ -63,7 +63,7 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 }
 
-export function fakeGitHub(root: string, options: { truncated?: boolean; defaultBranch?: string; mount?: string; extraItems?: Record<string, unknown>[] } = {}): FakeGitHub {
+export function fakeGitHub(root: string, options: { truncated?: boolean; defaultBranch?: string; mount?: string; extraItems?: Record<string, unknown>[]; omitSizes?: boolean } = {}): FakeGitHub {
   let tree = buildNode(root);
   if (options.mount) {
     for (const segment of options.mount.split('/').reverse()) {
@@ -98,7 +98,7 @@ export function fakeGitHub(root: string, options: { truncated?: boolean; default
       if (url === `${base}/git/trees/${encodeURIComponent(branch)}?recursive=1`) {
         if (headers['If-None-Match'] === etag) return new Response(null, { status: 304, headers: { etag } });
         const items: Record<string, unknown>[] = [];
-        flatten(tree, '', items);
+        flatten(tree, '', items, options.omitSizes !== true);
         items.push(...(options.extraItems ?? []));
         return json({ sha: tree.sha, tree: options.truncated ? items.slice(0, 5) : items, truncated: options.truncated === true }, 200, { etag });
       }
@@ -111,6 +111,7 @@ export function fakeGitHub(root: string, options: { truncated?: boolean; default
           mode: child.type === 'tree' ? '040000' : '100644',
           type: child.type,
           sha: child.sha,
+          ...(options.omitSizes !== true && child.content ? { size: child.content.length } : {}),
         }));
         return json({ sha: node.sha, tree: items, truncated: false });
       }

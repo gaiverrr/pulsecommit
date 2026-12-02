@@ -2,6 +2,7 @@ import { ToolError } from '../errors.js';
 import { dayLoadError, listDays, loadDay, parseDateArgument, type Summary } from '../export.js';
 import { metricInfo, WORKOUT_COLUMNS } from '../schema/catalog.js';
 import { formatLocal } from '../time.js';
+import { withFileTimes } from '../workoutTimes.js';
 import type { ToolContext } from './context.js';
 
 export const DAY_DESCRIPTION =
@@ -36,8 +37,8 @@ function metricsView(summary: Summary, notes: string[]): Record<string, Record<s
   return out;
 }
 
-function workoutRows(summary: Summary): unknown[][] {
-  return summary.workouts.map((w) => [
+function workoutRows(summary: Summary, workouts: Record<string, unknown>[]): unknown[][] {
+  return workouts.map((w) => [
     typeof w.id === 'string' ? w.id : null,
     typeof w.type === 'string' ? w.type : null,
     formatLocal(w.start_date, summary.timezone),
@@ -66,6 +67,9 @@ export async function getDay(ctx: ToolContext, args: DayArgs): Promise<unknown> 
   }
 
   const notes: string[] = [];
+  const fileTimes = await Promise.all(summary.workouts.map((w) => withFileTimes(ctx.source, date, w)));
+  const warnings = [...load.warnings, ...fileTimes.flatMap((t) => (t.warning ? [t.warning] : []))];
+  if (fileTimes.some((t) => t.file)) notes.push('summary.json has no start time for some workouts; their start comes from workouts/*.json.');
   const unavailable = new Set(summary.unavailable_categories);
   const sampleFiles = (await ctx.source.listSampleCategories(date)).filter((c) => c !== 'workouts' && !unavailable.has(c));
   if (load.partial) notes.push('This day was exported before it ended; totals cover the day up to generated_at.');
@@ -79,7 +83,7 @@ export async function getDay(ctx: ToolContext, args: DayArgs): Promise<unknown> 
     latest_sample_at: formatLocal(summary.latest_sample_at, summary.timezone),
     device: summary.device ?? null,
     metrics: metricsView(summary, notes),
-    workouts: { columns: WORKOUT_COLUMNS.columns, units: WORKOUT_COLUMNS.units, rows: workoutRows(summary) },
+    workouts: { columns: WORKOUT_COLUMNS.columns, units: WORKOUT_COLUMNS.units, rows: workoutRows(summary, fileTimes.map((t) => t.workout)) },
     state_of_mind: summary.state_of_mind.map((entry) => ({
       time: formatLocal(entry.time, summary.timezone),
       valence: numberOrNull(entry.valence),
@@ -89,6 +93,6 @@ export async function getDay(ctx: ToolContext, args: DayArgs): Promise<unknown> 
     unavailable_categories: summary.unavailable_categories,
     sample_files: sampleFiles,
     notes,
-    warnings: load.warnings,
+    warnings,
   };
 }
