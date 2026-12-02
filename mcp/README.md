@@ -19,7 +19,10 @@ Set exactly one of `PULSECOMMIT_PATH` and `PULSECOMMIT_GITHUB_REPO`.
 - The local source makes no network requests. The GitHub source talks to `api.github.com` and nothing else. No update check, no telemetry, no analytics, no crash reporting.
 - The token is read from the environment only. It is never a tool argument or a command-line flag, never written to disk and never included in a log line or error message.
 - Caches live in memory and end with the process. Nothing is written to disk.
-- What is read: `YYYY-MM-DD/summary.json`, `YYYY-MM-DD/summary.md` and `YYYY-MM-DD/samples/*.json`. Route files (`routes/*.gpx`) and `workouts/*.json` are never read, and `samples/workouts.json` is never returned. No tool returns a coordinate.
+- What is read: `YYYY-MM-DD/summary.json`, `YYYY-MM-DD/summary.md` and `YYYY-MM-DD/samples/*.json`. Route files (`routes/*.gpx`) are never read, and `samples/workouts.json` is never returned. No tool returns a coordinate.
+- `YYYY-MM-DD/workouts/<id>-<type>.json` is read only for a workout whose `summary.json` entry has no start time (exports from older app versions), and only for `start_date`, `end_date` and `duration_seconds`. No other field from that file is returned. Files over 1 MiB are skipped.
+- Sample rows from `get_samples` include `source`, the name HealthKit records for the device or app that wrote the sample. Device names often include the owner's first name (for example "Alex's Apple Watch").
+- `get_day` returns `device` from `summary.json`. The app fills it from `UIDevice.current.name`, which on iOS 16 and later is a generic model name such as "iPhone" unless an app holds Apple's user-assigned device name entitlement (Pulse Commit does not). An export written by another tool could hold a personal name there.
 - Logs go to stderr and hold tool names, durations and error codes. No metric values and no file contents.
 - Tool results go to whichever model your client talks to. That hop is outside this server's control.
 

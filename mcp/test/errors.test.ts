@@ -145,6 +145,7 @@ describe('path traversal', () => {
     readText: () => Promise.reject(new Error('file access')),
     listSampleCategories: () => Promise.reject(new Error('file access')),
     readSamples: () => Promise.reject(new Error('file access')),
+    readWorkoutTimes: () => Promise.reject(new Error('file access')),
   };
   const ctx = { source: throwingSource, serverVersion: 't', maxResultChars: 40_000 };
 

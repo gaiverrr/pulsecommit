@@ -140,6 +140,7 @@ describe('a summary.json that disappears during the read', () => {
     readText: (date, file) => local.readText(date, file),
     listSampleCategories: (date) => local.listSampleCategories(date),
     readSamples: (date, category) => local.readSamples(date, category),
+    readWorkoutTimes: (date, id, type) => local.readWorkoutTimes(date, id, type),
   };
   const message = '2026-05-03/summary.json disappeared while it was being read.';
 

@@ -1,6 +1,16 @@
 import { ToolError } from '../errors.js';
 import { isCalendarDate } from '../time.js';
-import { type ExportSource, type JsonRead, SourceError } from './source.js';
+import {
+  type ExportSource,
+  type JsonRead,
+  MAX_WORKOUT_FILE_BYTES,
+  pickWorkoutTimes,
+  SourceError,
+  WORKOUT_FILE,
+  WORKOUT_FILE_TOO_LARGE,
+  workoutFilePath,
+  type WorkoutTimesRead,
+} from './source.js';
 
 export const GITHUB_API = 'https://api.github.com';
 export const TREE_TTL_MS = 60_000;
@@ -41,6 +51,7 @@ export interface GitHubSourceOptions {
 interface Entry {
   type: 'blob' | 'tree';
   sha: string;
+  size?: number;
 }
 
 type Dir = Map<string, Entry>;
@@ -63,6 +74,7 @@ interface TreeItem {
   mode?: unknown;
   type?: unknown;
   sha?: unknown;
+  size?: unknown;
 }
 
 class Limiter {
@@ -173,6 +185,16 @@ export class GitHubSource implements ExportSource {
     const entry = await this.fileEntry(date, `samples/${category}.json`);
     if (!entry) return { kind: 'missing' };
     return parseJson(await this.blob(entry.sha));
+  }
+
+  async readWorkoutTimes(date: string, id: string, type: string): Promise<WorkoutTimesRead> {
+    const relative = workoutFilePath(id, type);
+    if (!relative) return { kind: 'missing' };
+    const entry = await this.fileEntry(date, relative);
+    if (!entry) return { kind: 'missing' };
+    if (entry.size !== undefined && entry.size > MAX_WORKOUT_FILE_BYTES) return WORKOUT_FILE_TOO_LARGE;
+    const text = await this.boundedBlob(entry.sha, MAX_WORKOUT_FILE_BYTES);
+    return text === undefined ? WORKOUT_FILE_TOO_LARGE : pickWorkoutTimes(text, id);
   }
 
   private async fileEntry(date: string, relative: string): Promise<Entry | undefined> {
@@ -351,6 +373,20 @@ export class GitHubSource implements ExportSource {
     return request;
   }
 
+  private async boundedBlob(sha: string, maxBytes: number): Promise<string | undefined> {
+    const cached = this.blobs.get(sha);
+    if (cached !== undefined) return Buffer.byteLength(cached) > maxBytes ? undefined : cached;
+    const response = await this.get(`/repos/${this.repoPath()}/git/blobs/${sha}`);
+    const body = response.body as { size?: unknown; content?: unknown } | undefined;
+    if (typeof body?.size === 'number' && body.size > maxBytes) return undefined;
+    if (typeof body?.content === 'string' && body.content.length > maxBytes * 2) return undefined;
+    const text = decodeBlob(response.body);
+    if (text === undefined) throw this.unexpectedResponse();
+    if (Buffer.byteLength(text) > maxBytes) return undefined;
+    this.remember(sha, text);
+    return text;
+  }
+
   private remember(sha: string, text: string): void {
     const size = Buffer.byteLength(text);
     if (size > this.blobCacheBytes) return;
@@ -440,7 +476,7 @@ export class GitHubSource implements ExportSource {
 }
 
 function checkPath(date: string, relative: string): void {
-  if (!DAY_NAME.test(date) || !(ALLOWED_FILES.has(relative) || relative === 'samples' || SAMPLE_FILE.test(relative))) {
+  if (!DAY_NAME.test(date) || !(ALLOWED_FILES.has(relative) || relative === 'samples' || SAMPLE_FILE.test(relative) || WORKOUT_FILE.test(relative))) {
     throw new Error(`Refusing unsafe path component: ${JSON.stringify(date)}/${JSON.stringify(relative)}`);
   }
 }
@@ -482,7 +518,8 @@ function buildDirs(items: TreeItem[]): Map<string, Dir> {
     const parts = item.path.split('/');
     if (parts.some((p) => p === '' || p === '.' || p === '..')) continue;
     const name = parts.pop() as string;
-    ensure(parts.join('/')).set(name, { type: item.type, sha: item.sha });
+    const size = item.type === 'blob' && typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : undefined;
+    ensure(parts.join('/')).set(name, size === undefined ? { type: item.type, sha: item.sha } : { type: item.type, sha: item.sha, size });
     if (item.type === 'tree') ensure(item.path);
   }
   return dirs;

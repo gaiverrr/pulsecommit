@@ -370,6 +370,7 @@ describe('tools load days in parallel', () => {
       readText: async () => undefined,
       listSampleCategories: async () => [],
       readSamples: async () => ({ kind: 'missing' }),
+      readWorkoutTimes: async () => ({ kind: 'missing' }),
       readJson: async (date: string) => {
         started.push(date);
         await new Promise((resolve) => setTimeout(resolve, date === fail ? 1 : 20 - Number(date.slice(-2))));

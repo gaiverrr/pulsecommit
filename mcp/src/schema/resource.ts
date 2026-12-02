@@ -47,6 +47,7 @@ export function schemaMarkdown(): string {
     '- A missing value is `null`, never `0`. Reasons: no folder for the day, the key is absent (no data or category disabled; the export cannot tell these apart), the category is in `unavailable_categories` (the Health read failed during that export), or the day has an unsupported schema.',
     '- A day exported before it ended carries `partial: true`. It is still returned and counted in statistics unless `exclude_partial` is true.',
     '- `samples/workouts.json` is never returned. Route coordinates are not read in this version.',
+    '- `workouts/<id>-<type-slug>.json` is read only when the summary entry has no `start_date` (older exports). Only `start_date`, `end_date` and `duration_seconds` are taken from it; values in `summary.json` win.',
     '',
   ].join('\n');
 }

@@ -1,8 +1,18 @@
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
 import { isCalendarDate } from '../time.js';
-import { type ExportSource, type JsonRead, SourceError } from './source.js';
+import {
+  type ExportSource,
+  type JsonRead,
+  MAX_WORKOUT_FILE_BYTES,
+  pickWorkoutTimes,
+  SourceError,
+  WORKOUT_FILE,
+  WORKOUT_FILE_TOO_LARGE,
+  workoutFilePath,
+  type WorkoutTimesRead,
+} from './source.js';
 
 const DAY_NAME = /^\d{4}-\d{2}-\d{2}$/;
 const CATEGORY_FILE = /^([a-z0-9_]+)\.json$/;
@@ -59,10 +69,12 @@ export class LocalSource implements ExportSource {
       return { kind: 'missing' };
     }
     const cached = this.jsonCache.get(filePath);
+    if (!stat.isFile()) return { kind: 'missing' };
     if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached.read;
     let read: JsonRead;
     try {
-      read = { kind: 'ok', value: JSON.parse(await fs.readFile(filePath, 'utf8')) };
+      const text = await readRegularFile(filePath);
+      read = text === undefined ? { kind: 'missing' } : { kind: 'ok', value: JSON.parse(text) };
     } catch (error) {
       read = { kind: 'invalid', reason: error instanceof SyntaxError ? 'not valid JSON' : 'unreadable' };
     }
@@ -74,7 +86,7 @@ export class LocalSource implements ExportSource {
     const filePath = await this.safePath(date, file);
     if (!filePath) return undefined;
     try {
-      return await fs.readFile(filePath, 'utf8');
+      return await readRegularFile(filePath);
     } catch {
       return undefined;
     }
@@ -110,8 +122,34 @@ export class LocalSource implements ExportSource {
     }
   }
 
+  async readWorkoutTimes(date: string, id: string, type: string): Promise<WorkoutTimesRead> {
+    const relative = workoutFilePath(id, type);
+    if (!relative) return { kind: 'missing' };
+    const filePath = await this.safePath(date, relative);
+    if (!filePath) return { kind: 'missing' };
+    let handle;
+    try {
+      handle = await fs.open(filePath, OPEN_FLAGS);
+    } catch {
+      return { kind: 'missing' };
+    }
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile()) return { kind: 'missing' };
+      if (stat.size > MAX_WORKOUT_FILE_BYTES) return WORKOUT_FILE_TOO_LARGE;
+      const buffer = Buffer.alloc(Math.min(stat.size, MAX_WORKOUT_FILE_BYTES) + 1);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      if (bytesRead > MAX_WORKOUT_FILE_BYTES) return WORKOUT_FILE_TOO_LARGE;
+      return pickWorkoutTimes(buffer.subarray(0, bytesRead).toString('utf8'), id);
+    } catch {
+      return { kind: 'invalid', reason: 'unreadable' };
+    } finally {
+      await handle.close();
+    }
+  }
+
   private async safePath(date: string, relative: string): Promise<string | undefined> {
-    if (!DAY_NAME.test(date) || !(ALLOWED_FILES.has(relative) || relative === 'samples' || SAMPLE_FILE.test(relative))) {
+    if (!DAY_NAME.test(date) || !(ALLOWED_FILES.has(relative) || relative === 'samples' || SAMPLE_FILE.test(relative) || WORKOUT_FILE.test(relative))) {
       throw new Error(`Refusing unsafe path component: ${JSON.stringify(date)}/${JSON.stringify(relative)}`);
     }
     const root = await this.resolveDataRoot();
@@ -182,6 +220,18 @@ export class LocalSource implements ExportSource {
         `Check PULSECOMMIT_PATH (currently ${this.configuredPath}).`,
       );
     }
+  }
+}
+
+const OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0);
+
+async function readRegularFile(filePath: string): Promise<string | undefined> {
+  const handle = await fs.open(filePath, OPEN_FLAGS);
+  try {
+    if (!(await handle.stat()).isFile()) return undefined;
+    return await handle.readFile('utf8');
+  } finally {
+    await handle.close();
   }
 }
 

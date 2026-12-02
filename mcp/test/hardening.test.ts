@@ -108,6 +108,7 @@ describe('bucket and range rules', () => {
       readText: async () => undefined,
       listSampleCategories: async () => [],
       readSamples: async () => ({ kind: 'missing' }),
+      readWorkoutTimes: async () => ({ kind: 'missing' }),
     };
     const r = (await getDailyMetrics(
       { source: vanishing, serverVersion: 't', maxResultChars: 40_000 },
