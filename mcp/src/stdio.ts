@@ -80,6 +80,7 @@ export async function connectStdio(server: McpServer, options: StdioOptions = {}
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, drainTimeoutMs);
         }),
+        closedByTransport,
       ]);
       clearTimeout(timer);
     }
