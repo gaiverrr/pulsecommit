@@ -4,14 +4,12 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 
 export const DRAIN_TIMEOUT_MS = 10_000;
 
+export type CloseReason = 'drained' | 'timeout' | 'transport_closed';
+
 export interface StdioOptions {
   input?: Readable;
   output?: Writable;
   drainTimeoutMs?: number;
-}
-
-export interface StdioSession {
-  closed: Promise<{ unfinished: number }>;
 }
 
 export function flush(stream: Writable): Promise<void> {
@@ -30,7 +28,10 @@ function ended(stream: Readable): Promise<void> {
   });
 }
 
-export async function connectStdio(server: McpServer, options: StdioOptions = {}): Promise<StdioSession> {
+export async function connectStdio(
+  server: McpServer,
+  options: StdioOptions = {},
+): Promise<{ closed: Promise<{ reason: CloseReason; unfinished: number }> }> {
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
   const drainTimeoutMs = options.drainTimeoutMs ?? DRAIN_TIMEOUT_MS;
@@ -43,11 +44,15 @@ export async function connectStdio(server: McpServer, options: StdioOptions = {}
     if (pending.size === 0) idle();
   };
 
-  let transportClosed: () => void = () => {};
-  const closedByTransport = new Promise<void>((resolve) => {
-    transportClosed = resolve;
+  let transportClosed = false;
+  let onTransportClose: () => void = () => {};
+  const closedByTransport = new Promise<CloseReason>((resolve) => {
+    onTransportClose = () => {
+      transportClosed = true;
+      resolve('transport_closed');
+    };
   });
-  transport.onclose = () => transportClosed();
+  transport.onclose = () => onTransportClose();
   transport.onmessage = (message) => {
     if (isJSONRPCRequest(message)) pending.add(message.id);
     else if (isJSONRPCNotification(message) && message.method === 'notifications/cancelled') {
@@ -68,27 +73,29 @@ export async function connectStdio(server: McpServer, options: StdioOptions = {}
   input.pipe(wire, { end: false });
   await server.connect(transport);
 
-  const drain = async (): Promise<{ unfinished: number }> => {
+  const drain = async (): Promise<{ reason: CloseReason; unfinished: number }> => {
     await Promise.race([inputEnded, closedByTransport]);
+    input.unpipe(wire);
+    if (!transportClosed) wire.write('\n');
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<CloseReason>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), drainTimeoutMs);
+    });
     await new Promise((resolve) => setImmediate(resolve));
-    if (pending.size > 0) {
-      let timer: NodeJS.Timeout | undefined;
-      await Promise.race([
-        new Promise<void>((resolve) => {
-          idle = resolve;
-        }),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, drainTimeoutMs);
-        }),
-        closedByTransport,
-      ]);
-      clearTimeout(timer);
+    let reason: CloseReason = transportClosed ? 'transport_closed' : 'drained';
+    if (reason === 'drained' && pending.size > 0) {
+      const settled = new Promise<CloseReason>((resolve) => {
+        idle = () => resolve('drained');
+      });
+      reason = await Promise.race([settled, deadline, closedByTransport]);
     }
     const unfinished = pending.size;
-    input.unpipe(wire);
-    await flush(output);
+    if (reason === 'drained') {
+      reason = await Promise.race([flush(output).then((): CloseReason => 'drained'), deadline, closedByTransport]);
+    }
+    clearTimeout(timer);
     await server.close();
-    return { unfinished };
+    return { reason, unfinished };
   };
 
   return { closed: drain() };

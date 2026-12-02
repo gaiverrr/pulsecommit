@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Writable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { describe, expect, test } from 'vitest';
@@ -190,9 +190,37 @@ describe('stdin end', () => {
     const session = await connectStdio(server, { input, output, drainTimeoutMs: 200 });
     const started = Date.now();
     input.end(lines(INITIALIZE, INITIALIZED, GET_OVERVIEW));
-    const { unfinished } = await session.closed;
-    expect(unfinished).toBe(1);
+    const closed = await session.closed;
+    expect(closed).toEqual({ reason: 'timeout', unfinished: 1 });
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(responses(stdout).map((m) => m.id)).toEqual([1]);
+  });
+
+  test('a reader that never drains stdout does not keep the server alive past the drain timeout', async () => {
+    const server = createServer({ source: new LocalSource(EXPORT_V1), serverVersion: '0.0.0-test', maxResultChars: 40_000, logger: () => {} });
+    const input = new PassThrough();
+    const output = new Writable({ highWaterMark: 16, write: () => {} });
+    const session = await connectStdio(server, { input, output, drainTimeoutMs: 200 });
+    const started = Date.now();
+    input.end(lines(INITIALIZE, INITIALIZED, GET_DAY));
+    const closed = await session.closed;
+    expect(closed.reason).toBe('timeout');
+    expect(Date.now() - started).toBeLessThan(700);
+  });
+
+  test('the last request is answered even without a trailing newline', async () => {
+    const r = await runPiped(lines(INITIALIZE, INITIALIZED) + JSON.stringify(GET_DAY));
+    expect(r.code).toBe(0);
+    expect(responses(r.stdout).map((m) => m.id)).toEqual([1, 2]);
+  });
+
+  test('a drained session reports drained with nothing unfinished', async () => {
+    const server = createServer({ source: new LocalSource(EXPORT_V1), serverVersion: '0.0.0-test', maxResultChars: 40_000, logger: () => {} });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    output.resume();
+    const session = await connectStdio(server, { input, output, drainTimeoutMs: 5_000 });
+    input.end(lines(INITIALIZE, INITIALIZED, GET_DAY));
+    expect(await session.closed).toEqual({ reason: 'drained', unfinished: 0 });
   });
 });
