@@ -1,10 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { GitHubSource } from '../src/sources/github.js';
 import { LocalSource } from '../src/sources/local.js';
 import { MAX_WORKOUT_FILE_BYTES } from '../src/sources/source.js';
-import { column, connect, connectSource, copyExport, editSummary, EXPORT_V1, type Harness, tempDir } from './helpers.js';
+import { column, connect, connectSource, copyExport, editSummary, errorCode, EXPORT_V1, type Harness, tempDir } from './helpers.js';
 import { FAKE_REPO, FAKE_TOKEN, fakeGitHub } from './githubFake.js';
 
 const RUN = '00000000-0000-4000-8000-0000000000A1';
@@ -17,6 +18,16 @@ const RUN_FILE = `${RUN}-outdoor-run.json`;
 const MARKERS = ['12.3456789', '98.7654321', 'Fixture Watch Marker', 'polyline_marker', '"lat"', '"lon"', 'latitude', 'longitude', '"coordinates"', '"route"', 'polyline'];
 
 const dirs: string[] = [];
+
+function hasMkfifo(): boolean {
+  if (process.platform === 'win32') return false;
+  try {
+    execFileSync('which', ['mkfifo'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function stripTimes(root: string): Promise<void> {
   for (const date of ['2026-05-03', '2026-05-06', '2026-05-10']) {
@@ -152,6 +163,45 @@ describe('workout start from workouts/*.json when summary.json has none', () => 
     await h.close();
   });
 
+  test('a summary end_date or duration_seconds wins and the note lists only the fields taken from the file', async () => {
+    const root = await oldExport();
+    await editSummary(path.join(root, '2026-05-03'), (summary) => {
+      (summary.workouts as Record<string, unknown>[])[0]!.end_date = '2026-05-03T06:10:00Z';
+    });
+    await editSummary(path.join(root, '2026-05-06'), (summary) => {
+      (summary.workouts as Record<string, unknown>[])[0]!.duration_seconds = 3500;
+    });
+    const h = await connect(root);
+    const run = (await h.call('get_workout', { id: RUN })).json as any;
+    expect(run.start).toBe('2026-05-03T07:30:00+02:00');
+    expect(run.end).toBe('2026-05-03T08:10:00+02:00');
+    expect(run.duration).toEqual({ value: 2280, unit: 's' });
+    expect(run.notes).toContain(`summary.json has no start time for this workout; start_date, duration_seconds come from 2026-05-03/workouts/${RUN_FILE}.`);
+    const ride = (await h.call('get_workout', { id: RIDE })).json as any;
+    expect(ride.duration).toEqual({ value: 3500, unit: 's' });
+    expect(ride.end).toBe('2026-05-06T18:00:00+02:00');
+    expect(ride.notes).toContain(`summary.json has no start time for this workout; start_date, end_date come from 2026-05-06/workouts/${RIDE}-indoor-cycling.json.`);
+    await writeWorkout(root, '2026-05-10', `${LIFT}-traditional-strength-training.json`, { id: LIFT, start_date: '2026-05-10T16:00:00Z' });
+    const lift = (await h.call('get_workout', { id: LIFT })).json as any;
+    expect(lift.notes).toContain(`summary.json has no start time for this workout; start_date comes from 2026-05-10/workouts/${LIFT}-traditional-strength-training.json.`);
+    await h.close();
+  });
+
+  test.skipIf(!hasMkfifo())('a FIFO at the workout or summary.md path is treated as missing instead of blocking', async () => {
+    const root = await oldExport();
+    const file = path.join(root, '2026-05-03', 'workouts', RUN_FILE);
+    await fs.rm(file);
+    execFileSync('mkfifo', [file]);
+    const markdown = path.join(root, '2026-05-03', 'summary.md');
+    await fs.rm(markdown);
+    execFileSync('mkfifo', [markdown]);
+    const h = await connect(root);
+    const w = (await h.call('get_workout', { id: RUN })).json as any;
+    expect(w.start).toBeNull();
+    expect(errorCode(await h.call('get_day', { date: '2026-05-03', format: 'markdown' }))).toBe('invalid_export_file');
+    await h.close();
+  }, 5000);
+
   test('a missing file leaves start null without a warning', async () => {
     const root = await oldExport();
     await fs.rm(path.join(root, '2026-05-03', 'workouts', RUN_FILE));
@@ -277,6 +327,8 @@ describe('GitHub source parity for file starts', () => {
     expect(uw.start).toBeNull();
     expect(uw.warnings).toEqual(w.warnings);
     expect(unsized.fake.count('blob')).toBe(2);
+    await u.call('get_workout', { id: RUN, date: '2026-05-03' });
+    expect(unsized.fake.count('blob')).toBe(3);
     await u.close();
   });
 

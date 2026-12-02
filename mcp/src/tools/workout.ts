@@ -6,7 +6,7 @@ import type { ToolContext } from './context.js';
 import { compareText, numberOrNull, stringOrNull } from './listWorkouts.js';
 
 export const WORKOUT_DESCRIPTION =
-  'One workout in detail from the daily summary: duration, distance, pace, speed, energy, heart rate, heart-rate zones and laps or segments, each with its unit. id is the full id from list_workouts or get_day, or a unique prefix of 8 or more characters. Route coordinates are not returned.';
+  'One workout in detail from the daily summary (start and end from workouts/*.json when an older summary lacks them): duration, distance, pace, speed, energy, heart rate, heart-rate zones and laps or segments, each with its unit. id is the full id from list_workouts or get_day, or a unique prefix of 8 or more characters. Route coordinates are not returned.';
 
 export const MAX_INTERVAL_ROWS = 100;
 const MIN_PREFIX = 8;
@@ -138,7 +138,9 @@ export async function getWorkout(ctx: ToolContext, args: WorkoutArgs): Promise<u
   const fileTimes = await withFileTimes(ctx.source, match.date, match.workout);
   const w = fileTimes.workout;
   const warnings = fileTimes.warning ? [...match.warnings, fileTimes.warning] : match.warnings;
-  if (fileTimes.file) notes.push(`summary.json has no start time for this workout; start, end and missing duration come from ${fileTimes.file}.`);
+  if (fileTimes.file && fileTimes.filled) {
+    notes.push(`summary.json has no start time for this workout; ${fileTimes.filled.join(', ')} ${fileTimes.filled.length === 1 ? 'comes' : 'come'} from ${fileTimes.file}.`);
+  }
   const hasRoute = typeof w.has_route === 'boolean' ? w.has_route : null;
   if (hasRoute) notes.push('This workout has a route; route coordinates are not available from this server.');
   if (match.partial) notes.push('This day was exported before it ended.');

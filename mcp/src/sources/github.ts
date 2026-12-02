@@ -193,9 +193,8 @@ export class GitHubSource implements ExportSource {
     const entry = await this.fileEntry(date, relative);
     if (!entry) return { kind: 'missing' };
     if (entry.size !== undefined && entry.size > MAX_WORKOUT_FILE_BYTES) return WORKOUT_FILE_TOO_LARGE;
-    const text = await this.blob(entry.sha);
-    if (Buffer.byteLength(text) > MAX_WORKOUT_FILE_BYTES) return WORKOUT_FILE_TOO_LARGE;
-    return pickWorkoutTimes(text, id);
+    const text = await this.boundedBlob(entry.sha, MAX_WORKOUT_FILE_BYTES);
+    return text === undefined ? WORKOUT_FILE_TOO_LARGE : pickWorkoutTimes(text, id);
   }
 
   private async fileEntry(date: string, relative: string): Promise<Entry | undefined> {
@@ -372,6 +371,20 @@ export class GitHubSource implements ExportSource {
       .finally(() => this.pendingBlobs.delete(sha));
     this.pendingBlobs.set(sha, request);
     return request;
+  }
+
+  private async boundedBlob(sha: string, maxBytes: number): Promise<string | undefined> {
+    const cached = this.blobs.get(sha);
+    if (cached !== undefined) return Buffer.byteLength(cached) > maxBytes ? undefined : cached;
+    const response = await this.get(`/repos/${this.repoPath()}/git/blobs/${sha}`);
+    const body = response.body as { size?: unknown; content?: unknown } | undefined;
+    if (typeof body?.size === 'number' && body.size > maxBytes) return undefined;
+    if (typeof body?.content === 'string' && body.content.length > maxBytes * 2) return undefined;
+    const text = decodeBlob(response.body);
+    if (text === undefined) throw this.unexpectedResponse();
+    if (Buffer.byteLength(text) > maxBytes) return undefined;
+    this.remember(sha, text);
+    return text;
   }
 
   private remember(sha: string, text: string): void {

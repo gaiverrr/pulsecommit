@@ -69,10 +69,12 @@ export class LocalSource implements ExportSource {
       return { kind: 'missing' };
     }
     const cached = this.jsonCache.get(filePath);
+    if (!stat.isFile()) return { kind: 'missing' };
     if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached.read;
     let read: JsonRead;
     try {
-      read = { kind: 'ok', value: JSON.parse(await fs.readFile(filePath, 'utf8')) };
+      const text = await readRegularFile(filePath);
+      read = text === undefined ? { kind: 'missing' } : { kind: 'ok', value: JSON.parse(text) };
     } catch (error) {
       read = { kind: 'invalid', reason: error instanceof SyntaxError ? 'not valid JSON' : 'unreadable' };
     }
@@ -84,7 +86,7 @@ export class LocalSource implements ExportSource {
     const filePath = await this.safePath(date, file);
     if (!filePath) return undefined;
     try {
-      return await fs.readFile(filePath, 'utf8');
+      return await readRegularFile(filePath);
     } catch {
       return undefined;
     }
@@ -127,7 +129,7 @@ export class LocalSource implements ExportSource {
     if (!filePath) return { kind: 'missing' };
     let handle;
     try {
-      handle = await fs.open(filePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+      handle = await fs.open(filePath, OPEN_FLAGS);
     } catch {
       return { kind: 'missing' };
     }
@@ -218,6 +220,18 @@ export class LocalSource implements ExportSource {
         `Check PULSECOMMIT_PATH (currently ${this.configuredPath}).`,
       );
     }
+  }
+}
+
+const OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0);
+
+async function readRegularFile(filePath: string): Promise<string | undefined> {
+  const handle = await fs.open(filePath, OPEN_FLAGS);
+  try {
+    if (!(await handle.stat()).isFile()) return undefined;
+    return await handle.readFile('utf8');
+  } finally {
+    await handle.close();
   }
 }
 
