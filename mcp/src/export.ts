@@ -18,8 +18,15 @@ export interface Summary {
   state_of_mind: Record<string, unknown>[];
 }
 
+export interface DayNotice {
+  kind: 'newer_schema' | 'unknown_timezone' | 'bad_timestamps';
+  text: string;
+  value: string;
+  count: number;
+}
+
 export type DayLoad =
-  | { status: 'ok'; date: string; summary: Summary; version: string; partial: boolean; warnings: string[] }
+  | { status: 'ok'; date: string; summary: Summary; version: string; partial: boolean; warnings: string[]; notices: DayNotice[] }
   | { status: 'unsupported'; date: string; version: string }
   | { status: 'invalid'; date: string; path: string; reason: string }
   | { status: 'missing'; date: string };
@@ -59,11 +66,12 @@ export async function loadDay(source: ExportSource, date: string): Promise<DayLo
   if (!isRecord(metrics) || !workouts || !stateOfMind || !Array.isArray(unavailable)) {
     return { status: 'invalid', date, path: file, reason: 'metrics, workouts, state_of_mind or unavailable_categories has the wrong type' };
   }
-  const warnings: string[] = [];
-  if (version.newerMinor) warnings.push(newerMinorWarning(date, version.version));
+  const notices: DayNotice[] = [];
+  if (version.newerMinor) notices.push({ kind: 'newer_schema', text: newerMinorWarning(date, version.version), value: version.version, count: 1 });
   let timezone = optionalString(raw.timezone) ?? 'UTC';
   if (!isKnownTimeZone(timezone)) {
-    warnings.push(`${date}: unknown timezone ${JSON.stringify(timezone)}; times are shown in UTC.`);
+    const shown = JSON.stringify(timezone);
+    notices.push({ kind: 'unknown_timezone', text: `${date}: unknown timezone ${shown}; times are shown in UTC.`, value: shown, count: 1 });
     timezone = 'UTC';
   }
   const metricEntries: Record<string, Record<string, unknown>> = {};
@@ -84,11 +92,12 @@ export async function loadDay(source: ExportSource, date: string): Promise<DayLo
   };
   const badTimes = invalidTimestamps(summary);
   if (badTimes > 0) {
-    warnings.push(`${date}: summary.json has ${badTimes === 1 ? '1 timestamp that is' : `${badTimes} timestamps that are`} not ISO 8601; shown as null.`);
+    const text = `${date}: summary.json has ${badTimes === 1 ? '1 timestamp that is' : `${badTimes} timestamps that are`} not ISO 8601; shown as null.`;
+    notices.push({ kind: 'bad_timestamps', text, value: date, count: badTimes });
   }
   const generated = parseInstant(summary.generated_at);
   const partial = generated !== undefined && generated < localDayEndUtcMs(date, timezone);
-  return { status: 'ok', date, summary, version: version.version, partial, warnings };
+  return { status: 'ok', date, summary, version: version.version, partial, warnings: notices.map((n) => n.text), notices };
 }
 
 function invalidTimestamps(summary: Summary): number {

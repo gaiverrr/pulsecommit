@@ -15,7 +15,7 @@
     "steps.total.days_present",
     "heart_rate.avg.days_present",
     "nutrition.protein_g.days_present",
-    "partial_days"
+    "days_partial"
   ],
   "units": [
     null,
@@ -124,6 +124,8 @@
     "days_exported": 13,
     "days_missing": 1,
     "days_partial": 1,
+    "days_unsupported": 0,
+    "days_unavailable": {},
     "missing_days": [
       [
         "2026-05-08",

@@ -1,6 +1,6 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, parseDateArgument } from '../export.js';
-import { RANGES_TRUNCATED_NOTE, rangeLists, round } from '../output.js';
+import { DAILY_RANGES_TRUNCATED_NOTE, RangeWarnings, rangeLists, round, sharedRangeLists } from '../output.js';
 import { CATALOG, catalogMetricNames, metricInfo, type MetricInfo } from '../schema/catalog.js';
 import { addDays, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
 import type { ToolContext } from './context.js';
@@ -177,7 +177,7 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
   const partialDays: string[] = [];
   const unsupported: string[] = [];
   const unavailable: Record<string, string[]> = {};
-  const warnings: string[] = [];
+  const warnings = new RangeWarnings();
   let ambiguousNull = false;
   const loads = await loadDayMap(ctx.source, eachDate(start, end).filter((date) => exported.has(date)));
 
@@ -190,13 +190,13 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
     const load = loads.get(date) as DayLoad;
     if (load.status !== 'ok') {
       unsupported.push(date);
-      if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);
-      if (load.status === 'unsupported') warnings.push(`${date}: export schema ${load.version} is not supported.`);
-      if (load.status === 'missing') warnings.push(`${date}/summary.json disappeared while it was being read.`);
+      if (load.status === 'invalid') warnings.problem(`${load.path} cannot be read (${load.reason}).`);
+      if (load.status === 'unsupported') warnings.unsupportedSchema(load.version);
+      if (load.status === 'missing') warnings.problem(`${date}/summary.json disappeared while it was being read.`);
       cells.push({ date, load, partial: false, values: metrics.map(() => null) });
       continue;
     }
-    warnings.push(...load.warnings);
+    warnings.day(load.notices);
     if (load.partial) partialDays.push(date);
     const unavailableHere = new Set(load.summary.unavailable_categories);
     const values = metrics.map((metric) => {
@@ -250,7 +250,7 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       buckets.set(label, list);
     }
     table = {
-      columns: ['period', 'start', 'end', ...metrics.map((m) => m.name), ...metrics.map((m) => `${m.name}.days_present`), 'partial_days'],
+      columns: ['period', 'start', 'end', ...metrics.map((m) => m.name), ...metrics.map((m) => `${m.name}.days_present`), 'days_partial'],
       units: [null, null, null, ...units, ...metrics.map(() => 'days'), 'days'],
       rows: [...buckets.entries()].map(([label, list]) => {
         const present = metrics.map((_, i) => list.filter(counts).map((c) => c.values[i]).filter((v) => v !== null && v !== undefined));
@@ -289,9 +289,9 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
     );
   }
   const lists = rangeLists({ missing_days: missingDays, partial_days: partialDays, unsupported_schema: unsupported });
-  const unavailableLists = rangeLists(unavailable);
+  const unavailableLists = sharedRangeLists(unavailable);
   const truncated = lists.truncated || unavailableLists.truncated;
-  if (truncated) notes.push(RANGES_TRUNCATED_NOTE);
+  if (truncated) notes.push(DAILY_RANGES_TRUNCATED_NOTE);
 
   return {
     range: { start, end, days: span },
@@ -306,6 +306,8 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       days_exported: span - missingDays.length,
       days_missing: missingDays.length,
       days_partial: partialDays.length,
+      days_unsupported: unsupported.length,
+      days_unavailable: Object.fromEntries(Object.entries(unavailable).map(([category, list]) => [category, list.length])),
       missing_days: lists.ranges.missing_days,
       partial_days: lists.ranges.partial_days,
       unavailable: unavailableLists.ranges,
@@ -313,6 +315,6 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       ...(truncated ? { ranges_truncated: true } : {}),
     },
     notes,
-    warnings: [...new Set(warnings)],
+    warnings: warnings.list(),
   };
 }
