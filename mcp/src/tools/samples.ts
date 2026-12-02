@@ -1,7 +1,7 @@
 import { type BucketSize, bucketStartUtcMs } from '../bucket.js';
 import { ToolError } from '../errors.js';
 import { dayLoadError, listDays, loadDay, nearestDays, parseDateArgument } from '../export.js';
-import { RANGES_TRUNCATED_NOTE, rangeLists, round } from '../output.js';
+import { boundedWarnings, RANGES_TRUNCATED_NOTE, rangeLists, round, unsupportedSchemaWarnings } from '../output.js';
 import { SAMPLE_CATALOG } from '../schema/catalog.js';
 import { checkSchemaVersion, newerMinorWarning } from '../schema/version.js';
 import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
@@ -299,6 +299,7 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
   const unavailableDays: string[] = [];
   const withoutFile: string[] = [];
   const unsupported: string[] = [];
+  const unsupportedVersions: string[] = [];
   const partialDays: string[] = [];
   const timezones: string[] = [];
   const warnings: string[] = [];
@@ -312,7 +313,9 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
     if (load.status !== 'ok') {
       if (single) throw dayLoadError(load, days, ctx.serverVersion);
       unsupported.push(date);
-      warnings.push(load.status === 'invalid' ? `${load.path} cannot be read (${load.reason}).` : `${date}: export schema is not supported.`);
+      if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);
+      else if (load.status === 'unsupported') unsupportedVersions.push(load.version);
+      else warnings.push(`${date}/summary.json disappeared while it was being read.`);
       continue;
     }
     warnings.push(...load.warnings);
@@ -342,7 +345,7 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
           throw new ToolError('schema_major_unsupported', `${file} uses export schema ${version.version}; this server reads 1.x.`, `pulsecommit-mcp ${ctx.serverVersion} supports schema 1.x. Update the server to read schema ${version.version}.`);
         }
         unsupported.push(date);
-        warnings.push(`${file}: export schema ${version.version} is not supported.`);
+        unsupportedVersions.push(version.version);
         continue;
       } else {
         if (version.newerMinor) warnings.push(newerMinorWarning(file, version.version));
@@ -412,6 +415,7 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
       days_with_samples: files.map((f) => f.date),
       days_missing: missing.length,
       days_partial: partialDays.length,
+      days_unsupported: unsupported.length,
       missing_days: lists.ranges.missing_days,
       unavailable_days: unavailableDays,
       days_without_file: withoutFile,
@@ -420,6 +424,6 @@ export async function getSamples(ctx: ToolContext, args: SamplesArgs): Promise<u
       ...(lists.truncated ? { ranges_truncated: true } : {}),
     },
     notes,
-    warnings: [...new Set(warnings)],
+    warnings: boundedWarnings([...unsupportedSchemaWarnings(unsupportedVersions), ...warnings]),
   };
 }

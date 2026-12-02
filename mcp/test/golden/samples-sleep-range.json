@@ -150,6 +150,7 @@
     ],
     "days_missing": 0,
     "days_partial": 0,
+    "days_unsupported": 0,
     "missing_days": [],
     "unavailable_days": [],
     "days_without_file": [],

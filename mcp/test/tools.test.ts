@@ -175,7 +175,7 @@ describe('get_daily_metrics', () => {
     expect(cell(r, '2026-W19', 'steps.total.days_present')).toBe(6);
     const bodyMass = week19.filter((d) => metric(d, 'body_mass', 'value') !== undefined);
     expect(cell(r, '2026-W19', 'body_mass.value.days_present')).toBe(bodyMass.length);
-    expect(cell(r, '2026-W20', 'partial_days')).toBe(1);
+    expect(cell(r, '2026-W20', 'days_partial')).toBe(1);
 
     const month = (await h.call('get_daily_metrics', { metrics: ['steps.total'], start_date: '2026-05-01', end_date: '2026-05-14', granularity: 'month' })).json as any;
     expect(month.rows).toEqual([['2026-05', '2026-05-01', '2026-05-14', month.stats.rows[0][7], 13, 1]]);

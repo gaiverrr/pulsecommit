@@ -1,6 +1,6 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, type Summary } from '../export.js';
-import { RANGES_TRUNCATED_NOTE, rangeLists, round } from '../output.js';
+import { boundedWarnings, RANGES_TRUNCATED_NOTE, rangeLists, round, unsupportedSchemaWarnings } from '../output.js';
 import { WORKOUT_TYPES } from '../schema/catalog.js';
 import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
 import type { ToolContext } from './context.js';
@@ -99,6 +99,7 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
   const found: Found[] = [];
   const partialDays: string[] = [];
   const unsupported: string[] = [];
+  const unsupportedVersions: string[] = [];
   const warnings: string[] = [];
   const typesInRange = new Set<string>();
   let daysExported = 0;
@@ -110,7 +111,7 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
     if (load.status !== 'ok') {
       unsupported.push(date);
       if (load.status === 'invalid') warnings.push(`${load.path} cannot be read (${load.reason}).`);
-      if (load.status === 'unsupported') warnings.push(`${date}: export schema ${load.version} is not supported.`);
+      if (load.status === 'unsupported') unsupportedVersions.push(load.version);
       continue;
     }
     warnings.push(...load.warnings);
@@ -173,11 +174,12 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
       days_expected: span,
       days_exported: daysExported,
       days_partial: partialDays.length,
+      days_unsupported: unsupported.length,
       partial_days: lists.ranges.partial_days,
       unsupported_schema: lists.ranges.unsupported_schema,
       ...(lists.truncated ? { ranges_truncated: true } : {}),
     },
     notes,
-    warnings: [...new Set(warnings)],
+    warnings: boundedWarnings([...unsupportedSchemaWarnings(unsupportedVersions), ...warnings]),
   };
 }

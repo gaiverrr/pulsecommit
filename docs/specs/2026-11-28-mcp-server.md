@@ -60,6 +60,13 @@ These override the body of the spec wherever they disagree. Line numbers refer t
     - The `result_too_large` hint of `get_daily_metrics` suggests only a coarser granularity than the one used.
     - `list_workouts` sorts by folder date descending, then start instant descending, then id, so workouts without `start_date` (older app 1.0 summaries) stay in date order.
     - The coverage example and the `missing_days` lines in section 2 read in this shape.
+19. Bounded coverage and warnings (issue #74, 2026-12-02). Replaces the per-list cap and the counts lists of amendment 18:
+    - `get_daily_metrics`: the category lists in `coverage.unavailable` share one cap of 100 ranges in total, keeping the newest ranges across all categories (ties by category name). Every category with an unavailable day keeps its key, even when its list is cut to `[]`. `missing_days`, `partial_days` and `unsupported_schema` keep the newest 100 ranges each.
+    - Exact counts: `get_daily_metrics` adds `days_unsupported` and `days_unavailable` (`{category: count}`, the same keys as `unavailable`); `list_workouts` and `get_samples` add `days_unsupported`. `days_unsupported` counts every day in `unsupported_schema`: unsupported schema, unreadable `summary.json` (or, in `get_samples`, an unreadable sample file) and a file that disappeared during the read.
+    - The `ranges_truncated` note says the lists keep only their newest ranges (100 per list, 100 across `unavailable`) and that the `days_*` counts are exact for the whole range.
+    - Days with an unsupported export schema produce one warning in `get_daily_metrics`, `list_workouts` and `get_samples`: the day count, the distinct versions and a pointer to `coverage.unsupported_schema`. Other warnings stay per file, and each of these tools returns at most 20 warning lines; past that the 20th line says how many more are not shown. `get_overview` and `get_day` are unchanged.
+    - The week and month table column `partial_days` is renamed `days_partial`, because it is a count and `coverage.partial_days` is a range list.
+    - Worst case checked by a test: an every-other-day export over `days: 3660`, a third of the exported days on schema 2.0 or 3.1, each other exported day with three of the eight requested categories unavailable (rotating), 8 metrics by month. The answer is about 25k characters, inside the 40k budget.
 
 ---
 
