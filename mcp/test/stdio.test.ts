@@ -1,9 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { describe, expect, test } from 'vitest';
+import { createServer } from '../src/server.js';
+import { LocalSource } from '../src/sources/local.js';
+import type { ExportSource } from '../src/sources/source.js';
+import { connectStdio } from '../src/stdio.js';
 import { EXPORT_V1, FIXTURES, MCP_ROOT } from './helpers.js';
 
 const BIN = path.join(MCP_ROOT, 'dist', 'index.js');
@@ -15,6 +20,43 @@ function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     if (key.startsWith('PULSECOMMIT_') && !(key in extra)) delete env[key];
   }
   return env;
+}
+
+const INITIALIZE = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'smoke', version: '0' } } };
+const INITIALIZED = { jsonrpc: '2.0', method: 'notifications/initialized' };
+const GET_DAY = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_day', arguments: { date: '2026-05-03' } } };
+const GET_OVERVIEW = { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_overview', arguments: {} } };
+
+function lines(...messages: object[]): string {
+  return messages.map((m) => `${JSON.stringify(m)}\n`).join('');
+}
+
+function responses(stdout: string): Record<string, any>[] {
+  return stdout
+    .split('\n')
+    .filter((l) => l.length > 0)
+    .map((l) => JSON.parse(l) as Record<string, any>);
+}
+
+function runPiped(input: string) {
+  return new Promise<{ code: number | null; stdout: string; ms: number }>((resolve, reject) => {
+    const started = Date.now();
+    const child = spawn(process.execPath, [BIN], { env: cleanEnv({ PULSECOMMIT_PATH: EXPORT_V1 }), stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`process did not exit; stdout: ${stdout}`));
+    }, 15_000);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, stdout, ms: Date.now() - started });
+    });
+    child.stdin.end(input);
+  });
 }
 
 function run(args: string[], env: Record<string, string> = {}) {
@@ -101,5 +143,56 @@ describe('stdio smoke test', () => {
     const overview = await client.callTool({ name: 'get_overview', arguments: {} });
     expect(overview.isError).toBeFalsy();
     await client.close();
+  });
+});
+
+describe('stdin end', () => {
+  test('a tool call piped with stdin closed right after it is answered and the process exits 0', async () => {
+    const r = await runPiped(lines(INITIALIZE, INITIALIZED, GET_DAY));
+    expect(r.code).toBe(0);
+    const out = responses(r.stdout);
+    expect(out.map((m) => m.id)).toEqual([1, 2]);
+    expect(out.every((m) => m.jsonrpc === '2.0')).toBe(true);
+    expect(JSON.parse(out[1]!.result.content[0].text).date).toBe('2026-05-03');
+  });
+
+  test('closing stdin with nothing in flight exits 0 promptly', async () => {
+    const empty = await runPiped('');
+    expect(empty.code).toBe(0);
+    expect(empty.stdout).toBe('');
+    expect(empty.ms).toBeLessThan(5_000);
+    const initOnly = await runPiped(lines(INITIALIZE));
+    expect(initOnly.code).toBe(0);
+    expect(responses(initOnly.stdout).map((m) => m.id)).toEqual([1]);
+    expect(initOnly.ms).toBeLessThan(5_000);
+  });
+
+  test('a hung request does not keep the server alive past the drain timeout', async () => {
+    const local = new LocalSource(EXPORT_V1);
+    const hanging: ExportSource = {
+      kind: 'local',
+      openWorld: false,
+      describe: () => local.describe(),
+      listDays: () => new Promise<string[]>(() => {}),
+      readJson: (date, file) => local.readJson(date, file),
+      readText: (date, file) => local.readText(date, file),
+      listSampleCategories: (date) => local.listSampleCategories(date),
+      readSamples: (date, category) => local.readSamples(date, category),
+    };
+    const server = createServer({ source: hanging, serverVersion: '0.0.0-test', maxResultChars: 40_000, logger: () => {} });
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let stdout = '';
+    output.setEncoding('utf8');
+    output.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    const session = await connectStdio(server, { input, output, drainTimeoutMs: 200 });
+    const started = Date.now();
+    input.end(lines(INITIALIZE, INITIALIZED, GET_OVERVIEW));
+    const { unfinished } = await session.closed;
+    expect(unfinished).toBe(1);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(responses(stdout).map((m) => m.id)).toEqual([1]);
   });
 });
