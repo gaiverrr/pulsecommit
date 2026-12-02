@@ -92,17 +92,19 @@ describe('list_workouts', () => {
     expect(errorCode(huge)).toBe('range_too_large');
   });
 
-  test('workouts without start_date are ordered by date, newest first', async () => {
+  test('workouts without start_date are ordered by date, then start, then id', async () => {
     const dir = await copyExport(await tempDir());
-    const ids: Record<string, string> = {
-      '2026-05-02': '00000000-0000-4000-8000-000000000001',
-      '2026-05-12': '00000000-0000-4000-8000-000000000002',
-      '2026-05-05': '00000000-0000-4000-8000-000000000003',
-      '2026-05-11': '00000000-0000-4000-8000-000000000004',
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const added: Record<string, Record<string, unknown>[]> = {
+      '2026-05-13': [{ id: id(1), start_date: '2026-05-13T06:00:00Z' }],
+      '2026-05-12': [{ id: id(5) }, { id: id(9), start_date: '2026-05-12T06:00:00Z' }],
+      '2026-05-11': [{ id: id(7) }, { id: id(6) }],
+      '2026-05-05': [{ id: id(3) }],
+      '2026-05-02': [{ id: id(2) }],
     };
-    for (const [date, id] of Object.entries(ids)) {
+    for (const [date, workouts] of Object.entries(added)) {
       await editSummary(path.join(dir, date), (s) => {
-        (s.workouts as unknown[]).push({ id, type: 'outdoor_run', duration_minutes: 30 });
+        (s.workouts as unknown[]).push(...workouts.map((w) => ({ ...w, type: 'outdoor_run', duration_minutes: 30 })));
       });
     }
     for (const date of ['2026-05-03', '2026-05-06', '2026-05-10']) {
@@ -112,8 +114,19 @@ describe('list_workouts', () => {
     }
     const local = await connect(dir);
     const r = (await local.call('list_workouts', FULL)).json as any;
-    expect(column(r, 'date')).toEqual(['2026-05-12', '2026-05-11', '2026-05-10', '2026-05-06', '2026-05-05', '2026-05-03', '2026-05-02']);
-    expect(column(r, 'start')).toEqual([null, null, null, null, null, null, null]);
+    expect(column(r, 'id')).toEqual([id(1), id(9), id(5), id(6), id(7), LIFT, RIDE, id(3), RUN, id(2)]);
+    expect(column(r, 'date')).toEqual([
+      '2026-05-13',
+      '2026-05-12',
+      '2026-05-12',
+      '2026-05-11',
+      '2026-05-11',
+      '2026-05-10',
+      '2026-05-06',
+      '2026-05-05',
+      '2026-05-03',
+      '2026-05-02',
+    ]);
     await local.close();
     await fs.rm(dir, { recursive: true, force: true });
   });

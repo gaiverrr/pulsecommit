@@ -136,7 +136,7 @@ describe('get_daily_metrics', () => {
   test('unavailable category is null and listed, not zero', async () => {
     const r = (await h.call('get_daily_metrics', { metrics: ['vo2_max.value', 'state_of_mind.count'], start_date: '2026-05-01', end_date: '2026-05-14' })).json as any;
     expect(cell(r, '2026-05-09', 'vo2_max.value')).toBeNull();
-    expect(r.coverage.unavailable).toEqual({ vo2_max: ['2026-05-09'], state_of_mind: ['2026-05-09'] });
+    expect(r.coverage.unavailable).toEqual({ vo2_max: [['2026-05-09', '2026-05-09']], state_of_mind: [['2026-05-09', '2026-05-09']] });
   });
 
   test('a night with no sleep is null but not unavailable', async () => {

@@ -1,8 +1,8 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, parseDateArgument } from '../export.js';
-import { round } from '../output.js';
+import { RANGES_TRUNCATED_NOTE, rangeLists, round } from '../output.js';
 import { CATALOG, catalogMetricNames, metricInfo, type MetricInfo } from '../schema/catalog.js';
-import { addDays, dateRanges, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
+import { addDays, daysInclusive, eachDate, formatLocalClock, isoWeekLabel, monthLabel } from '../time.js';
 import type { ToolContext } from './context.js';
 
 export const DAILY_METRICS_DESCRIPTION =
@@ -288,6 +288,10 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
         : 'Partial days are counted in stats and buckets; pass exclude_partial: true to leave them out.',
     );
   }
+  const lists = rangeLists({ missing_days: missingDays, partial_days: partialDays, unsupported_schema: unsupported });
+  const unavailableLists = rangeLists(unavailable);
+  const truncated = lists.truncated || unavailableLists.truncated;
+  if (truncated) notes.push(RANGES_TRUNCATED_NOTE);
 
   return {
     range: { start, end, days: span },
@@ -302,10 +306,11 @@ export async function getDailyMetrics(ctx: ToolContext, args: DailyMetricsArgs):
       days_exported: span - missingDays.length,
       days_missing: missingDays.length,
       days_partial: partialDays.length,
-      missing_days: dateRanges(missingDays),
-      partial_days: dateRanges(partialDays),
-      unavailable,
-      unsupported_schema: unsupported,
+      missing_days: lists.ranges.missing_days,
+      partial_days: lists.ranges.partial_days,
+      unavailable: unavailableLists.ranges,
+      unsupported_schema: lists.ranges.unsupported_schema,
+      ...(truncated ? { ranges_truncated: true } : {}),
     },
     notes,
     warnings: [...new Set(warnings)],

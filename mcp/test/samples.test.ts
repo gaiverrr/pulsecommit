@@ -299,7 +299,7 @@ describe('get_samples errors', () => {
     expect(newer.total).toBe(rawSamples('2026-05-04', 'steps').length);
     expect(newer.warnings.join(' ')).toContain('1.7');
     const range = (await t.call('get_samples', { category: 'steps', date: '2026-05-01', end_date: '2026-05-04', limit: 1000 })).json as any;
-    expect(range.coverage.unsupported_schema).toEqual(['2026-05-02', '2026-05-03']);
+    expect(range.coverage.unsupported_schema).toEqual([['2026-05-02', '2026-05-03']]);
     expect(range.coverage.days_with_samples).toEqual(['2026-05-01', '2026-05-04']);
     await t.close();
     await fs.rm(dir, { recursive: true, force: true });

@@ -1,8 +1,8 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, type Summary } from '../export.js';
-import { round } from '../output.js';
+import { RANGES_TRUNCATED_NOTE, rangeLists, round } from '../output.js';
 import { WORKOUT_TYPES } from '../schema/catalog.js';
-import { dateRanges, daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
+import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
 import type { ToolContext } from './context.js';
 import { MAX_RANGE_DAYS, resolveRange } from './dailyMetrics.js';
 
@@ -151,6 +151,8 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
   }
   if (partialDays.length > 0) notes.push('Partial days were exported before they ended; a workout after generated_at is not in them yet.');
   if (found.some((f) => f.workout.has_route === true)) notes.push('Route coordinates are not available from this server.');
+  const lists = rangeLists({ partial_days: partialDays, unsupported_schema: unsupported });
+  if (lists.truncated) notes.push(RANGES_TRUNCATED_NOTE);
 
   return {
     range: { start, end, days: span },
@@ -171,8 +173,9 @@ export async function listWorkouts(ctx: ToolContext, args: ListWorkoutsArgs): Pr
       days_expected: span,
       days_exported: daysExported,
       days_partial: partialDays.length,
-      partial_days: dateRanges(partialDays),
-      unsupported_schema: unsupported,
+      partial_days: lists.ranges.partial_days,
+      unsupported_schema: lists.ranges.unsupported_schema,
+      ...(lists.truncated ? { ranges_truncated: true } : {}),
     },
     notes,
     warnings: [...new Set(warnings)],
