@@ -8,4 +8,6 @@ final class FakeHealthStore: HealthStoreAuthorizing, @unchecked Sendable {
     func execute(_ query: HKQuery) {}
     func stop(_ query: HKQuery) {}
     func cumulativeSum(of quantityType: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> Double? { nil }
+    func statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus { .unnecessary }
+    func cumulativeSumsBySource(of quantityType: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> [SourceSum] { [] }
 }

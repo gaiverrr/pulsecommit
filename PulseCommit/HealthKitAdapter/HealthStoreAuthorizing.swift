@@ -1,6 +1,18 @@
 import Foundation
 import HealthKit
 
+public struct SourceSum: Equatable, Hashable, Sendable {
+    public let name: String
+    public let bundleIdentifier: String
+    public let value: Double
+
+    public init(name: String, bundleIdentifier: String, value: Double) {
+        self.name = name
+        self.bundleIdentifier = bundleIdentifier
+        self.value = value
+    }
+}
+
 public protocol HealthStoreAuthorizing: AnyObject, Sendable {
     var isHealthDataAvailable: Bool { get }
     func requestAuthorization(toShare: Set<HKSampleType>?, read: Set<HKObjectType>?) async throws
@@ -17,4 +29,12 @@ public protocol HealthStoreAuthorizing: AnyObject, Sendable {
         predicate: NSPredicate,
         unit: HKUnit
     ) async throws -> Double?
+
+    func statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus
+
+    func cumulativeSumsBySource(
+        of quantityType: HKQuantityType,
+        predicate: NSPredicate,
+        unit: HKUnit
+    ) async throws -> [SourceSum]
 }
