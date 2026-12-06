@@ -39,6 +39,15 @@
     },
     {
       "categoryId" : "active_energy",
+      "endDate" : "2026-05-03T12:40:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.jumpapp",
+      "sourceName" : "Fixture Jump App",
+      "startDate" : "2026-05-03T12:10:00Z",
+      "unit" : "kcal",
+      "value" : 85
+    },
+    {
+      "categoryId" : "active_energy",
       "endDate" : "2026-05-03T14:59:00Z",
       "sourceBundleId" : "app.pulsecommit.fixture.watch",
       "sourceName" : "Fixture Watch",

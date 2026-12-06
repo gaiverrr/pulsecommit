@@ -14,6 +14,9 @@ public struct AutomaticWorkoutMessageRenderer: Sendable {
             timeZoneIdentifier: timeZoneIdentifier,
             includesDate: true,
             includesHeartRateZones: false,
+            includesSource: false,
+            includesEffort: false,
+            includesRecovery: false,
             remainderStyle: .omitted
         ).lines(for: workout)
         lines.append(contentsOf: details.map(MarkdownV2Escaper.escape))

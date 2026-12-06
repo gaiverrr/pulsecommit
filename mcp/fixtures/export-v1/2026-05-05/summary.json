@@ -14,17 +14,27 @@
       "stand_hours" : 0.6,
       "unit" : "mixed"
     },
+    "basal_energy" : {
+      "total" : 869,
+      "unit" : "kcal"
+    },
     "distance_walking_running" : {
       "total" : 4.69,
       "unit" : "km"
     },
     "heart_rate" : {
-      "avg" : 75,
+      "avg" : 62,
       "max" : 83,
       "unit" : "count/min"
     },
     "hrv_sdnn" : {
       "avg" : 52,
+      "baseline_days" : 7,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_ms" : 46.9,
+      "baseline_window_days" : 28,
+      "deviation_ms" : 5.1,
       "sample_count" : 3,
       "unit" : "ms"
     },
@@ -45,6 +55,12 @@
       "unit" : "breaths/min"
     },
     "resting_heart_rate" : {
+      "baseline_bpm" : 52.1,
+      "baseline_days" : 7,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
+      "deviation_bpm" : -1.1,
       "unit" : "bpm",
       "value" : 51
     },
@@ -58,6 +74,13 @@
       "stage_rem" : 75,
       "unit" : "min"
     },
+    "sleep_heart_rate" : {
+      "avg" : 51,
+      "min" : 48,
+      "min_at" : "2026-05-04T23:05:00Z",
+      "sample_count" : 7,
+      "unit" : "bpm"
+    },
     "state_of_mind" : {
       "avg_valence" : 0.45,
       "count" : 1,
@@ -66,6 +89,12 @@
     "steps" : {
       "total" : 6568,
       "unit" : "count"
+    },
+    "vo2_max" : {
+      "latest_age_days" : 2,
+      "latest_measured_at" : "2026-05-03T06:40:00Z",
+      "latest_value" : 44.6,
+      "unit" : "ml/kg·min"
     },
     "wrist_temperature" : {
       "avg_c" : 36.2,
@@ -82,6 +111,30 @@
     }
   },
   "schema_version" : "1.0",
+  "source_totals" : {
+    "active_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 272
+        }
+      ],
+      "unit" : "kcal"
+    },
+    "basal_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 869
+        }
+      ],
+      "unit" : "kcal"
+    }
+  },
   "state_of_mind" : [
     {
       "labels" : [

@@ -6,7 +6,7 @@ import type { ToolContext } from './context.js';
 import { compareText, numberOrNull, stringOrNull } from './listWorkouts.js';
 
 export const WORKOUT_DESCRIPTION =
-  'One workout in detail from the daily summary (start and end from workouts/*.json when an older summary lacks them): duration, distance, pace, speed, energy, heart rate, heart-rate zones and laps or segments, each with its unit. id is the full id from list_workouts or get_day, or a unique prefix of 8 or more characters. Route coordinates are not returned.';
+  'One workout in detail from the daily summary (start and end from workouts/*.json when an older summary lacks them): source, duration, elapsed and moving time, distance, pace, speed, energy, heart rate, effort, 1-min HR recovery, zones and laps or segments, with units. id is the full id from list_workouts or get_day, or a unique prefix of 8 or more characters. Route coordinates are not returned.';
 
 export const MAX_INTERVAL_ROWS = 100;
 const MIN_PREFIX = 8;
@@ -144,6 +144,9 @@ export async function getWorkout(ctx: ToolContext, args: WorkoutArgs): Promise<u
   const hasRoute = typeof w.has_route === 'boolean' ? w.has_route : null;
   if (hasRoute) notes.push('This workout has a route; route coordinates are not available from this server.');
   if (match.partial) notes.push('This day was exported before it ended.');
+  if (w.heart_rate_method === 'samples_in_window') {
+    notes.push('Heart rate comes from readings recorded during the workout window, not from workout statistics; max can understate the peak when readings are minutes apart.');
+  }
   const intervalCount = Array.isArray(w.recorded_intervals) ? w.recorded_intervals.length : 0;
   if (args.include_intervals && intervalCount > MAX_INTERVAL_ROWS) {
     notes.push(`Only the first ${MAX_INTERVAL_ROWS} of ${intervalCount} laps and segments are returned; ${intervalCount - MAX_INTERVAL_ROWS} are omitted.`);
@@ -163,7 +166,20 @@ export async function getWorkout(ctx: ToolContext, args: WorkoutArgs): Promise<u
     average_pace: measure(w.average_pace_seconds_per_km, 's/km'),
     average_speed: measure(w.average_speed_kph, 'km/h'),
     active_energy: measure(w.active_energy_kcal, 'kcal'),
-    heart_rate: { avg: numberOrNull(w.avg_hr), max: numberOrNull(w.max_hr), unit: 'bpm' },
+    source: w.source_name === undefined && w.source_bundle_id === undefined
+      ? null
+      : { name: stringOrNull(w.source_name), bundle_id: stringOrNull(w.source_bundle_id) },
+    elapsed: measure(w.elapsed_seconds, 's'),
+    moving: w.moving_seconds === undefined ? null : { value: numberOrNull(w.moving_seconds), unit: 's', method: stringOrNull(w.moving_time_method) },
+    heart_rate: {
+      avg: numberOrNull(w.avg_hr),
+      max: numberOrNull(w.max_hr),
+      unit: 'bpm',
+      method: stringOrNull(w.heart_rate_method),
+      sample_count: numberOrNull(w.heart_rate_sample_count),
+    },
+    effort: w.effort_score === undefined ? null : { score: numberOrNull(w.effort_score), kind: stringOrNull(w.effort_score_kind) },
+    heart_rate_recovery_one_minute_bpm: numberOrNull(w.heart_rate_recovery_one_minute_bpm),
     heart_rate_zones: zones(w.heart_rate_zones),
     intervals: args.include_intervals ? intervals(w.recorded_intervals, tz) : null,
     has_route: hasRoute,

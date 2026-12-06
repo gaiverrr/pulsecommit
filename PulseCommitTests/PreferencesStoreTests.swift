@@ -28,7 +28,7 @@ final class PreferencesStoreTests: XCTestCase {
         let store = PreferencesStore(defaults: makeDefaults())
         let ids = store.enabledCategoryIds
         XCTAssertEqual(ids, PreferencesStore.defaultCategoryIds)
-        XCTAssertEqual(ids.count, 15)
+        XCTAssertEqual(ids.count, 19)
     }
 
     func test_healthPermissionNoticeDismissal_persistsAcrossStoresAndResetRestoresIt() {

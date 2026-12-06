@@ -69,6 +69,8 @@ func fetchEnergyTotalWithSourceTotals(
             categoryID: categoryID
         )
         return total + bySource
+    } catch is CancellationError {
+        throw CancellationError()
     } catch {
         return total
     }

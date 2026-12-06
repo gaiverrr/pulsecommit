@@ -31,14 +31,26 @@ final class HomeHealthReadAccessTests: XCTestCase {
         )
     }
 
-    func test_cardShownWhenStatusShouldRequestForEnabledCategories() async {
+    func test_cardShownWhenWorkoutTypesShouldBeRequested() async {
         let recorder = Recorder()
-        let viewModel = makeViewModel(enabled: ["workouts", "steps"], recorder: recorder)
+        let viewModel = makeViewModel(enabled: ["workouts", "steps", "state_of_mind"], recorder: recorder)
 
         await viewModel.refreshHealthReadAccess(onboardingCompleted: true)
 
         XCTAssertTrue(viewModel.showsMoreHealthDataCard)
-        XCTAssertEqual(recorder.statusRequests, [HealthReadTypes.types(for: ["workouts", "steps"])])
+        XCTAssertEqual(recorder.statusRequests, [HealthReadTypes.types(for: "workouts")])
+        XCTAssertTrue(recorder.authorizationRequests.isEmpty)
+    }
+
+    func test_noStatusCheckWhenWorkoutsIsOff() async {
+        let recorder = Recorder()
+        let viewModel = makeViewModel(enabled: ["steps", "state_of_mind"], recorder: recorder)
+
+        await viewModel.refreshHealthReadAccess(onboardingCompleted: true)
+        await viewModel.reviewHealthAccess()
+
+        XCTAssertFalse(viewModel.showsMoreHealthDataCard)
+        XCTAssertTrue(recorder.statusRequests.isEmpty)
         XCTAssertTrue(recorder.authorizationRequests.isEmpty)
     }
 
@@ -94,9 +106,9 @@ final class HomeHealthReadAccessTests: XCTestCase {
         XCTAssertTrue(recorder.statusRequests.isEmpty)
     }
 
-    func test_reviewRequestsEnabledTypesAndHidesCardOnceAnswered() async {
+    func test_reviewRequestsWorkoutTypesAndHidesCardOnceAnswered() async {
         let recorder = Recorder()
-        let viewModel = makeViewModel(recorder: recorder)
+        let viewModel = makeViewModel(enabled: ["workouts", "steps"], recorder: recorder)
         await viewModel.refreshHealthReadAccess(onboardingCompleted: true)
         XCTAssertTrue(viewModel.showsMoreHealthDataCard)
 

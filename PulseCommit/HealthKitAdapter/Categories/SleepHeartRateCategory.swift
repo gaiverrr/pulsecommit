@@ -9,7 +9,7 @@ public final class SleepHeartRateCategory: HealthCategory {
     static let minimumSampleCount = 3
 
     private let store: any HealthStoreAuthorizing
-    private let timezone: TimeZone
+    let timezone: TimeZone
 
     public init(store: any HealthStoreAuthorizing, timezone: TimeZone = .current) {
         self.store = store

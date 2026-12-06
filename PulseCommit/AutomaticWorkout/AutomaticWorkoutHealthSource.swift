@@ -142,7 +142,7 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
                 let workouts = try await fetchWorkouts(store, predicate)
                 let mapped = workouts.map { (workout: $0, dto: HKWorkoutMapping.map($0)) }
                 self?.recordUnenriched(mapped.map { AutomaticWorkoutCandidate(id: $0.workout.uuid, workout: $0.dto) })
-                let enriched = await enrichment.applyingHeartRateFallback(mapped)
+                let enriched = try await enrichment.applyingHeartRateFallback(mapped)
                 self?.finish(.success(zip(workouts, enriched).map {
                     AutomaticWorkoutCandidate(id: $0.uuid, workout: $1)
                 }))
@@ -214,7 +214,7 @@ final class WorkoutQueryOperation: @unchecked Sendable {
     private var executedQuery: HKQuery?
     private var continuation: CheckedContinuation<[HKWorkout], Error>?
     private var finished = false
-    private var cancelled = false
+    private var stopRequested = false
 
     init(store: any HealthStoreAuthorizing, predicate: NSPredicate) {
         self.store = store
@@ -244,7 +244,7 @@ final class WorkoutQueryOperation: @unchecked Sendable {
                 store.execute(query)
                 lock.lock()
                 if finished {
-                    let shouldStop = cancelled
+                    let shouldStop = stopRequested
                     lock.unlock()
                     if shouldStop { store.stop(query) }
                 } else {
@@ -258,23 +258,20 @@ final class WorkoutQueryOperation: @unchecked Sendable {
     }
 
     private func cancel() {
-        lock.lock()
-        guard !finished else { lock.unlock(); return }
-        cancelled = true
-        let query = executedQuery
-        lock.unlock()
-        if let query { store.stop(query) }
-        finish(.failure(CancellationError()))
+        finish(.failure(CancellationError()), stopQuery: true)
     }
 
-    private func finish(_ result: Result<[HKWorkout], Error>) {
+    private func finish(_ result: Result<[HKWorkout], Error>, stopQuery: Bool = false) {
         lock.lock()
         guard !finished else { lock.unlock(); return }
         finished = true
+        stopRequested = stopQuery
         let continuation = self.continuation
+        let query = executedQuery
         self.continuation = nil
         executedQuery = nil
         lock.unlock()
+        if stopQuery, let query { store.stop(query) }
         continuation?.resume(with: result)
     }
 }

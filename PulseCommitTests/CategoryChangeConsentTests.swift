@@ -53,14 +53,25 @@ final class CategoryChangeConsentTests: XCTestCase {
         XCTAssertTrue(fixture.preferences.automaticWorkoutTelegramEnabled)
         XCTAssertNotNil(fixture.workoutConsent.currentRecord(for: workoutScope))
         XCTAssertEqual(fixture.changes.count, 0)
+        XCTAssertEqual(fixture.preferences.automaticWorkoutConfigurationRevision, revision)
+    }
+
+    func test_workoutsToggleBumpsAutomaticWorkoutRevision() throws {
+        let fixture = try makeFixture(enabled: ["steps", "workouts"])
+        let revision = fixture.preferences.automaticWorkoutConfigurationRevision
+
+        fixture.preferences.enabledCategoryIds = ["steps"]
+
         XCTAssertNotEqual(fixture.preferences.automaticWorkoutConfigurationRevision, revision)
     }
 
     func test_disablingNonWorkoutCategoryKeepsAutomaticMessages() throws {
         let fixture = try makeFixture(enabled: ["steps", "workouts"])
+        let revision = fixture.preferences.automaticWorkoutConfigurationRevision
 
         fixture.preferences.enabledCategoryIds = ["workouts"]
 
+        XCTAssertEqual(fixture.preferences.automaticWorkoutConfigurationRevision, revision)
         XCTAssertFalse(fixture.exportConsent.hasCurrentConsent(for: githubScope))
         XCTAssertTrue(fixture.preferences.automaticWorkoutTelegramEnabled)
         XCTAssertNotNil(fixture.workoutConsent.currentRecord(for: workoutScope))

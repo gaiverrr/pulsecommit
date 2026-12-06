@@ -25,10 +25,6 @@ final class VO2MaxCarryForwardTests: XCTestCase {
         )
     }
 
-    private func fragments(_ samples: [any SampleDTO], category: VO2MaxCategory) -> [SummaryFragment] {
-        samples.map { category.summarize([$0]) }
-    }
-
     private func category(
         timezone: TimeZone,
         provider: (any HealthHistoryDateProviding)? = nil,
@@ -242,6 +238,28 @@ final class VO2MaxCarryForwardTests: XCTestCase {
         XCTAssertTrue(excluded.isEmpty)
     }
 
+    func test_santiagoSkippedMidnightCountsAgeByLocalDate() {
+        let santiago = TimeZone(identifier: "America/Santiago")!
+        let from = date("2026-09-07T03:00:00Z")
+        let to = date("2026-09-08T03:00:00Z")
+        let samples = [vo2(41, at: date("2026-09-06T15:00:00Z"))]
+
+        let out = VO2MaxCategory.summarySamples(samples, from: from, to: to, timezone: santiago, boundary: nil)
+
+        XCTAssertEqual(category(timezone: santiago).summarize(out).metrics["latest_age_days"], .int(1))
+    }
+
+    func test_santiagoSkippedMidnightDayKeepsItsFullLookbackWindow() {
+        let santiago = TimeZone(identifier: "America/Santiago")!
+        let from = date("2026-09-06T04:00:00Z")
+        let to = date("2026-09-07T03:00:00Z")
+        let firstWindowDay = date("2026-08-09T04:30:00Z")
+
+        let out = VO2MaxCategory.summarySamples([vo2(41, at: firstWindowDay)], from: from, to: to, timezone: santiago, boundary: nil)
+
+        XCTAssertEqual(category(timezone: santiago).summarize(out).metrics["latest_age_days"], .int(28))
+    }
+
     func test_rawSummarizeKeepsTodaysOutput() {
         let vo2Category = category(timezone: utc)
         let samples: [any SampleDTO] = [
@@ -425,7 +443,7 @@ final class VO2MaxCarryForwardTests: XCTestCase {
 
 private struct VO2SyntheticFailure: Error {}
 
-actor RecordingVO2Fetcher {
+private actor RecordingVO2Fetcher {
     struct Range: Equatable {
         let from: Date
         let to: Date

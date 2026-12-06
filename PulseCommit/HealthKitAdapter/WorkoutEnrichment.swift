@@ -73,12 +73,12 @@ struct WorkoutEnrichment: Sendable {
         self.init(queries: HealthKitWorkoutEnrichmentQueries(store: store), historyProvider: historyProvider)
     }
 
-    func enrich(_ items: [(workout: HKWorkout, dto: WorkoutDTO)], from: Date, to: Date) async -> [WorkoutDTO] {
+    func enrich(_ items: [(workout: HKWorkout, dto: WorkoutDTO)], from: Date, to: Date) async throws -> [WorkoutDTO] {
         guard !items.isEmpty else { return [] }
-        let withHeartRate = await applyingHeartRateFallback(items)
+        let withHeartRate = try await applyingHeartRateFallback(items)
         let workouts = items.map(\.workout)
-        let efforts = await efforts(for: workouts)
-        let recoveries = await recoveries(for: workouts, from: from, to: to)
+        let efforts = try await efforts(for: workouts)
+        let recoveries = try await recoveries(for: workouts, from: from, to: to)
         return zip(workouts, withHeartRate).map { workout, dto in
             var result = dto
             if let effort = efforts[workout.uuid] {
@@ -91,25 +91,28 @@ struct WorkoutEnrichment: Sendable {
         }
     }
 
-    func applyingHeartRateFallback(_ items: [(workout: HKWorkout, dto: WorkoutDTO)]) async -> [WorkoutDTO] {
+    func applyingHeartRateFallback(_ items: [(workout: HKWorkout, dto: WorkoutDTO)]) async throws -> [WorkoutDTO] {
         let dtos = items.map(\.dto)
         guard dtos.contains(where: { $0.avgHeartRate == nil }) else { return dtos }
         let boundary: Date?
         do {
             boundary = try await self.boundary(for: HKQuantityType(.heartRate))
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             return dtos
         }
         var result: [WorkoutDTO] = []
         result.reserveCapacity(items.count)
         for (workout, dto) in items {
-            guard dto.avgHeartRate == nil, !Task.isCancelled else {
+            try Task.checkCancellation()
+            guard dto.avgHeartRate == nil else {
                 result.append(dto)
                 continue
             }
             let queryStart = max(workout.startDate, boundary ?? workout.startDate)
             guard workout.endDate > queryStart,
-                  let readings = try? await queries.heartRates(from: queryStart, to: workout.endDate) else {
+                  let readings = try await Self.softly({ try await queries.heartRates(from: queryStart, to: workout.endDate) }) else {
                 result.append(dto)
                 continue
             }
@@ -215,12 +218,14 @@ struct WorkoutEnrichment: Sendable {
         )
     }
 
-    private func efforts(for workouts: [HKWorkout]) async -> [UUID: WorkoutEffortReading] {
+    private func efforts(for workouts: [HKWorkout]) async throws -> [UUID: WorkoutEffortReading] {
         guard effortAvailable, !workouts.isEmpty, #available(iOS 18.0, *) else { return [:] }
         var boundaries: [WorkoutDTO.EffortScoreKind: Date] = [:]
         do {
             boundaries[.rated] = try await boundary(for: HKQuantityType(.workoutEffortScore))
             boundaries[.estimated] = try await boundary(for: HKQuantityType(.estimatedWorkoutEffortScore))
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             return [:]
         }
@@ -228,8 +233,10 @@ struct WorkoutEnrichment: Sendable {
         do {
             let relationships = try await queries.effortRelationships(workoutIDs: ids, timeoutNanoseconds: Self.effortTimeoutNanoseconds)
             return Self.efforts(from: relationships, workoutIDs: ids, boundaries: boundaries)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as HKError where error.code == .errorInvalidArgument {
-            return await relatedEfforts(for: workouts, boundaries: boundaries)
+            return try await relatedEfforts(for: workouts, boundaries: boundaries)
         } catch {
             return [:]
         }
@@ -238,16 +245,18 @@ struct WorkoutEnrichment: Sendable {
     private func relatedEfforts(
         for workouts: [HKWorkout],
         boundaries: [WorkoutDTO.EffortScoreKind: Date]
-    ) async -> [UUID: WorkoutEffortReading] {
+    ) async throws -> [UUID: WorkoutEffortReading] {
         var result: [UUID: WorkoutEffortReading] = [:]
         for workout in workouts {
-            guard !Task.isCancelled else { break }
+            try Task.checkCancellation()
             do {
                 var readings: [WorkoutEffortReading] = []
                 for kind in [WorkoutDTO.EffortScoreKind.rated, .estimated] {
                     readings += try await queries.relatedEfforts(for: workout, kind: kind, from: boundaries[kind])
                 }
                 result[workout.uuid] = Self.selectEffort(Self.clamped(readings, to: boundaries))
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 continue
             }
@@ -255,22 +264,35 @@ struct WorkoutEnrichment: Sendable {
         return result
     }
 
-    private func recoveries(for workouts: [HKWorkout], from: Date, to: Date) async -> [UUID: Int] {
-        guard !workouts.isEmpty, !Task.isCancelled else { return [:] }
+    private func recoveries(for workouts: [HKWorkout], from: Date, to: Date) async throws -> [UUID: Int] {
+        guard !workouts.isEmpty else { return [:] }
+        try Task.checkCancellation()
         let boundary: Date?
         do {
             boundary = try await self.boundary(for: HKQuantityType(.heartRateRecoveryOneMinute))
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             return [:]
         }
         let queryStart = max(from, boundary ?? from)
         let queryEnd = min(to.addingTimeInterval(Self.recoveryQueryExtension), now())
         guard queryEnd > queryStart,
-              let readings = try? await queries.heartRateRecoveries(from: queryStart, to: queryEnd) else { return [:] }
+              let readings = try await Self.softly({ try await queries.heartRateRecoveries(from: queryStart, to: queryEnd) }) else { return [:] }
         return Self.matchRecoveries(
             readings,
             workouts: workouts.map { ($0.uuid, $0.endDate, $0.workoutActivityType.rawValue) }
         )
+    }
+
+    private static func softly<T>(_ operation: () async throws -> T) async throws -> T? {
+        do {
+            return try await operation()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
     }
 
     private func boundary(for type: HKObjectType) async throws -> Date? {

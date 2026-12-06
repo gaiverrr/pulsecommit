@@ -138,6 +138,30 @@ final class EarliestAuthorizedSampleDateTests: XCTestCase {
     }
 }
 
+final class StatisticsNoDataContractTests: XCTestCase {
+    func test_cumulativeSumTreatsNoDataAsMissingTotal() throws {
+        XCTAssertNil(try HealthStoreClient.statisticsResult(nil as Double?, error: HKError(.errorNoData), noData: nil))
+        let bridged = NSError(domain: HKErrorDomain, code: HKError.Code.errorNoData.rawValue)
+        XCTAssertNil(try HealthStoreClient.statisticsResult(nil as Double?, error: bridged, noData: nil))
+    }
+
+    func test_cumulativeSumsBySourceTreatsNoDataAsEmpty() throws {
+        let sums = try HealthStoreClient.statisticsResult([SourceSum](), error: HKError(.errorNoData), noData: [])
+        XCTAssertTrue(sums.isEmpty)
+    }
+
+    func test_valuesPassThroughWithoutError() throws {
+        XCTAssertEqual(try HealthStoreClient.statisticsResult(Optional(12.5), error: nil, noData: nil), 12.5)
+        let sums = [SourceSum(name: "Synthetic Watch", bundleIdentifier: "com.example.watch", value: 3)]
+        XCTAssertEqual(try HealthStoreClient.statisticsResult(sums, error: nil, noData: []).map(\.value), [3])
+    }
+
+    func test_otherErrorsStillThrow() {
+        XCTAssertThrowsError(try HealthStoreClient.statisticsResult(nil as Double?, error: HKError(.errorAuthorizationDenied), noData: nil))
+        XCTAssertThrowsError(try HealthStoreClient.statisticsResult([SourceSum](), error: SyntheticFailure(), noData: []))
+    }
+}
+
 private struct SyntheticFailure: Error {}
 
 private actor SingleTypeHistoryProvider: HealthHistoryDateProviding {

@@ -14,17 +14,25 @@
       "stand_hours" : 0.6,
       "unit" : "mixed"
     },
+    "basal_energy" : {
+      "total" : 869,
+      "unit" : "kcal"
+    },
     "distance_walking_running" : {
       "total" : 4.24,
       "unit" : "km"
     },
     "heart_rate" : {
-      "avg" : 74,
+      "avg" : 62,
       "max" : 86,
       "unit" : "count/min"
     },
     "hrv_sdnn" : {
       "avg" : 51,
+      "baseline_days" : 4,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
       "sample_count" : 3,
       "unit" : "ms"
     },
@@ -45,6 +53,10 @@
       "unit" : "breaths/min"
     },
     "resting_heart_rate" : {
+      "baseline_days" : 4,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
       "unit" : "bpm",
       "value" : 54
     },
@@ -58,9 +70,20 @@
       "stage_rem" : 75,
       "unit" : "min"
     },
+    "sleep_heart_rate" : {
+      "avg" : 52,
+      "min" : 48,
+      "min_at" : "2026-05-01T23:40:00Z",
+      "sample_count" : 7,
+      "unit" : "bpm"
+    },
     "steps" : {
       "total" : 5934,
       "unit" : "count"
+    },
+    "time_in_daylight" : {
+      "total" : 35,
+      "unit" : "min"
     },
     "wrist_temperature" : {
       "avg_c" : 36.05,
@@ -75,6 +98,30 @@
     }
   },
   "schema_version" : "1.0",
+  "source_totals" : {
+    "active_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 305
+        }
+      ],
+      "unit" : "kcal"
+    },
+    "basal_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 869
+        }
+      ],
+      "unit" : "kcal"
+    }
+  },
   "state_of_mind" : [
 
   ],

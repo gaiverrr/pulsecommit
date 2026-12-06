@@ -32,6 +32,8 @@ public final class WorkoutsCategory: HealthCategory {
             let route: [RoutePointDTO]
             do {
                 route = try await fetchRoute(store: store, for: workout)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 route = []
             }
@@ -49,7 +51,7 @@ public final class WorkoutsCategory: HealthCategory {
             }
             mapped.append((workout, HKWorkoutMapping.map(workout, route: route, heartRateZones: zones)))
         }
-        let enriched = await enrichment.enrich(mapped, from: from, to: to)
+        let enriched = try await enrichment.enrich(mapped, from: from, to: to)
         return zip(workouts, enriched).map { workout, workoutDTO in
             WorkoutSampleDTO(
                 categoryID: id,

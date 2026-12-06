@@ -163,7 +163,7 @@ final class HomeViewModel {
     }
 
     func refreshHealthReadAccess(onboardingCompleted: Bool) async {
-        let types = HealthReadTypes.types(for: enabledCategoryIdsProvider())
+        let types = workoutReadTypes()
         guard onboardingCompleted, !types.isEmpty else {
             showsMoreHealthDataCard = false
             return
@@ -176,11 +176,15 @@ final class HomeViewModel {
     }
 
     func reviewHealthAccess() async {
-        let types = HealthReadTypes.types(for: enabledCategoryIdsProvider())
+        let types = workoutReadTypes()
         if !types.isEmpty {
             try? await requestHealthReadAccess(types)
         }
         await refreshHealthReadAccess(onboardingCompleted: true)
+    }
+
+    private func workoutReadTypes() -> Set<HKObjectType> {
+        enabledCategoryIdsProvider().contains("workouts") ? HealthReadTypes.types(for: "workouts") : []
     }
 
     func refreshSessionExpired() {

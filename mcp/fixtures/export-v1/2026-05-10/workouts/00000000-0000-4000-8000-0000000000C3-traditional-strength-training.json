@@ -3,11 +3,15 @@
   "avg_hr" : 118,
   "duration_minutes" : 45,
   "duration_seconds" : 2700,
+  "elapsed_seconds" : 2700,
   "end_date" : "2026-05-10T16:45:00Z",
   "has_route" : false,
+  "heart_rate_method" : "workout_statistics",
   "id" : "00000000-0000-4000-8000-0000000000C3",
   "max_hr" : 151,
   "schema_version" : "1.0",
+  "source_bundle_id" : "app.pulsecommit.fixture.watch",
+  "source_name" : "Fixture Watch",
   "start_date" : "2026-05-10T16:00:00Z",
   "type" : "traditional_strength_training"
 }

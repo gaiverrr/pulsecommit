@@ -49,7 +49,7 @@ final class EndToEndPipelineTests: XCTestCase {
     func test_defaultRegistryComposesWithFakeHealthStore() {
         let store = FakeHealthStore()
         let registry = DefaultRegistryFactory.make(store: store)
-        XCTAssertEqual(registry.all.count, 15)
+        XCTAssertEqual(registry.all.count, 19)
         XCTAssertNotNil(registry.category(withId: "steps"))
         XCTAssertNotNil(registry.category(withId: "nutrition"))
     }

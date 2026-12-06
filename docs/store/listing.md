@@ -14,6 +14,15 @@ Apple Health for AI agents
 
 Daily Apple Health exports for your own AI agent as JSON and Markdown, via Telegram, GitHub or webhook. Free, no backend, no analytics, open source.
 
+## What's New (1.1.0)
+
+- New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass.
+- Active and resting energy per source app or device, next to the daily total.
+- 28-day baselines for resting heart rate, HRV and weight; time of the weight measurement; VO2 max shows the latest measurement on days without a new one.
+- Workouts add the source app or device, elapsed and moving time, heart rate from readings during the workout when the workout has none, effort (iOS 18 and later) and 1-minute heart rate recovery.
+- New categories are off after the update. Turning one on asks again before the next export to each destination. Finished-workout messages stay on.
+- A Home card offers to review Health access when Workouts can read more data.
+
 ## What's New (1.0.2)
 
 - New Webhook destination: each exported day is sent as one JSON POST to an HTTPS URL you own, with an optional token. Use it with any agent, automation tool or script that accepts a webhook.

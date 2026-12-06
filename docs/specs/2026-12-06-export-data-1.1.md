@@ -251,6 +251,8 @@ Rendered by `SummaryMarkdownSerializer` and `WorkoutDetailFormatter`. Compact ve
 | Body | `Weight: 80.0 kg at 07:10 · 28d baseline 80.50 (-0.50)` | time in the export timezone |
 | Body | `Body fat: 20.0 % · Lean mass: 60.00 kg` | each part only when present |
 
+Values that exist today keep their number format (`Weight: 80 kg`, `VO₂ max: 45.1`); fixed decimals apply only to the new parts. A carried VO2 max measured on the exported day before `from` shows `(measured <date>, today)`. Per-source rows list `+N more` after the unit (`... 100 kcal · +2 more`). In the Telegram report the per-source label does not widen the aligned value column (#90).
+
 Workout lines in the daily summary and Telegram, after the existing title and time lines:
 
 - `Source: Synthetic Watch`.
@@ -266,7 +268,7 @@ Workout lines in the daily summary and Telegram, after the existing title and ti
 ### 5.1 D4 - category changes and the two consents [D, owner may override]
 
 - Export consent: unchanged behaviour. Any change of `enabledCategoryIds` resets export consent for every destination, because a new category is new data going to each destination. The next manual export shows the consent sheet per destination; scheduled Shortcuts runs fail with "consent required" until then [F, Orchestrator].
-- Automatic workout messages: the setter calls `invalidateAutomaticWorkoutDelivery()` only when `workouts` is added or removed. Turning `basal_energy` or any other non-workout category on or off no longer switches the finished-workout messages off, because their content does not depend on those categories. The configuration revision still increments on every change so in-flight resolutions recheck. The existing `test_topicCategoryMasterAndResetInvalidationsImmediatelyStopRegistration` still holds (it removes `workouts`); a new test covers adding a non-workout category with messages staying on.
+- Automatic workout messages: the setter calls `invalidateAutomaticWorkoutDelivery()` only when `workouts` is added or removed. Turning `basal_energy` or any other non-workout category on or off no longer switches the finished-workout messages off, because their content does not depend on those categories. The automatic-workout configuration revision increments only when `workouts` is added or removed (changed in #90): other category changes cannot change the message, and bumping the revision for them made a toggle during the two Keychain reads of an in-flight scope resolution drop or misreport an approved message. Resolution still rechecks that `workouts` is enabled after those reads. The existing `test_topicCategoryMasterAndResetInvalidationsImmediatelyStopRegistration` still holds (it removes `workouts`); a new test covers adding a non-workout category with messages staying on.
 - New categories are not enabled by a migration: a write would reset every destination's consent and break the next unattended run.
 - README and release notes say: "New categories are off after the update. Turning one on asks again before the next export to each destination. Finished-workout messages stay on."
 - `PrivacyView` "Reset is in your hands" body changes its first sentence to: "Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them."
@@ -274,7 +276,7 @@ Workout lines in the daily summary and Telegram, after the existing title and ti
 ### 5.2 HealthKit read authorization
 
 - New `PulseCommit/HealthKitAdapter/HealthReadTypes.swift`: `types(for categoryID: String) -> Set<HKObjectType>` and `all() -> Set<HKObjectType>`, with the iOS 18 guard for effort types. `HealthAuthorizationView.readTypes()` returns `all()`. `CategoriesView.toggle` requests `types(for:)` whenever a category is turned on.
-- Workouts gains `heartRateRecoveryOneMinute` and, on iOS 18+, both effort types. Upgraded users see a Home card when onboarding is complete and `statusForAuthorizationRequest(read: union of types for enabled categories)` is `.shouldRequest`. Verbatim:
+- Workouts gains `heartRateRecoveryOneMinute` and, on iOS 18+, both effort types. Upgraded users see a Home card when onboarding is complete, Workouts is enabled and `statusForAuthorizationRequest(read: types(for: "workouts"))` is `.shouldRequest`; `Review Health access` requests the same types. The check covers only Workouts types (changed in #90) so the card body stays true when another enabled category has undetermined types, for example State of Mind after an iOS 18 update; other categories ask for their types when turned on (`CategoriesView.toggle`). Verbatim:
   - Title: `More Health data available`
   - Body: `This version can read more workout data for the Workouts category.` (one string on every iOS version)
   - Button: `Review Health access`
@@ -348,7 +350,7 @@ The 2026-09-23 owner rule stops the whole export when iOS 27 positively reports 
 
 ### 7.2 Fixtures
 
-`MCPFixtureExportTests.swift` gains synthetic data for the four new categories, wrapper cases calling the static helpers named in 4.3, 4.9 and 4.10 and the by-source path of 4.5, catalog keys for new metric keys, workouts with source, events, both heart-rate methods, effort and recovery, and the new synthetic source names in its allowlist. `export-v1` is then regenerated. `stale-v1` is unchanged.
+`MCPFixtureExportTests.swift` gains synthetic data for the four new categories, wrapper cases calling the static helpers named in 4.3, 4.9 and 4.10 and the by-source path of 4.5, catalog keys for new metric keys, workouts with source, events, both heart-rate methods, effort and recovery, and the new synthetic source names in its allowlist. `export-v1` is then regenerated. `stale-v1/2026-05-09` is copied again from `export-v1` with its three extra files kept, as `mcp/fixtures/README.md` requires when that day changes (#90).
 
 ### 7.3 Docs
 

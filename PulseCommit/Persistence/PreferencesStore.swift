@@ -55,12 +55,16 @@ final class PreferencesStore {
         "hrv_sdnn",
         "vo2_max",
         "active_energy",
+        "basal_energy",
         "activity_rings",
+        "time_in_daylight",
         "sleep",
         "respiratory_rate",
         "wrist_temperature",
+        "sleep_heart_rate",
         "workouts",
         "body_mass",
+        "body_composition",
         "state_of_mind",
         "nutrition"
     ]
@@ -110,9 +114,9 @@ final class PreferencesStore {
         set {
             let oldValue = enabledCategoryIds
             if newValue != oldValue {
-                noteAutomaticWorkoutConfigurationChange()
                 consentStore?.reset()
                 if newValue.contains("workouts") != oldValue.contains("workouts") {
+                    noteAutomaticWorkoutConfigurationChange()
                     invalidateAutomaticWorkoutDelivery()
                 }
             }

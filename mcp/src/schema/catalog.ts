@@ -1,5 +1,5 @@
 export type ValueType = 'number' | 'string' | 'timestamp';
-export type Aggregation = 'sum' | 'mean' | 'max' | 'min' | 'none';
+export type Aggregation = 'sum' | 'mean' | 'max' | 'min' | 'last' | 'none';
 
 export interface KeySpec {
   unit: string | null;
@@ -17,12 +17,29 @@ export interface CategorySpec {
 const sum = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'sum' });
 const mean = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'mean' });
 const max = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'max' });
+const min = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'min' });
+const last = (unit: string): KeySpec => ({ unit, type: 'number', aggregation: 'last' });
+const flag: KeySpec = { unit: null, type: 'number', aggregation: 'max' };
 const text: KeySpec = { unit: null, type: 'string', aggregation: 'none' };
 const timestamp: KeySpec = { unit: null, type: 'timestamp', aggregation: 'none' };
+
+function baseline(unit: string): Record<string, KeySpec> {
+  return {
+    [`baseline_${unit}`]: mean(unit),
+    [`deviation_${unit}`]: mean(unit),
+    baseline_days: mean('days'),
+    baseline_window_days: mean('days'),
+    baseline_minimum_days: mean('days'),
+    baseline_method: text,
+    baseline_history_limited: flag,
+  };
+}
 
 export const CATALOG: Record<string, CategorySpec> = {
   steps: { unit: 'count', exportedUnit: 'count', keys: { total: sum('count') } },
   active_energy: { unit: 'kcal', exportedUnit: 'kcal', keys: { total: sum('kcal') } },
+  basal_energy: { unit: 'kcal', exportedUnit: 'kcal', keys: { total: sum('kcal') } },
+  time_in_daylight: { unit: 'min', exportedUnit: 'min', keys: { total: sum('min') } },
   distance_walking_running: { unit: 'km', exportedUnit: 'km', keys: { total: sum('km') } },
   activity_rings: {
     unit: null,
@@ -30,9 +47,25 @@ export const CATALOG: Record<string, CategorySpec> = {
     keys: { stand_hours: sum('h'), exercise_minutes: sum('min') },
   },
   heart_rate: { unit: 'bpm', exportedUnit: 'count/min', keys: { avg: mean('bpm'), max: max('bpm') } },
-  resting_heart_rate: { unit: 'bpm', exportedUnit: 'bpm', keys: { value: mean('bpm') } },
-  hrv_sdnn: { unit: 'ms', exportedUnit: 'ms', keys: { avg: mean('ms'), sample_count: mean('count') } },
-  vo2_max: { unit: 'ml/kg·min', exportedUnit: 'ml/kg·min', keys: { value: mean('ml/kg·min') } },
+  resting_heart_rate: { unit: 'bpm', exportedUnit: 'bpm', keys: { value: mean('bpm'), ...baseline('bpm') } },
+  hrv_sdnn: { unit: 'ms', exportedUnit: 'ms', keys: { avg: mean('ms'), sample_count: mean('count'), ...baseline('ms') } },
+  vo2_max: {
+    unit: 'ml/kg·min',
+    exportedUnit: 'ml/kg·min',
+    keys: {
+      value: mean('ml/kg·min'),
+      latest_value: last('ml/kg·min'),
+      latest_measured_at: timestamp,
+      latest_age_days: last('days'),
+      latest_history_limited: flag,
+    },
+  },
+  sleep_heart_rate: {
+    unit: 'bpm',
+    exportedUnit: 'bpm',
+    wakeDated: true,
+    keys: { min: min('bpm'), avg: mean('bpm'), sample_count: mean('count'), min_at: timestamp },
+  },
   respiratory_rate: {
     unit: 'breaths/min',
     exportedUnit: 'breaths/min',
@@ -53,7 +86,17 @@ export const CATALOG: Record<string, CategorySpec> = {
       sleep_end: timestamp,
     },
   },
-  body_mass: { unit: 'kg', exportedUnit: 'kg', keys: { value: mean('kg') } },
+  body_mass: { unit: 'kg', exportedUnit: 'kg', keys: { value: mean('kg'), measured_at: timestamp, ...baseline('kg') } },
+  body_composition: {
+    unit: null,
+    exportedUnit: 'mixed',
+    keys: {
+      body_fat_percent: mean('%'),
+      body_fat_measured_at: timestamp,
+      lean_mass_kg: mean('kg'),
+      lean_mass_measured_at: timestamp,
+    },
+  },
   wrist_temperature: {
     unit: 'degC',
     exportedUnit: 'degC',
@@ -125,9 +168,15 @@ export function catalogMetricNames(): string[] {
 }
 
 export const WORKOUT_COLUMNS = {
-  columns: ['id', 'type', 'start', 'duration_min', 'distance_km', 'active_energy_kcal', 'avg_hr', 'max_hr', 'has_route'],
-  units: [null, null, null, 'min', 'km', 'kcal', 'bpm', 'bpm', null],
+  columns: ['id', 'type', 'start', 'duration_min', 'distance_km', 'active_energy_kcal', 'avg_hr', 'max_hr', 'has_route', 'source_name', 'moving_min'],
+  units: [null, null, null, 'min', 'km', 'kcal', 'bpm', 'bpm', null, null, 'min'],
 } as const;
+
+export const SOURCE_TOTALS_MEANING = 'Per-source totals as HealthKit reports them; they may not add up to total. Use total for energy balance.';
+
+export function movingMinutes(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.round(value / 60) : null;
+}
 
 export interface SampleSpec {
   unit: string | null;
@@ -138,6 +187,8 @@ export interface SampleSpec {
 export const SAMPLE_CATALOG: Record<string, SampleSpec> = {
   steps: { unit: 'count', additive: true },
   active_energy: { unit: 'kcal', additive: true },
+  basal_energy: { unit: 'kcal', additive: true },
+  time_in_daylight: { unit: 'min', additive: true },
   distance_walking_running: { unit: 'km', additive: true },
   activity_rings: { unit: null, additive: true, subUnits: { stand: 'min', exercise: 'min' } },
   heart_rate: { unit: 'bpm', additive: false },
@@ -146,6 +197,7 @@ export const SAMPLE_CATALOG: Record<string, SampleSpec> = {
   vo2_max: { unit: 'ml/kg·min', additive: false },
   respiratory_rate: { unit: 'breaths/min', additive: false },
   body_mass: { unit: 'kg', additive: false },
+  body_composition: { unit: null, additive: false, subUnits: { body_fat: 'fraction', lean_mass: 'kg' } },
   wrist_temperature: { unit: 'degC', additive: false },
   nutrition: {
     unit: null,

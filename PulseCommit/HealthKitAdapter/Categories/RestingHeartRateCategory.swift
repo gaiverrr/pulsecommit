@@ -7,7 +7,7 @@ public final class RestingHeartRateCategory: HealthCategory {
     public let displayName = "Resting Heart Rate"
 
     private let store: any HealthStoreAuthorizing
-    private let timezone: TimeZone
+    let timezone: TimeZone
     private let history: (any HealthHistoryDateProviding)?
     private static let type = HKQuantityType.quantityType(forIdentifier: .restingHeartRate)!
 

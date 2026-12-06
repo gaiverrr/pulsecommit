@@ -1,7 +1,7 @@
 import { ToolError } from '../errors.js';
 import { type DayLoad, listDays, loadDayMap, type Summary } from '../export.js';
 import { RANGES_TRUNCATED_NOTE, RangeWarnings, rangeLists, round } from '../output.js';
-import { WORKOUT_TYPES } from '../schema/catalog.js';
+import { movingMinutes, WORKOUT_TYPES } from '../schema/catalog.js';
 import { daysInclusive, eachDate, formatLocal, parseInstant } from '../time.js';
 import { withFileTimes } from '../workoutTimes.js';
 import type { ToolContext } from './context.js';
@@ -36,8 +36,8 @@ interface Found {
   startMs: number;
 }
 
-const COLUMNS = ['date', 'id', 'type', 'start', 'duration_min', 'distance_km', 'active_energy_kcal', 'avg_hr', 'max_hr', 'pace_s_per_km', 'speed_kph', 'has_route'];
-const UNITS = [null, null, null, null, 'min', 'km', 'kcal', 'bpm', 'bpm', 's/km', 'km/h', null];
+const COLUMNS = ['date', 'id', 'type', 'start', 'duration_min', 'distance_km', 'active_energy_kcal', 'avg_hr', 'max_hr', 'pace_s_per_km', 'speed_kph', 'has_route', 'source_name', 'moving_min'];
+const UNITS = [null, null, null, null, 'min', 'km', 'kcal', 'bpm', 'bpm', 's/km', 'km/h', null, null, 'min'];
 
 function row(found: Found): unknown[] {
   const w = found.workout;
@@ -54,6 +54,8 @@ function row(found: Found): unknown[] {
     numberOrNull(w.average_pace_seconds_per_km),
     numberOrNull(w.average_speed_kph),
     typeof w.has_route === 'boolean' ? w.has_route : null,
+    stringOrNull(w.source_name),
+    movingMinutes(w.moving_seconds),
   ];
 }
 

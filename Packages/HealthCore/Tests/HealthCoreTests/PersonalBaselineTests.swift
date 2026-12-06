@@ -197,6 +197,51 @@ final class PersonalBaselineTests: XCTestCase {
         XCTAssertEqual(only.fragment.metrics["baseline_bpm"], .double(50))
     }
 
+    func test_santiagoSkippedMidnightKeepsTheWholeFirstWindowDay() throws {
+        let zone = TimeZone(identifier: "America/Santiago")!
+        let runDay = SampleFixtures.iso("2026-09-06T04:00:00Z")
+        func at(_ iso: String, value: Double) -> QuantitySampleDTO {
+            let start = SampleFixtures.iso(iso)
+            return QuantitySampleDTO(categoryID: "resting_heart_rate", startDate: start, endDate: start, value: value,
+                                     unit: "count/min", sourceName: "Synthetic Watch", sourceBundleID: "com.example.watch")
+        }
+        let samples = [
+            at("2026-08-09T04:30:00Z", value: 50),
+            at("2026-08-09T03:59:00Z", value: 99),
+            at("2026-09-06T14:00:00Z", value: 51)
+        ]
+        let result = PersonalBaseline.summarySamples(
+            samples, rule: .restingHeartRate, from: runDay, to: SampleFixtures.iso("2026-09-07T03:00:00Z"),
+            timezone: zone, boundary: nil, dailyValue: latest, dayMetrics: { _ in [:] }
+        ).compactMap { $0 as? PersonalBaselineSummarySample }
+        let only = try XCTUnwrap(result.first)
+        XCTAssertEqual(only.startDate, runDay)
+        XCTAssertEqual(only.fragment.metrics["baseline_days"], .int(1))
+        XCTAssertNil(only.fragment.metrics["baseline_history_limited"])
+    }
+
+    func test_santiagoWindowEndingOnSkippedMidnightExcludesThePreviousDay() throws {
+        let zone = TimeZone(identifier: "America/Santiago")!
+        let runDay = SampleFixtures.iso("2026-10-04T03:00:00Z")
+        func at(_ iso: String, value: Double) -> QuantitySampleDTO {
+            let start = SampleFixtures.iso(iso)
+            return QuantitySampleDTO(categoryID: "resting_heart_rate", startDate: start, endDate: start, value: value,
+                                     unit: "count/min", sourceName: "Synthetic Watch", sourceBundleID: "com.example.watch")
+        }
+        let samples = [
+            at("2026-09-06T04:30:00Z", value: 50),
+            at("2026-09-06T03:30:00Z", value: 99),
+            at("2026-10-04T12:00:00Z", value: 51)
+        ]
+        let result = PersonalBaseline.summarySamples(
+            samples, rule: .restingHeartRate, from: runDay, to: SampleFixtures.iso("2026-10-05T03:00:00Z"),
+            timezone: zone, boundary: SampleFixtures.iso("2026-09-06T04:00:00Z"), dailyValue: latest, dayMetrics: { _ in [:] }
+        ).compactMap { $0 as? PersonalBaselineSummarySample }
+        let only = try XCTUnwrap(result.first)
+        XCTAssertEqual(only.fragment.metrics["baseline_days"], .int(1))
+        XCTAssertNil(only.fragment.metrics["baseline_history_limited"])
+    }
+
     func test_nonFiniteValuesAreIgnored() throws {
         let samples = (-7 ... -1).map { sample(day: $0, value: 50) } + [sample(day: -2, hour: 9, value: .nan), sample(day: 0, value: 50)]
         XCTAssertEqual(try fragment(samples).metrics["baseline_bpm"], .double(50))
@@ -253,6 +298,23 @@ final class PersonalBaselineTests: XCTestCase {
             build: { samples, limit in self.build(samples, boundary: limit) }
         ).compactMap { $0 as? PersonalBaselineSummarySample }
         XCTAssertEqual(result.first?.fragment.metrics, ["value": .int(50)])
+    }
+
+    func test_loadRethrowsCancellationFromTheLookback() async {
+        do {
+            _ = try await PersonalBaseline.loadSummarySamples(
+                from: day, to: nextDay, timezone: .gmt,
+                fetch: { from, _ in
+                    if from == self.day { return [self.sample(day: 0, value: 50)] }
+                    throw CancellationError()
+                },
+                boundary: { nil },
+                build: { samples, limit in self.build(samples, boundary: limit) }
+            )
+            XCTFail("cancellation was swallowed")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
     }
 
     func test_loadDropsOnlyBaselineKeysWhenBoundaryLookupFails() async throws {

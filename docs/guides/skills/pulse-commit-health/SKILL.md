@@ -29,8 +29,9 @@ The commit message looks like `chore: pulse 2026-08-28 · 10055 steps · 2 worko
    - `schema_version`, `date` (the calendar day in `timezone`), `timezone` (an IANA ID such as `Europe/Berlin`), `generated_at`, `latest_sample_at` (optional)
    - `device`, `app_version`
    - `unavailable_categories`: enabled categories whose Apple Health read failed in this export. A category with no data that day is not listed here; it is missing from `metrics`.
-   - `metrics`: an object keyed by category, for example `steps.total`, `active_energy.total`, `resting_heart_rate.value`, `hrv_sdnn.avg`, `vo2_max.value`, `sleep.duration_minutes` with `stage_deep`, `stage_rem`, `stage_core`, `stage_awake`, `body_mass.value`. The `unit` key sits once per category (next to its metrics), not on each metric.
-   - `workouts`: a list, and the authoritative list of the day's workouts. Fields: `id`, `type`, `start_date`, `end_date`, `duration_minutes`, `duration_seconds`, `distance_km`, `distance_meters`, `average_pace_seconds_per_km`, `average_speed_kph`, `active_energy_kcal`, `avg_hr`, `max_hr`, `heart_rate_zones`, `recorded_intervals`, `has_route`. Several are optional and absent when not recorded.
+   - `metrics`: an object keyed by category, for example `steps.total`, `active_energy.total`, `resting_heart_rate.value`, `hrv_sdnn.avg`, `vo2_max.value`, `sleep.duration_minutes` with `stage_deep`, `stage_rem`, `stage_core`, `stage_awake`, `body_mass.value`. The `unit` key sits once per category (next to its metrics), not on each metric. From app 1.1: `basal_energy.total` (resting energy, kcal), `time_in_daylight.total` (min), `sleep_heart_rate` (`min`, `avg`, `sample_count`, `min_at`, bpm, dated by wake time like `sleep`), `body_composition` (`body_fat_percent` as 0-100, `lean_mass_kg`, each with its `*_measured_at`), `body_mass.measured_at`, baselines and VO2 max carry-forward (see below).
+   - `source_totals` (optional, from app 1.1): per-source energy for `active_energy` and `basal_energy`, each with `unit`, `deduplicated: false`, `sources` (`source_name`, `source_bundle_id`, `total`, largest first, at most 20) and `omitted_sources` when more were cut. Per-source totals as HealthKit reports them; they may not add up to total. Use total for energy balance.
+   - `workouts`: a list, and the authoritative list of the day's workouts. Fields: `id`, `type`, `start_date`, `end_date`, `duration_minutes`, `duration_seconds`, `distance_km`, `distance_meters`, `average_pace_seconds_per_km`, `average_speed_kph`, `active_energy_kcal`, `avg_hr`, `max_hr`, `heart_rate_zones`, `recorded_intervals`, `has_route`, and from app 1.1 `source_name`, `source_bundle_id`, `elapsed_seconds`, `moving_seconds`, `moving_time_method`, `heart_rate_method`, `heart_rate_sample_count`, `effort_score`, `effort_score_kind`, `heart_rate_recovery_one_minute_bpm`. Several are optional and absent when not recorded (see Workout fields below).
    - `state_of_mind`: a list of entries with `time`, `valence` and `labels`
 3. Use `summary.md` when you need to quote or show the day as text.
 4. Open `samples/<category>.json` only when the summary is not enough, for example to see heart rate over the day. Samples can be large; read one file at a time.
@@ -39,9 +40,23 @@ The commit message looks like `chore: pulse 2026-08-28 · 10055 steps · 2 worko
 
 Only categories the user enabled appear. A missing key means no data, a disabled category or a failed read (see `unavailable_categories`), not zero.
 
+## Workout fields
+
+- `source_name` / `source_bundle_id`: the name of the app or device that saved the workout (a Watch name can include your name). Next to `active_energy_kcal` it answers "which app wrote this workout's calories"; `source_totals` answers it for the whole day.
+- `elapsed_seconds` is `end_date - start_date`. `moving_seconds` (with `moving_time_method: "workout_events"`) is present only when the workout has pause events; it is never guessed from speed or route. `duration_seconds` keeps HealthKit's value, and the two can differ.
+- `heart_rate_method`: `workout_statistics` when `avg_hr`/`max_hr` come from the workout itself, `samples_in_window` when the workout had none and Pulse Commit used at least 3 heart-rate readings recorded during it (`heart_rate_sample_count`). Those readings can include an overlapping workout, and with background sampling every few minutes `max_hr` from samples may understate the real peak.
+- `effort_score` (0.1 steps) with `effort_score_kind` `rated` (the user's rating, preferred) or `estimated` (Apple's estimate); iOS 18 and later only.
+- `heart_rate_recovery_one_minute_bpm`: Apple's 1-minute heart rate recovery value matched to the workout, an integer. It does not say whether the value is a drop or a rate.
+
+## Baselines and VO2 max
+
+- `resting_heart_rate`, `hrv_sdnn` and `body_mass` carry `baseline_bpm`/`deviation_bpm`, `baseline_ms`/`deviation_ms` and `baseline_kg`/`deviation_kg`. This is Pulse Commit's arithmetic, not Apple's: the mean (median for weight) of daily values from the previous 28 local days, excluding the day itself, only when at least 7, 7 or 3 days had a value. `baseline_days`, `baseline_window_days`, `baseline_minimum_days` and `baseline_method` say how it was computed.
+- `vo2_max.value` is a measurement made that day; use it for trends. `latest_value`, `latest_measured_at` and `latest_age_days` repeat the latest measurement from the previous 28 days and appear even on days without a new one. Do not count them as new measurements.
+- `baseline_history_limited` and `latest_history_limited` are `1` when the window was cut by limited Health history and absent otherwise.
+
 ## MCP server
 
-If the agent has the `pulsecommit` MCP server ([pulsecommit-mcp](../../../../mcp/README.md), not yet tested end to end), prefer its tools for anything spanning more than one day: `get_overview` first, then `get_daily_metrics`, `list_workouts`, `get_workout` and `get_samples`. They return tables with units and mark missing days, which saves opening one file per day.
+If the agent has the `pulsecommit` MCP server ([pulsecommit-mcp](../../../../mcp/README.md), not yet tested end to end), prefer its tools for anything spanning more than one day: `get_overview` first, then `get_daily_metrics`, `list_workouts`, `get_workout` and `get_samples`. `get_day` includes a `source_totals` table, and the workout columns of `list_workouts` and `get_day` include `source_name` and `moving_min`. They return tables with units and mark missing days, which saves opening one file per day.
 
 ## schema_version
 

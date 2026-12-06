@@ -75,27 +75,39 @@ public struct SummaryMarkdownSerializer: Sendable {
 
         var activity: [Row] = []
         if let steps = stepCount(snapshot) { activity.append(("Steps", formatThousands(steps))) }
-        if let active = doubleMetric(snapshot, category: "active_energy", key: "total") {
+        let active = doubleMetric(snapshot, category: "active_energy", key: "total")
+        let basal = doubleMetric(snapshot, category: "basal_energy", key: "total")
+        if let active {
             activity.append(("Active energy", "\(formatNumber(active)) kcal"))
+            if let sources = perSourceText(snapshot.summaries["active_energy"]) { activity.append((Self.perSourceLabel, sources)) }
         }
+        if let basal {
+            activity.append(("Resting energy", "\(formatNumber(basal)) kcal"))
+            if let sources = perSourceText(snapshot.summaries["basal_energy"]) { activity.append((Self.perSourceLabel, sources)) }
+        }
+        if let active, let basal { activity.append(("Total energy", "\(formatNumber(active + basal)) kcal")) }
         if let rings = snapshot.summaries["activity_rings"] {
             var parts: [String] = []
             if let stand = intMetric(rings, "stand_hours") { parts.append("Stand \(stand)h") }
             if let ex = intMetric(rings, "exercise_minutes") { parts.append("Exercise \(ex)m") }
             if !parts.isEmpty { activity.append(("Rings", parts.joined(separator: " · "))) }
         }
+        if let daylight = intMetric(snapshot.summaries["time_in_daylight"], "total") { activity.append(("Daylight", "\(daylight) min")) }
         if !activity.isEmpty { aligned.append(("Activity", activity)) }
 
         var heart: [Row] = []
-        if let rhr = intMetric(snapshot.summaries["resting_heart_rate"], "value") { heart.append(("Resting HR", "\(rhr) bpm")) }
+        if let rhr = intMetric(snapshot.summaries["resting_heart_rate"], "value") {
+            heart.append(("Resting HR", "\(rhr) bpm" + baselineText(snapshot.summaries["resting_heart_rate"], suffix: "bpm", digits: 1)))
+        }
         if let hrv = intMetric(snapshot.summaries["hrv_sdnn"], "avg") {
             var value = "\(hrv) ms"
             if let count = intMetric(snapshot.summaries["hrv_sdnn"], "sample_count"), count > 0 {
                 value += " · \(count) measurement\(count == 1 ? "" : "s")"
             }
-            heart.append(("HRV (SDNN)", value))
+            heart.append(("HRV (SDNN)", value + baselineText(snapshot.summaries["hrv_sdnn"], suffix: "ms", digits: 1)))
         }
-        if let vo2 = doubleMetric(snapshot.summaries["vo2_max"], "value") { heart.append(("VO₂ max", formatNumber(vo2))) }
+        if let vo2 = vo2Text(snapshot) { heart.append(("VO₂ max", vo2)) }
+        if let sleeping = sleepingHeartRateText(snapshot) { heart.append(("Sleeping HR", sleeping)) }
         if !heart.isEmpty { aligned.append(("Heart", heart)) }
 
         if let sleep = snapshot.summaries["sleep"] {
@@ -129,9 +141,11 @@ public struct SummaryMarkdownSerializer: Sendable {
             if !rows.isEmpty { aligned.append(("Nutrition", rows)) }
         }
 
-        if let weight = doubleMetric(snapshot.summaries["body_mass"], "value") {
-            aligned.append(("Body", [("Weight", "\(formatNumber(weight)) kg")]))
-        }
+        var body: [Row] = []
+        if let weight = weightText(snapshot) { body.append(("Weight", weight)) }
+        if let fat = bodyFatText(snapshot) { body.append(("Body fat", fat)) }
+        if let lean = leanMassText(snapshot) { body.append(("Lean mass", lean)) }
+        if !body.isEmpty { aligned.append(("Body", body)) }
 
         if let temperature = snapshot.summaries["wrist_temperature"],
            let average = doubleMetric(temperature, "avg_c") {
@@ -147,7 +161,7 @@ public struct SummaryMarkdownSerializer: Sendable {
             aligned.append(("Wrist temperature", rows))
         }
 
-        let labelWidth = aligned.flatMap { $0.rows }.map { $0.label.count }.max() ?? 0
+        let labelWidth = aligned.flatMap { $0.rows }.filter { $0.label != Self.perSourceLabel }.map { $0.label.count }.max() ?? 0
 
         func alignedBlock(_ title: String, _ rows: [Row]) -> String {
             var lines = [title]
@@ -280,14 +294,31 @@ public struct SummaryMarkdownSerializer: Sendable {
         if let steps = stepCount(snapshot) {
             bullets.append("• Steps: \(e(formatThousands(steps), flavor))")
         }
-        if let active = doubleMetric(snapshot, category: "active_energy", key: "total") {
+        let active = doubleMetric(snapshot, category: "active_energy", key: "total")
+        let basal = doubleMetric(snapshot, category: "basal_energy", key: "total")
+        if let active {
             bullets.append("• Active energy: \(e(formatNumber(active), flavor)) kcal")
+            if let sources = perSourceText(snapshot.summaries["active_energy"]) {
+                bullets.append("• \(e(Self.perSourceLabel, flavor)): \(e(sources, flavor))")
+            }
+        }
+        if let basal {
+            bullets.append("• Resting energy: \(e(formatNumber(basal), flavor)) kcal")
+            if let sources = perSourceText(snapshot.summaries["basal_energy"]) {
+                bullets.append("• \(e(Self.perSourceLabel, flavor)): \(e(sources, flavor))")
+            }
+        }
+        if let active, let basal {
+            bullets.append("• Total energy: \(e(formatNumber(active + basal), flavor)) kcal")
         }
         if let rings = snapshot.summaries["activity_rings"] {
             var parts: [String] = []
             if let stand = intMetric(rings, "stand_hours") { parts.append("Stand: \(stand) h") }
             if let ex = intMetric(rings, "exercise_minutes") { parts.append("Exercise: \(ex) min") }
             if !parts.isEmpty { bullets.append("• " + parts.joined(separator: " · ")) }
+        }
+        if let daylight = intMetric(snapshot.summaries["time_in_daylight"], "total") {
+            bullets.append("• Daylight: \(daylight) min")
         }
         guard !bullets.isEmpty else { return nil }
         return ["🏃 *Activity*"] + bullets
@@ -296,13 +327,18 @@ public struct SummaryMarkdownSerializer: Sendable {
     private func heartSection(_ snapshot: DailySnapshot, flavor: MarkdownFlavor) -> [String]? {
         var bullets: [String] = []
         if let rhr = intMetric(snapshot.summaries["resting_heart_rate"], "value") {
-            bullets.append("• Resting HR: \(rhr) bpm")
+            let baseline = baselineText(snapshot.summaries["resting_heart_rate"], suffix: "bpm", digits: 1)
+            bullets.append("• Resting HR: \(rhr) bpm\(e(baseline, flavor))")
         }
         if let hrv = intMetric(snapshot.summaries["hrv_sdnn"], "avg") {
-            bullets.append("• HRV \(e("(SDNN)", flavor)): \(hrv) ms")
+            let baseline = baselineText(snapshot.summaries["hrv_sdnn"], suffix: "ms", digits: 1)
+            bullets.append("• HRV \(e("(SDNN)", flavor)): \(hrv) ms\(e(baseline, flavor))")
         }
-        if let vo2 = doubleMetric(snapshot.summaries["vo2_max"], "value") {
-            bullets.append("• VO₂ max: \(e(formatNumber(vo2), flavor))")
+        if let vo2 = vo2Text(snapshot) {
+            bullets.append("• VO₂ max: \(e(vo2, flavor))")
+        }
+        if let sleeping = sleepingHeartRateText(snapshot) {
+            bullets.append("• Sleeping HR: \(e(sleeping, flavor))")
         }
         guard !bullets.isEmpty else { return nil }
         return ["❤️ *Heart*"] + bullets
@@ -348,8 +384,12 @@ public struct SummaryMarkdownSerializer: Sendable {
     }
 
     private func bodySection(_ snapshot: DailySnapshot, flavor: MarkdownFlavor) -> [String]? {
-        guard let weight = doubleMetric(snapshot.summaries["body_mass"], "value") else { return nil }
-        return ["⚖️ *Body*", "• Weight: \(e(formatNumber(weight), flavor)) kg"]
+        var bullets: [String] = []
+        if let weight = weightText(snapshot) { bullets.append("• Weight: \(e(weight, flavor))") }
+        let composition = [bodyFatText(snapshot).map { "Body fat: \($0)" }, leanMassText(snapshot).map { "Lean mass: \($0)" }].compactMap { $0 }
+        if !composition.isEmpty { bullets.append("• " + e(composition.joined(separator: " · "), flavor)) }
+        guard !bullets.isEmpty else { return nil }
+        return ["⚖️ *Body*"] + bullets
     }
 
     private func workoutsSection(_ snapshot: DailySnapshot, flavor: MarkdownFlavor) -> [String]? {
@@ -385,6 +425,81 @@ public struct SummaryMarkdownSerializer: Sendable {
 
     // MARK: - Helpers
 
+    private static let perSourceLabel = "Per source (not additive)"
+    private static let perSourceShown = 3
+
+    private func perSourceText(_ fragment: SummaryFragment?) -> String? {
+        let ranked = RankedSourceTotals(fragment?.sourceTotals ?? [])
+        guard ranked.sources.count + ranked.omittedSources >= 2 else { return nil }
+        let shown = ranked.sources.prefix(Self.perSourceShown).map { source in
+            "\(source.sourceName) \(formatNumber(source.total))"
+        }
+        var text = shown.joined(separator: " · ") + " kcal"
+        let more = ranked.sources.count - shown.count + ranked.omittedSources
+        if more > 0 { text += " · +\(more) more" }
+        return text
+    }
+
+    private func baselineText(_ fragment: SummaryFragment?, suffix: String, digits: Int) -> String {
+        guard let baseline = doubleMetric(fragment, "baseline_\(suffix)"),
+              let deviation = doubleMetric(fragment, "deviation_\(suffix)") else { return "" }
+        let window = intMetric(fragment, "baseline_window_days") ?? 28
+        return " · \(window)d baseline \(fixed(baseline, digits)) (\(signed(deviation, digits)))"
+    }
+
+    private func vo2Text(_ snapshot: DailySnapshot) -> String? {
+        let fragment = snapshot.summaries["vo2_max"]
+        if let value = doubleMetric(fragment, "value") { return formatNumber(value) }
+        guard let latest = doubleMetric(fragment, "latest_value"),
+              let measured = dateMetric(fragment, "latest_measured_at") else { return nil }
+        let dayKey = DateBucketing.dayKey(measured, in: TimeZone(identifier: snapshot.timezone) ?? .gmt)
+        let age = intMetric(fragment, "latest_age_days") ?? 0
+        return "\(fixed(latest, 1)) (measured \(dayKey), \(age == 0 ? "today" : "\(age) d ago"))"
+    }
+
+    private func sleepingHeartRateText(_ snapshot: DailySnapshot) -> String? {
+        let fragment = snapshot.summaries["sleep_heart_rate"]
+        var parts: [String] = []
+        if let minimum = intMetric(fragment, "min") { parts.append("min \(minimum)") }
+        if let average = intMetric(fragment, "avg") { parts.append("avg \(average)") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ") + " bpm"
+    }
+
+    private func weightText(_ snapshot: DailySnapshot) -> String? {
+        let fragment = snapshot.summaries["body_mass"]
+        guard let weight = doubleMetric(fragment, "value") else { return nil }
+        var text = "\(formatNumber(weight)) kg"
+        if let measured = dateMetric(fragment, "measured_at") { text += " at \(localTime(measured, snapshot: snapshot))" }
+        return text + baselineText(fragment, suffix: "kg", digits: 2)
+    }
+
+    private func bodyFatText(_ snapshot: DailySnapshot) -> String? {
+        doubleMetric(snapshot.summaries["body_composition"], "body_fat_percent").map { "\(fixed($0, 1)) %" }
+    }
+
+    private func leanMassText(_ snapshot: DailySnapshot) -> String? {
+        doubleMetric(snapshot.summaries["body_composition"], "lean_mass_kg").map { "\(fixed($0, 2)) kg" }
+    }
+
+    private func fixed(_ value: Double, _ digits: Int) -> String {
+        let normalized = value == 0 ? 0 : value
+        return normalized.formatted(.number.precision(.fractionLength(digits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+    }
+
+    private func signed(_ value: Double, _ digits: Int) -> String {
+        let text = fixed(value, digits)
+        return text.hasPrefix("-") ? text : "+" + text
+    }
+
+    private func localTime(_ date: Date, snapshot: DailySnapshot) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(identifier: snapshot.timezone) ?? .gmt
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
+    }
+
     private func formatTemperature(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US_POSIX")))
     }
@@ -394,6 +509,9 @@ public struct SummaryMarkdownSerializer: Sendable {
             timeZoneIdentifier: snapshot.timezone,
             includesDate: false,
             includesHeartRateZones: true,
+            includesSource: true,
+            includesEffort: true,
+            includesRecovery: true,
             remainderStyle: .jsonAttachment
         ).lines(for: workout)
     }

@@ -12,7 +12,12 @@
         "distanceMeters" : 6200,
         "durationMinutes" : 38,
         "durationSeconds" : 2280,
+        "effortScore" : 6.5,
+        "effortScoreKind" : "rated",
+        "elapsedSeconds" : 2280,
         "endDate" : "2026-05-03T06:08:00Z",
+        "heartRateMethod" : "workout_statistics",
+        "heartRateRecoveryOneMinuteBpm" : 24,
         "id" : "00000000-0000-4000-8000-0000000000A1",
         "maxHeartRate" : 174,
         "recordedIntervals" : [
@@ -289,6 +294,8 @@
             "time" : "2026-05-03T06:08:00Z"
           }
         ],
+        "sourceBundleId" : "app.pulsecommit.fixture.watch",
+        "sourceName" : "Fixture Watch",
         "startDate" : "2026-05-03T05:30:00Z",
         "type" : "outdoor_run"
       }

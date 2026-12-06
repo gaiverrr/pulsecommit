@@ -7,13 +7,13 @@ import XCTest
 final class WorkoutEnrichmentTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func test_fallback_setsMeanMaxMethodAndCountFromSamplesInWindow() async {
+    func test_fallback_setsMeanMaxMethodAndCountFromSamplesInWindow() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRates = [reading(60, 100), reading(600, 120), reading(1200, 140.5)]
         let enrichment = makeEnrichment(queries)
 
-        let result = await enrichment.enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await enrichment.enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.avgHeartRate ?? 0, (100 + 120 + 140.5) / 3, accuracy: 0.000_001)
         XCTAssertEqual(result.first?.maxHeartRate, 140.5)
@@ -22,17 +22,17 @@ final class WorkoutEnrichmentTests: XCTestCase {
         XCTAssertEqual(queries.heartRateRequests, [DateInterval(start: start, end: workout.endDate)])
     }
 
-    func test_fallback_fewerThanThreeSamplesLeavesHeartRateAbsent() async {
+    func test_fallback_fewerThanThreeSamplesLeavesHeartRateAbsent() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRates = [reading(60, 100), reading(600, 120)]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result, [baseDTO(workout)])
     }
 
-    func test_fallback_dropsNonFiniteAndNonPositiveValues() async {
+    func test_fallback_dropsNonFiniteAndNonPositiveValues() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRates = [
@@ -40,14 +40,14 @@ final class WorkoutEnrichmentTests: XCTestCase {
             reading(50, 90), reading(60, 100), reading(70, 110)
         ]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.avgHeartRate, 100)
         XCTAssertEqual(result.first?.maxHeartRate, 110)
         XCTAssertEqual(result.first?.heartRateSampleCount, 3)
     }
 
-    func test_fallback_keepsOnlySamplesInActiveIntervalsWhenPaused() async {
+    func test_fallback_keepsOnlySamplesInActiveIntervalsWhenPaused() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800, events: [
             HKWorkoutEvent(type: .pause, dateInterval: DateInterval(start: start.addingTimeInterval(600), duration: 0), metadata: nil),
             HKWorkoutEvent(type: .resume, dateInterval: DateInterval(start: start.addingTimeInterval(1200), duration: 0), metadata: nil)
@@ -55,14 +55,14 @@ final class WorkoutEnrichmentTests: XCTestCase {
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRates = [reading(100, 100), reading(700, 190), reading(900, 180), reading(1300, 120), reading(1500, 110)]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.heartRateSampleCount, 3)
         XCTAssertEqual(result.first?.maxHeartRate, 120)
         XCTAssertEqual(result.first?.avgHeartRate, 110)
     }
 
-    func test_fallback_keepsStatisticsFieldsAndSkipsTheQuery() async {
+    func test_fallback_keepsStatisticsFieldsAndSkipsTheQuery() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let statistics = baseDTO(workout).replacing(
             avgHeartRate: 150,
@@ -75,24 +75,24 @@ final class WorkoutEnrichmentTests: XCTestCase {
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRates = [reading(60, 100), reading(600, 120), reading(1200, 140)]
 
-        let result = await makeEnrichment(queries).enrich([(workout, statistics)], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, statistics)], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result, [statistics])
         XCTAssertTrue(queries.heartRateRequests.isEmpty)
     }
 
-    func test_fallback_clampsQueryStartToHeartRateBoundary() async {
+    func test_fallback_clampsQueryStartToHeartRateBoundary() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         let boundary = start.addingTimeInterval(300)
         let history = StubEnrichmentHistoryProvider(boundaries: [HKQuantityTypeIdentifier.heartRate.rawValue: boundary])
 
-        _ = await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        _ = try await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(queries.heartRateRequests, [DateInterval(start: boundary, end: workout.endDate)])
     }
 
-    func test_fallback_queryOrBoundaryFailureLeavesHeartRateAbsent() async {
+    func test_fallback_queryOrBoundaryFailureLeavesHeartRateAbsent() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let failing = FakeWorkoutEnrichmentQueries()
         failing.heartRateError = SyntheticEnrichmentError.failed
@@ -100,15 +100,38 @@ final class WorkoutEnrichmentTests: XCTestCase {
         boundaryFailing.heartRates = [reading(60, 100), reading(600, 120), reading(1200, 140)]
         let history = StubEnrichmentHistoryProvider(failing: [HKQuantityTypeIdentifier.heartRate.rawValue])
 
-        let first = await makeEnrichment(failing).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
-        let second = await makeEnrichment(boundaryFailing, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let first = try await makeEnrichment(failing).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let second = try await makeEnrichment(boundaryFailing, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(first, [baseDTO(workout)])
         XCTAssertEqual(second, [baseDTO(workout)])
         XCTAssertTrue(boundaryFailing.heartRateRequests.isEmpty)
     }
 
-    func test_effort_prefersRatedOverEstimatedThenLatestEndDate() async {
+    func test_cancellationFromAnyQueryIsRethrownInsteadOfFailingSoft() async {
+        let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
+        let heartRate = FakeWorkoutEnrichmentQueries()
+        heartRate.heartRateError = CancellationError()
+        let relationship = FakeWorkoutEnrichmentQueries()
+        relationship.relationshipError = CancellationError()
+        let related = FakeWorkoutEnrichmentQueries()
+        related.relationshipError = HKError(.errorInvalidArgument)
+        related.relatedEffortError = CancellationError()
+        let recovery = FakeWorkoutEnrichmentQueries()
+        recovery.recoveryError = CancellationError()
+
+        for (name, queries, effort) in [("heart rate", heartRate, false), ("relationship", relationship, true), ("related", related, true), ("recovery", recovery, false)] {
+            do {
+                _ = try await makeEnrichment(queries, effortAvailable: effort)
+                    .enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+                XCTFail("\(name) cancellation was swallowed")
+            } catch {
+                XCTAssertTrue(error is CancellationError, name)
+            }
+        }
+    }
+
+    func test_effort_prefersRatedOverEstimatedThenLatestEndDate() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.relationships = [
@@ -119,27 +142,27 @@ final class WorkoutEnrichmentTests: XCTestCase {
             ])
         ]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.effortScore, 7.0)
         XCTAssertEqual(result.first?.effortScoreKind, .rated)
         XCTAssertEqual(queries.relationshipRequests, [[workout.uuid]])
     }
 
-    func test_effort_usesEstimatedWhenNoRatedScoreAndRoundsToOneDecimal() async {
+    func test_effort_usesEstimatedWhenNoRatedScoreAndRoundsToOneDecimal() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.relationships = [
             WorkoutEffortRelationshipReading(workoutID: workout.uuid, isSubActivity: false, samples: [effort(.estimated, 6.26, at: 2000)])
         ]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.effortScore, 6.3)
         XCTAssertEqual(result.first?.effortScoreKind, .estimated)
     }
 
-    func test_effort_ignoresSubActivityRelationships() async {
+    func test_effort_ignoresSubActivityRelationships() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let other = makeEnrichmentWorkout(start: start.addingTimeInterval(4000), seconds: 600)
         let queries = FakeWorkoutEnrichmentQueries()
@@ -149,7 +172,7 @@ final class WorkoutEnrichmentTests: XCTestCase {
             WorkoutEffortRelationshipReading(workoutID: other.uuid, isSubActivity: true, samples: [effort(.rated, 3, at: 4500)])
         ]
 
-        let result = await makeEnrichment(queries).enrich(
+        let result = try await makeEnrichment(queries).enrich(
             [(workout, baseDTO(workout)), (other, baseDTO(other))],
             from: start,
             to: start.addingTimeInterval(7200)
@@ -161,27 +184,27 @@ final class WorkoutEnrichmentTests: XCTestCase {
         XCTAssertNil(result[1].effortScoreKind)
     }
 
-    func test_effort_onIOS17IsOmittedWithoutQuerying() async {
+    func test_effort_onIOS17IsOmittedWithoutQuerying() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.relationships = [
             WorkoutEffortRelationshipReading(workoutID: workout.uuid, isSubActivity: false, samples: [effort(.rated, 8, at: 1900)])
         ]
 
-        let result = await makeEnrichment(queries, effortAvailable: false).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries, effortAvailable: false).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertNil(result.first?.effortScore)
         XCTAssertTrue(queries.relationshipRequests.isEmpty)
         XCTAssertTrue(queries.relatedEffortRequests.isEmpty)
     }
 
-    func test_effort_rejectedUUIDPredicateFallsBackToRelatedSampleQueries() async {
+    func test_effort_rejectedUUIDPredicateFallsBackToRelatedSampleQueries() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.relationshipError = HKError(.errorInvalidArgument)
         queries.relatedEfforts = [workout.uuid: [effort(.estimated, 5, at: 1900), effort(.rated, 6, at: 1950)]]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.effortScore, 6)
         XCTAssertEqual(result.first?.effortScoreKind, .rated)
@@ -189,7 +212,7 @@ final class WorkoutEnrichmentTests: XCTestCase {
         XCTAssertTrue(queries.relatedEffortRequests.allSatisfy { $0.workoutID == workout.uuid })
     }
 
-    func test_effort_timeoutOrFallbackFailureOmitsEffort() async {
+    func test_effort_timeoutOrFallbackFailureOmitsEffort() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let timedOut = FakeWorkoutEnrichmentQueries()
         timedOut.relationshipError = WorkoutEnrichmentError.timedOut
@@ -198,15 +221,15 @@ final class WorkoutEnrichmentTests: XCTestCase {
         fallbackFails.relationshipError = HKError(.errorInvalidArgument)
         fallbackFails.relatedEffortError = SyntheticEnrichmentError.failed
 
-        let first = await makeEnrichment(timedOut).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
-        let second = await makeEnrichment(fallbackFails).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let first = try await makeEnrichment(timedOut).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let second = try await makeEnrichment(fallbackFails).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(first, [baseDTO(workout)])
         XCTAssertTrue(timedOut.relatedEffortRequests.isEmpty)
         XCTAssertEqual(second, [baseDTO(workout)])
     }
 
-    func test_effort_authorizationAndOtherErrorsOmitEffortWithoutFallback() async {
+    func test_effort_authorizationAndOtherErrorsOmitEffortWithoutFallback() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let errors: [Error] = [HKError(.errorAuthorizationNotDetermined), HKError(.errorAuthorizationDenied), SyntheticEnrichmentError.failed]
         for error in errors {
@@ -214,14 +237,14 @@ final class WorkoutEnrichmentTests: XCTestCase {
             queries.relationshipError = error
             queries.relatedEfforts = [workout.uuid: [effort(.rated, 6, at: 1950)]]
 
-            let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+            let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
             XCTAssertNil(result.first?.effortScore, "\(error)")
             XCTAssertTrue(queries.relatedEffortRequests.isEmpty, "\(error)")
         }
     }
 
-    func test_effort_samplesBeforeTheBoundaryAreIgnored() async {
+    func test_effort_samplesBeforeTheBoundaryAreIgnored() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.relationships = [
@@ -234,13 +257,13 @@ final class WorkoutEnrichmentTests: XCTestCase {
             HKQuantityTypeIdentifier.workoutEffortScore.rawValue: start.addingTimeInterval(1925)
         ])
 
-        let result = await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.effortScore, 5)
         XCTAssertEqual(result.first?.effortScoreKind, .estimated)
     }
 
-    func test_effort_fallbackQueriesStartAtTheBoundary() async {
+    func test_effort_fallbackQueriesStartAtTheBoundary() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.relationshipError = HKError(.errorInvalidArgument)
@@ -249,14 +272,14 @@ final class WorkoutEnrichmentTests: XCTestCase {
             HKQuantityTypeIdentifier.estimatedWorkoutEffortScore.rawValue: boundary
         ])
 
-        _ = await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        _ = try await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         let starts = Dictionary(uniqueKeysWithValues: queries.relatedEffortRequests.map { ($0.kind, $0.from) })
         XCTAssertEqual(starts[.estimated], .some(boundary))
         XCTAssertEqual(starts[.rated], .some(nil))
     }
 
-    func test_effort_boundaryFailureOmitsEffort() async {
+    func test_effort_boundaryFailureOmitsEffort() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.relationships = [
@@ -264,22 +287,22 @@ final class WorkoutEnrichmentTests: XCTestCase {
         ]
         let history = StubEnrichmentHistoryProvider(failing: [HKQuantityTypeIdentifier.workoutEffortScore.rawValue])
 
-        let result = await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertNil(result.first?.effortScore)
     }
 
-    func test_recovery_matchesSampleAfterTheWorkoutEndAndRoundsToInteger() async {
+    func test_recovery_matchesSampleAfterTheWorkoutEndAndRoundsToInteger() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.recoveries = [recovery(at: 1860, 23.6)]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.heartRateRecoveryOneMinuteBPM, 24)
     }
 
-    func test_recovery_windowEdges() async {
+    func test_recovery_windowEdges() async throws {
         let cases: [(offset: TimeInterval, matched: Bool)] = [
             (1800 - 120, true), (1800 - 121, false), (1800 + 1800, true), (1800 + 1801, false)
         ]
@@ -288,19 +311,19 @@ final class WorkoutEnrichmentTests: XCTestCase {
             let queries = FakeWorkoutEnrichmentQueries()
             queries.recoveries = [recovery(at: testCase.offset, 20)]
 
-            let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(7200))
+            let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(7200))
 
             XCTAssertEqual(result.first?.heartRateRecoveryOneMinuteBPM, testCase.matched ? 20 : nil, "offset \(testCase.offset)")
         }
     }
 
-    func test_recovery_goesToTheWorkoutWithTheLatestEndDate() async {
+    func test_recovery_goesToTheWorkoutWithTheLatestEndDate() async throws {
         let first = makeEnrichmentWorkout(start: start, seconds: 1800)
         let second = makeEnrichmentWorkout(start: start.addingTimeInterval(1900), seconds: 600)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.recoveries = [recovery(at: 2560, 30)]
 
-        let result = await makeEnrichment(queries).enrich(
+        let result = try await makeEnrichment(queries).enrich(
             [(first, baseDTO(first)), (second, baseDTO(second))],
             from: start,
             to: start.addingTimeInterval(7200)
@@ -310,40 +333,40 @@ final class WorkoutEnrichmentTests: XCTestCase {
         XCTAssertEqual(result[1].heartRateRecoveryOneMinuteBPM, 30)
     }
 
-    func test_recovery_acceptsOnlyWorkoutTestTypes() async {
+    func test_recovery_acceptsOnlyWorkoutTestTypes() async throws {
         let cases: [(testType: Int?, matched: Bool)] = [(nil, true), (1, true), (2, true), (3, false), (4, false)]
         for testCase in cases {
             let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
             let queries = FakeWorkoutEnrichmentQueries()
             queries.recoveries = [recovery(at: 1860, 20, testType: testCase.testType)]
 
-            let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+            let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
             XCTAssertEqual(result.first?.heartRateRecoveryOneMinuteBPM, testCase.matched ? 20 : nil, "test type \(String(describing: testCase.testType))")
         }
     }
 
-    func test_recovery_activityTypeMustMatchWhenPresent() async {
+    func test_recovery_activityTypeMustMatchWhenPresent() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800, activity: .running)
         let matching = FakeWorkoutEnrichmentQueries()
         matching.recoveries = [recovery(at: 1860, 20, activityType: HKWorkoutActivityType.running.rawValue)]
         let mismatching = FakeWorkoutEnrichmentQueries()
         mismatching.recoveries = [recovery(at: 1860, 20, activityType: HKWorkoutActivityType.cycling.rawValue)]
 
-        let first = await makeEnrichment(matching).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
-        let second = await makeEnrichment(mismatching).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let first = try await makeEnrichment(matching).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let second = try await makeEnrichment(mismatching).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(first.first?.heartRateRecoveryOneMinuteBPM, 20)
         XCTAssertNil(second.first?.heartRateRecoveryOneMinuteBPM)
     }
 
-    func test_recovery_skipsALaterWorkoutOfAnotherActivityType() async {
+    func test_recovery_skipsALaterWorkoutOfAnotherActivityType() async throws {
         let run = makeEnrichmentWorkout(start: start, seconds: 1800, activity: .running)
         let walk = makeEnrichmentWorkout(start: start.addingTimeInterval(1810), seconds: 300, activity: .walking)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.recoveries = [recovery(at: 2000, 28, activityType: HKWorkoutActivityType.running.rawValue)]
 
-        let result = await makeEnrichment(queries).enrich(
+        let result = try await makeEnrichment(queries).enrich(
             [(run, baseDTO(run)), (walk, baseDTO(walk))],
             from: start,
             to: start.addingTimeInterval(7200)
@@ -353,26 +376,26 @@ final class WorkoutEnrichmentTests: XCTestCase {
         XCTAssertNil(result[1].heartRateRecoveryOneMinuteBPM)
     }
 
-    func test_recovery_keepsTheLatestMatchingSample() async {
+    func test_recovery_keepsTheLatestMatchingSample() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.recoveries = [recovery(at: 1900, 31), recovery(at: 1860, 25), recovery(at: 1830, 19)]
 
-        let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let result = try await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(result.first?.heartRateRecoveryOneMinuteBPM, 31)
     }
 
-    func test_recovery_queryWindowIsClampedToBoundaryAndNow() async {
+    func test_recovery_queryWindowIsClampedToBoundaryAndNow() async throws {
         let workout = makeEnrichmentWorkout(start: start.addingTimeInterval(600), seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         let boundary = start.addingTimeInterval(300)
         let history = StubEnrichmentHistoryProvider(boundaries: [HKQuantityTypeIdentifier.heartRateRecoveryOneMinute.rawValue: boundary])
         let to = start.addingTimeInterval(7200)
 
-        _ = await makeEnrichment(queries, history: history, now: to.addingTimeInterval(7200))
+        _ = try await makeEnrichment(queries, history: history, now: to.addingTimeInterval(7200))
             .enrich([(workout, baseDTO(workout))], from: start, to: to)
-        _ = await makeEnrichment(queries, now: to.addingTimeInterval(1200))
+        _ = try await makeEnrichment(queries, now: to.addingTimeInterval(1200))
             .enrich([(workout, baseDTO(workout))], from: start, to: to)
 
         XCTAssertEqual(queries.recoveryRequests, [
@@ -381,7 +404,7 @@ final class WorkoutEnrichmentTests: XCTestCase {
         ])
     }
 
-    func test_recovery_queryOrBoundaryFailureOmitsRecovery() async {
+    func test_recovery_queryOrBoundaryFailureOmitsRecovery() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let failing = FakeWorkoutEnrichmentQueries()
         failing.recoveryError = SyntheticEnrichmentError.failed
@@ -389,15 +412,15 @@ final class WorkoutEnrichmentTests: XCTestCase {
         boundaryFailing.recoveries = [recovery(at: 1860, 20)]
         let history = StubEnrichmentHistoryProvider(failing: [HKQuantityTypeIdentifier.heartRateRecoveryOneMinute.rawValue])
 
-        let first = await makeEnrichment(failing).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
-        let second = await makeEnrichment(boundaryFailing, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let first = try await makeEnrichment(failing).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+        let second = try await makeEnrichment(boundaryFailing, history: history).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(first, [baseDTO(workout)])
         XCTAssertEqual(second, [baseDTO(workout)])
         XCTAssertTrue(boundaryFailing.recoveryRequests.isEmpty)
     }
 
-    func test_everyQueryFailingKeepsTheBaseWorkouts() async {
+    func test_everyQueryFailingKeepsTheBaseWorkouts() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRateError = SyntheticEnrichmentError.failed
@@ -412,8 +435,8 @@ final class WorkoutEnrichmentTests: XCTestCase {
         ])
         let base = baseDTO(workout).replacing(sourceName: "Synthetic Watch", elapsedSeconds: 1800)
 
-        let withQueriesFailing = await makeEnrichment(queries).enrich([(workout, base)], from: start, to: start.addingTimeInterval(3600))
-        let withBoundariesFailing = await makeEnrichment(queries, history: history).enrich([(workout, base)], from: start, to: start.addingTimeInterval(3600))
+        let withQueriesFailing = try await makeEnrichment(queries).enrich([(workout, base)], from: start, to: start.addingTimeInterval(3600))
+        let withBoundariesFailing = try await makeEnrichment(queries, history: history).enrich([(workout, base)], from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertEqual(withQueriesFailing, [base])
         XCTAssertEqual(withBoundariesFailing, [base])

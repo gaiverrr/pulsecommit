@@ -29,6 +29,9 @@ final class WorkoutTypeTests: XCTestCase {
             timeZoneIdentifier: "UTC",
             includesDate: false,
             includesHeartRateZones: false,
+            includesSource: false,
+            includesEffort: false,
+            includesRecovery: false,
             remainderStyle: .omitted
         ).lines(for: workout(type)).first
     }

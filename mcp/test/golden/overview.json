@@ -59,6 +59,123 @@
         "sum"
       ],
       [
+        "basal_energy.total",
+        "kcal",
+        "number",
+        13,
+        "2026-05-01",
+        "2026-05-14",
+        "sum"
+      ],
+      [
+        "body_composition.body_fat_measured_at",
+        null,
+        "timestamp",
+        3,
+        "2026-05-01",
+        "2026-05-14",
+        "none"
+      ],
+      [
+        "body_composition.body_fat_percent",
+        "%",
+        "number",
+        3,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "body_composition.lean_mass_kg",
+        "kg",
+        "number",
+        2,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "body_composition.lean_mass_measured_at",
+        null,
+        "timestamp",
+        2,
+        "2026-05-01",
+        "2026-05-14",
+        "none"
+      ],
+      [
+        "body_mass.baseline_days",
+        "days",
+        "number",
+        5,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "body_mass.baseline_history_limited",
+        null,
+        "number",
+        1,
+        "2026-05-10",
+        "2026-05-10",
+        "max"
+      ],
+      [
+        "body_mass.baseline_kg",
+        "kg",
+        "number",
+        2,
+        "2026-05-10",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "body_mass.baseline_method",
+        null,
+        "string",
+        5,
+        "2026-05-01",
+        "2026-05-14",
+        "none"
+      ],
+      [
+        "body_mass.baseline_minimum_days",
+        "days",
+        "number",
+        5,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "body_mass.baseline_window_days",
+        "days",
+        "number",
+        5,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "body_mass.deviation_kg",
+        "kg",
+        "number",
+        2,
+        "2026-05-10",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "body_mass.measured_at",
+        null,
+        "timestamp",
+        5,
+        "2026-05-01",
+        "2026-05-14",
+        "none"
+      ],
+      [
         "body_mass.value",
         "kg",
         "number",
@@ -100,6 +217,69 @@
         "number",
         12,
         "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "hrv_sdnn.baseline_days",
+        "days",
+        "number",
+        12,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "hrv_sdnn.baseline_history_limited",
+        null,
+        "number",
+        2,
+        "2026-05-10",
+        "2026-05-11",
+        "max"
+      ],
+      [
+        "hrv_sdnn.baseline_method",
+        null,
+        "string",
+        12,
+        "2026-05-01",
+        "2026-05-14",
+        "none"
+      ],
+      [
+        "hrv_sdnn.baseline_minimum_days",
+        "days",
+        "number",
+        12,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "hrv_sdnn.baseline_ms",
+        "ms",
+        "number",
+        8,
+        "2026-05-05",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "hrv_sdnn.baseline_window_days",
+        "days",
+        "number",
+        12,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "hrv_sdnn.deviation_ms",
+        "ms",
+        "number",
+        8,
+        "2026-05-05",
         "2026-05-14",
         "mean"
       ],
@@ -203,6 +383,69 @@
         "mean"
       ],
       [
+        "resting_heart_rate.baseline_bpm",
+        "bpm",
+        "number",
+        9,
+        "2026-05-05",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "resting_heart_rate.baseline_days",
+        "days",
+        "number",
+        13,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "resting_heart_rate.baseline_history_limited",
+        null,
+        "number",
+        2,
+        "2026-05-10",
+        "2026-05-11",
+        "max"
+      ],
+      [
+        "resting_heart_rate.baseline_method",
+        null,
+        "string",
+        13,
+        "2026-05-01",
+        "2026-05-14",
+        "none"
+      ],
+      [
+        "resting_heart_rate.baseline_minimum_days",
+        "days",
+        "number",
+        13,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "resting_heart_rate.baseline_window_days",
+        "days",
+        "number",
+        13,
+        "2026-05-01",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "resting_heart_rate.deviation_bpm",
+        "bpm",
+        "number",
+        9,
+        "2026-05-05",
+        "2026-05-14",
+        "mean"
+      ],
+      [
         "resting_heart_rate.value",
         "bpm",
         "number",
@@ -275,6 +518,42 @@
         "mean"
       ],
       [
+        "sleep_heart_rate.avg",
+        "bpm",
+        "number",
+        4,
+        "2026-05-02",
+        "2026-05-14",
+        "mean"
+      ],
+      [
+        "sleep_heart_rate.min",
+        "bpm",
+        "number",
+        4,
+        "2026-05-02",
+        "2026-05-14",
+        "min"
+      ],
+      [
+        "sleep_heart_rate.min_at",
+        null,
+        "timestamp",
+        4,
+        "2026-05-02",
+        "2026-05-14",
+        "none"
+      ],
+      [
+        "sleep_heart_rate.sample_count",
+        "count",
+        "number",
+        4,
+        "2026-05-02",
+        "2026-05-14",
+        "mean"
+      ],
+      [
         "state_of_mind.avg_valence",
         "valence",
         "number",
@@ -300,6 +579,51 @@
         "2026-05-01",
         "2026-05-14",
         "sum"
+      ],
+      [
+        "time_in_daylight.total",
+        "min",
+        "number",
+        11,
+        "2026-05-01",
+        "2026-05-14",
+        "sum"
+      ],
+      [
+        "vo2_max.latest_age_days",
+        "days",
+        "number",
+        10,
+        "2026-05-03",
+        "2026-05-14",
+        "last"
+      ],
+      [
+        "vo2_max.latest_history_limited",
+        null,
+        "number",
+        2,
+        "2026-05-10",
+        "2026-05-11",
+        "max"
+      ],
+      [
+        "vo2_max.latest_measured_at",
+        null,
+        "timestamp",
+        10,
+        "2026-05-03",
+        "2026-05-14",
+        "none"
+      ],
+      [
+        "vo2_max.latest_value",
+        "ml/kg·min",
+        "number",
+        10,
+        "2026-05-03",
+        "2026-05-14",
+        "last"
       ],
       [
         "vo2_max.value",
@@ -414,6 +738,8 @@
   "sample_categories": [
     "active_energy",
     "activity_rings",
+    "basal_energy",
+    "body_composition",
     "body_mass",
     "distance_walking_running",
     "heart_rate",
@@ -424,6 +750,7 @@
     "sleep",
     "state_of_mind",
     "steps",
+    "time_in_daylight",
     "vo2_max",
     "wrist_temperature"
   ],
