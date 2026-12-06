@@ -251,6 +251,8 @@ Rendered by `SummaryMarkdownSerializer` and `WorkoutDetailFormatter`. Compact ve
 | Body | `Weight: 80.0 kg at 07:10 · 28d baseline 80.50 (-0.50)` | time in the export timezone |
 | Body | `Body fat: 20.0 % · Lean mass: 60.00 kg` | each part only when present |
 
+Values that exist today keep their number format (`Weight: 80 kg`, `VO₂ max: 45.1`); fixed decimals apply only to the new parts. A carried VO2 max measured on the exported day before `from` shows `(measured <date>, today)`. Per-source rows list `+N more` after the unit (`... 100 kcal · +2 more`). In the Telegram report the per-source label does not widen the aligned value column (#90).
+
 Workout lines in the daily summary and Telegram, after the existing title and time lines:
 
 - `Source: Synthetic Watch`.
@@ -348,7 +350,7 @@ The 2026-09-23 owner rule stops the whole export when iOS 27 positively reports 
 
 ### 7.2 Fixtures
 
-`MCPFixtureExportTests.swift` gains synthetic data for the four new categories, wrapper cases calling the static helpers named in 4.3, 4.9 and 4.10 and the by-source path of 4.5, catalog keys for new metric keys, workouts with source, events, both heart-rate methods, effort and recovery, and the new synthetic source names in its allowlist. `export-v1` is then regenerated. `stale-v1` is unchanged.
+`MCPFixtureExportTests.swift` gains synthetic data for the four new categories, wrapper cases calling the static helpers named in 4.3, 4.9 and 4.10 and the by-source path of 4.5, catalog keys for new metric keys, workouts with source, events, both heart-rate methods, effort and recovery, and the new synthetic source names in its allowlist. `export-v1` is then regenerated. `stale-v1/2026-05-09` is copied again from `export-v1` with its three extra files kept, as `mcp/fixtures/README.md` requires when that day changes (#90).
 
 ### 7.3 Docs
 
