@@ -9,18 +9,25 @@ struct WorkoutDetailFormatter: Sendable {
     let timeZoneIdentifier: String
     let includesDate: Bool
     let includesHeartRateZones: Bool
+    let includesSource: Bool
+    let includesEffort: Bool
+    let includesRecovery: Bool
     let remainderStyle: RemainderStyle
 
     func lines(for workout: WorkoutDTO) -> [String] {
         let timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
         var lines = [prettyType(workout.type)]
         lines.append("Time (\(timeZoneIdentifier)): \(local(workout.startDate, in: timeZone, includesSeconds: false))–\(local(workout.endDate, in: timeZone, includesSeconds: false))")
+        if includesSource, let source = workout.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty {
+            lines.append("Source: \(source)")
+        }
 
         var durationAndDistance = ["Duration: \(workoutDuration(workout))"]
         if let distance = positiveFinite(workout.distanceKm) {
             durationAndDistance.append("Distance: \(formatNumber(distance)) km")
         }
         lines.append(durationAndDistance.joined(separator: " · "))
+        if let elapsedAndMoving = elapsedAndMovingLine(workout) { lines.append(elapsedAndMoving) }
 
         var effort: [String] = []
         if let pace = workout.averagePaceSecondsPerKilometer, let paceText = paceString(pace) {
@@ -36,7 +43,16 @@ struct WorkoutDetailFormatter: Sendable {
         var heartRate: [String] = []
         if let average = roundedPositiveInt(workout.avgHeartRate) { heartRate.append("avg \(average) bpm") }
         if let maximum = roundedPositiveInt(workout.maxHeartRate) { heartRate.append("max \(maximum) bpm") }
-        if !heartRate.isEmpty { lines.append("Heart rate: " + heartRate.joined(separator: " · ")) }
+        if !heartRate.isEmpty {
+            let suffix = workout.heartRateMethod == .samplesInWindow ? " (samples in workout window)" : ""
+            lines.append("Heart rate: " + heartRate.joined(separator: " · ") + suffix)
+        }
+        if includesEffort, let score = workout.effortScore, score.isFinite, score >= 0, let kind = workout.effortScoreKind {
+            lines.append("Effort: \(score.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US_POSIX")))) (\(kind.rawValue))")
+        }
+        if includesRecovery, let recovery = workout.heartRateRecoveryOneMinuteBPM {
+            lines.append("HR recovery (1 min): \(recovery) bpm")
+        }
 
         let intervals = workout.recordedIntervals ?? []
         lines.append(contentsOf: intervalLines(intervals.filter { $0.kind == .lap }, noun: "lap", timeZone: timeZone))
@@ -145,6 +161,18 @@ struct WorkoutDetailFormatter: Sendable {
             chain.count > best.count ? chain : best
         }
         return (primary, items.count - primary.count, chains.count - 1)
+    }
+
+    private func elapsedAndMovingLine(_ workout: WorkoutDTO) -> String? {
+        let duration = positiveFinite(workout.durationSeconds) ?? Double(max(0, workout.durationMinutes) * 60)
+        var parts: [String] = []
+        if let elapsed = positiveFinite(workout.elapsedSeconds), elapsed - duration >= 60, let text = preciseDuration(elapsed) {
+            parts.append("Elapsed: \(text)")
+        }
+        if let moving = positiveFinite(workout.movingSeconds), abs(moving - duration) >= 60, let text = preciseDuration(moving) {
+            parts.append("Moving: \(text)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func workoutDuration(_ workout: WorkoutDTO) -> String {
