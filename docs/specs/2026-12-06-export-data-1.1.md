@@ -20,7 +20,7 @@ All example values in this file are synthetic. No real health values, workout id
 - Workouts get source app, elapsed and moving time, a heart-rate fallback for workouts without statistics, effort score (iOS 18+) and 1-minute heart rate recovery.
 - `schema_version` stays `"1.0"`. Every change is an added key, an added category or an added workout field.
 - Export consent is not re-asked on upgrade. The automatic finished-workout message changes its disclosed field list, so its opt-in is asked again once.
-- Every new lookback is added to the iOS 27 limited-history check, following the owner's stop-export rule (issue #31). The longest required history stays at 29 days, the same as Wrist Temperature today.
+- Every new lookback is added to the iOS 27 limited-history check, following the existing stop-export rule in `HealthHistoryCoverageChecker`. The longest required history stays at 29 days, the same as Wrist Temperature today.
 
 ## 2. What the code does today
 
@@ -91,6 +91,7 @@ Workout effort and heart rate recovery are new HealthKit types read under the ex
   - `latest_age_days`: whole local calendar days between the local day of `latest_measured_at` and the exported day; `0` when measured that day.
 - On a measured day `latest_value` equals `value` and `latest_age_days` is `0`.
 - No sample in 28 days: no `latest_*` keys; if there is also no `value`, the day has no `vo2_max` fragment, as today.
+- Produced only on the summary-sample path: `fetchSummarySamples` reads `[D0 - 28 d, to)` and returns one synthetic summary sample per day carrying the finished fragment; static helper `VO2MaxCategory.summarySamples(_:from:to:timezone:)`. `summarize` on raw samples keeps today's output, so the `latest_*` keys reach the MCP fixture only in issue H.
 - Reason: a carried value must never be mistaken for a new measurement, so it gets its own keys with its date and age, and trends keep using `value`. 28 days keeps the lookback at the wrist-temperature level (section 6) while covering users who record an outdoor walk or run every few weeks.
 
 ### 4.4 Moving versus elapsed time
@@ -135,6 +136,27 @@ Energy per source:
 - Why top-level and not inside `metrics`: `metrics` values are scalars by design (`SummaryFragment`, the MCP catalog, and the planned Files daily-note frontmatter all flatten scalars). Older MCP servers ignore unknown top-level keys [F].
 - [U] What HealthKit reports per source when Watch and iPhone overlap (each source's raw sum, or the share HealthKit kept after its own deduplication). Default that ships: export what `sumQuantity(for:)` returns and document the sum as not comparable with `total`.
 - Failure is soft: if the by-source query throws, `total` is still exported and the category gets no `source_totals` entry. The category is not marked unavailable.
+- Seam between issues A, B and H: A adds `fetchCumulativeTotalsBySource(store:type:from:to:unit:categoryID:) async throws -> [QuantitySampleDTO]` next to `fetchCumulativeTotal`. It returns one DTO per source with `categoryID` = `"<categoryID>.by_source"`, `startDate` = `from`, `endDate` = `to`, `value` = that source's sum, `unit` = the unit string, and the real `sourceName` and `sourceBundleID`. The category's `fetchSummarySamples` returns the deduplicated DTO plus these; `summarize` sums only DTOs whose `categoryID` equals the category id for `total` and turns the `.by_source` DTOs into `SummaryFragment.sourceTotals`. Normalizer buckets them by `startDate` with the day's total, so no Normalizer change is needed. They never reach `samples/*.json` (that path calls `fetch`).
+- `SummaryFragment.sourceTotals: [SourceTotal]?` with `SourceTotal { sourceName, sourceBundleID, total }`, encoded only into the top-level `source_totals` object (never inside `metrics`), `unit` taken from the fragment.
+
+### 4.5a Workout field keys
+
+All new `WorkoutDTO` fields are optional and absent when not set (`encodeIfPresent` in both payloads; synthesized `Codable` already omits `nil` in samples/workouts.json). Existing keys stay byte-identical; this is checked by the MCP fixture compare.
+
+| summary.json `workouts[]` and workouts/*.json | samples/workouts.json `workout` | Type | Set by issue |
+|---|---|---|---|
+| `source_name` | `sourceName` | string | F |
+| `source_bundle_id` | `sourceBundleId` | string | F |
+| `elapsed_seconds` | `elapsedSeconds` | number (s) | F |
+| `moving_seconds` | `movingSeconds` | number (s) | F |
+| `moving_time_method` | `movingTimeMethod` | `"workout_events"` | F |
+| `heart_rate_method` | `heartRateMethod` | `"workout_statistics"` or `"samples_in_window"` | F sets `workout_statistics` in `HKWorkoutMapping.map` whenever `avg_hr` comes from statistics; G sets `samples_in_window` |
+| `heart_rate_sample_count` | `heartRateSampleCount` | int | G |
+| `effort_score` | `effortScore` | number | G |
+| `effort_score_kind` | `effortScoreKind` | `"rated"` or `"estimated"` | G |
+| `heart_rate_recovery_one_minute_bpm` | `heartRateRecoveryOneMinuteBpm` | int (bpm) | G |
+
+Issue A adds a copy helper on `WorkoutDTO` that returns a new value with selected optional fields replaced and every other field kept (`id`, route, zones, intervals, source and time fields included). G uses it to add heart rate, effort and recovery to a DTO built by F's mapping without dropping F's fields.
 
 ### 4.6 Heart-rate fallback for workouts without statistics
 
@@ -169,6 +191,7 @@ Energy per source:
 - Same day attribution as `respiratory_rate` [F]: sessions from `SleepCategory.fetchSummarySamples(from:to:)` (24 h lookback, 3 h gap rule, session dated by its `sleepEnd`); heart-rate samples from any source whose `startDate` lies inside an asleep stage interval (core, deep, REM, unspecified; not in-bed, not awake) of one of those sessions. All sessions that end on the day count, naps included, as for respiratory rate.
 - Keys: `min` (int, rounded), `avg` (int, rounded arithmetic mean), `sample_count` (int), `min_at` (the `startDate` of the lowest sample, earliest on ties, ISO 8601 UTC). Unit `bpm`. Wake-dated.
 - Fewer than 3 samples on a day: no fragment for that day.
+- Static helper for the fixture wrapper: `SleepHeartRateCategory.sleepSamples(_ rates: [QuantitySampleDTO], sessions: [SleepSessionSample]) -> [QuantitySampleDTO]`, the same shape as `RespiratoryRateCategory.sleepSamples`.
 - No raw samples file: the inputs are heart-rate samples that `samples/heart_rate.json` already holds when Heart Rate is enabled. `fetch` returns `[]`.
 
 ### 4.10 Baselines for resting HR, HRV and weight
@@ -187,8 +210,9 @@ Generalize `WristTemperatureBaseline` into a reusable `PersonalBaseline` in `Pac
 - `deviation_*` = unrounded daily value minus unrounded baseline, then rounded. Day assignment uses `startDate` in the export timezone, as the categories do today.
 - Keys present on every day that has a value: `baseline_days` (days in the window with a value), `baseline_window_days` (`28`), `baseline_minimum_days` (7, 7 or 3), `baseline_method` (`"pulsecommit_mean_of_previous_daily_values"`). `baseline_*`/`deviation_*` only when `baseline_days >= baseline_minimum_days`.
 - All sources count, unlike wrist temperature: resting HR and HRV come almost only from the Watch, and a scale change is exactly what a user wants to see.
-- Implementation shape: like wrist temperature, `fetchSummarySamples` reads the lookback and returns one synthetic summary sample per day in `[from, to)` carrying the finished fragment; `summarize` must still produce today's keys (plus `measured_at` for body mass) when it is given raw samples, so code paths that bypass `fetchSummarySamples` keep working.
-- Weight: `body_mass.measured_at` is the `startDate` of the sample that gives `value`, ISO 8601 UTC.
+- Implementation shape: like wrist temperature, `fetchSummarySamples` reads the lookback and returns one synthetic summary sample per day in `[from, to)` carrying the finished fragment. `summarize` given raw samples (the path the MCP fixture wrapper uses) must produce exactly today's keys and nothing new, so fixture bytes do not change before issue H (section 8, rule 6).
+- Weight: `body_mass.measured_at` is the `startDate` of the sample that gives `value`, ISO 8601 UTC. It is produced on the summary-sample path only, together with the baseline keys.
+- Static pure helpers for the fixture wrapper: `RestingHeartRateCategory.summarySamples(_:from:to:timezone:)`, `HRVCategory.summarySamples(_:from:to:timezone:)`, `BodyMassCategory.summarySamples(_:from:to:timezone:)`, each taking `[QuantitySampleDTO]` that already include the lookback, mirroring `WristTemperatureCategory.summarySamples`.
 - Minimums: 7 days for daily Watch values gives one week of history; weight is often measured once or twice a week, so 3 values. Window 28 days matches wrist temperature so the README and text use one wording.
 
 ### 4.11 Text in summary.md and Telegram
@@ -225,7 +249,7 @@ Instant message: title, time, source, duration, elapsed/moving, distance, pace o
 ### 5.1 New categories for existing users
 
 - `PreferencesStore.defaultCategoryIds` gains `basal_energy`, `time_in_daylight`, `sleep_heart_rate`, `body_composition`. New installs get them on, and onboarding asks for their read types.
-- Existing installs are already seeded, so the new categories are off after the upgrade [F]. No migration writes `enabledCategoryIds`: a write would reset export consent for every destination and switch automatic workout delivery off, and the next unattended Shortcuts run would fail on missing consent.
+- Existing installs are already seeded, so the new categories are off after the upgrade [F]. No migration writes `enabledCategoryIds`: a write would reset export consent for every destination and switch automatic workout delivery off, and the next unattended Shortcuts run would fail on missing consent [F: `Orchestrator` checks consent first and records a consent-required failure].
 - Turning one on in Categories works as any category change does today: export consent is asked again per destination at the next manual export, and automatic workout delivery must be re-enabled. This existing behaviour is kept; changing it is out of scope.
 
 ### 5.2 HealthKit read authorization
@@ -239,16 +263,18 @@ Instant message: title, time, source, duration, elapsed/moving, distance, pace o
 ### 5.3 Export consent
 
 - `HealthExportConsentScope.currentDisclosureVersion` stays `"1"`. New keys and workout fields belong to categories the user already approved; bumping the version would silently stop every scheduled export of every user after the update, which is worse than the change it would announce.
+- The webhook payload carries `summary.json` and `summary.md` as built [F, `WebhookPayload.daily`], so it gets every new key, `source_totals` and workout field with no webhook code change.
 - Text updates without a version bump: the webhook `formats` sentence adds "source app" to the workout detail list and "per-source energy totals" to the summary. GitHub and Telegram wording already covers "workout files" and "the selected Health data".
 
 ### 5.4 Automatic finished-workout message
 
 - `AutomaticWorkoutConsentScope.currentPayloadVersion` becomes `"workout-text-v2"`. The disclosure `fields` sentence adds: source app name, elapsed and moving time, and heart rate computed from heart-rate readings recorded during the workout when the workout has no heart-rate statistics. It keeps "No route, GPS, raw heart-rate samples, ..." (only the average and maximum are sent).
+- The bump lands in issue A while the message text changes in F, G and H. `release/1.1.0` is not released until all of them are merged; the transient state on the branch only means a re-approval during development.
 - Every existing opt-in lapses once. Today that would be silent (section 2), so 1.1 adds a visible state: when `automaticWorkoutTelegramEnabled` is true and there is no current record for the resolved scope, the Telegram screen shows the workout-messages row as "Needs approval again" and opens the consent sheet; Home shows one line with the same text. Approving creates a new activation; workouts finished before it are not sent (existing activation-date rule).
 
 ## 6. Lookbacks and the limited-history stop rule
 
-Owner rule (issue #31) [F]: on iOS 27, when HealthKit positively reports that the authorized history of a type starts after the required start, the whole export stops; required starts include query lookbacks. 1.1 follows it for every new lookback. All changes go into `HealthHistoryCoverageChecker.requirements`; `D0` is `startOfDay(from)` in the export timezone.
+Existing rule [F] (`HealthHistoryCoverageChecker.validate`, called by the Orchestrator before any read): on iOS 27, when HealthKit positively reports that the authorized history of a type starts after the required start, the whole export stops; required starts include query lookbacks (sleep and wrist temperature already do this). 1.1 follows it for every new lookback. All changes go into `HealthHistoryCoverageChecker.requirements`; `D0` is `startOfDay(from)` in the export timezone.
 
 | Category id | Type(s) | Required start today | Required start in 1.1 |
 |---|---|---|---|
@@ -264,6 +290,8 @@ Owner rule (issue #31) [F]: on iOS 27, when HealthKit positively reports that th
 | `active_energy` | `activeEnergyBurned` | `from` | unchanged (per-source query uses the same window) |
 | `wrist_temperature` | unchanged | `D0 - 29 d` | unchanged |
 
+- Undetermined types after an upgrade [F, header]: `getEarliestAuthorizedSampleDateForTypes` returns a type "only when the caller has been granted limited read access to that type with a specific earliest readable date"; other types "are silently omitted". A type the user has not been asked about yet is therefore omitted and cannot stop the export; the call itself fails only with an error. So an upgraded install with Workouts on exports exactly as before until the user answers the Home card. [U] Confirm on device that asking for undetermined types does not return an error. Default if it does: issue A keeps the recovery and effort types out of `requirements` until `statusForAuthorizationRequest` reports `.unnecessary` for them.
+- Which rule wins for the optional workout fields: the stop rule. If the user positively limited recovery or effort history to start after `from`, the export stops like any other enabled type. Section 5.2's "fails soft" covers query errors and empty results, not a positive limited-history report.
 - The four new ids must be in the switch before any of them is registered; otherwise iOS 27 hits `default: throw .checkFailed` and stops every export. A test asserts that every id in `DefaultRegistryFactory` and in `PreferencesStore.defaultCategoryIds` has a case.
 - Effect: an iOS 27 user who limited history to fewer than 28 days and has Resting HR, HRV, Body Mass or VO2 Max enabled now gets the existing "Health history is incomplete" stop, which already happens today for Wrist Temperature (on by default) with 29 days. The longest requirement stays 29 days. The existing message already suggests disabling optional categories.
 - The HR-recovery query reaches past `to` by up to 1 h (4.8). That is after the export window and not a history requirement.
@@ -302,6 +330,7 @@ Rules:
 3. Each category exposes its summary logic as a static pure helper (as `WristTemperatureCategory.summarySamples` does) so the fixture wrapper can call it.
 4. A PR that changes bytes in `mcp/fixtures/export-v1/**` regenerates them with the README command; fixture files are never merged by hand. On a rebase conflict in them, take either side and regenerate.
 5. #78 (workout type mapping, being implemented now) touches `WorkoutDTO`, `HKWorkoutMapping`, `WorkoutDetailFormatter` and `WORKOUT_TYPES`. Issue A and every workout issue start after #78 is merged.
+6. Before issue H, no feature issue changes the output of a category's raw-sample `summarize` path, the path the fixture wrapper feeds for every category without a special case. New keys on existing categories (`measured_at`, baselines, `latest_*`, `source_totals`) arrive only through the new summary-sample path, which the wrapper does not call until H adds its cases. Feature issues therefore leave `MCPFixtureExportTests.swift` and `mcp/fixtures/**` untouched; `test_fixtureCoversTheSpecDataset` keeps passing because the key sets do not change.
 
 ## 9. Proposed issue split
 
@@ -346,14 +375,14 @@ Order: #78, then A, then B to G in parallel, then H. Every issue: tests first, `
 ### F - Workout source and moving time
 
 - Depends on: #78, A.
-- Scope: `HKWorkoutMapping.map` sets `source_name`, `source_bundle_id`, `elapsed_seconds`, `moving_seconds`, `moving_time_method` (4.4, 4.5). Reaches the instant message automatically.
+- Scope: `HKWorkoutMapping.map` sets `source_name`, `source_bundle_id`, `elapsed_seconds`, `moving_seconds`, `moving_time_method` and, when `avg_hr` comes from statistics, `heart_rate_method: "workout_statistics"` (4.4, 4.5, 4.5a). Reaches the instant message automatically.
 - Files: `HKWorkoutMapping.swift`, `HKWorkoutHeartRate.swift` (only if `workoutActiveIntervals` needs a small extraction).
 - Tests: pause, motion pause, both, none, events outside the window, moving longer than elapsed, zero-length workout.
 
 ### G - Workout enrichment: heart-rate fallback, effort, recovery
 
 - Depends on: #78, A. Parallel with F (different files).
-- Scope: new `WorkoutEnrichment` used by `WorkoutsCategory.fetch` (fallback, effort, recovery) and by `AutomaticWorkoutHealthSource` (fallback only, within the 15 s budget, iOS 27 boundary check for `heartRate`).
+- Scope: new `WorkoutEnrichment` used by `WorkoutsCategory.fetch` (fallback, effort, recovery) and by `AutomaticWorkoutHealthSource` (fallback only, within the 15 s budget, iOS 27 boundary check for `heartRate`). Uses the `WorkoutDTO` copy helper from A. `WorkoutsCategory.fetch` runs twice per export (summary path and samples path), so enrichment and its timeouts run twice; either accept that or cache per run inside the category, but both paths must produce the same fields.
 - Files: `WorkoutEnrichment.swift` (new), `WorkoutsCategory.swift`, `AutomaticWorkoutHealthSource.swift`.
 - Tests: method field rules, fewer than 3 samples, pause filtering, effort preference rule, iOS 17 path omits effort, recovery matching window and activity-type check, every query failing soft, timeout in the instant path.
 
@@ -376,6 +405,7 @@ Each item ships with the stated default; the owner's iPhone and Watch confirm or
 5. Recovery sample timing and meaning (4.8). An outdoor run or walk.
 6. HealthKit behaviour for undetermined read types after the upgrade, and that the Home card shows and clears (5.2).
 7. The "Needs approval again" path for workout messages after the upgrade (5.4).
+8. That `getEarliestAuthorizedSampleDateForTypes` omits, and does not fail on, types the user has not been asked about yet (section 6). Default if it fails: keep recovery and effort out of the coverage requirements until their request status is `.unnecessary`.
 
 ## 11. What was not verified
 
