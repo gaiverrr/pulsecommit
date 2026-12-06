@@ -8,16 +8,26 @@ public final class WorkoutsCategory: HealthCategory {
 
     private let store: any HealthStoreAuthorizing
     private let zoneConfiguration: HeartRateZoneConfiguration?
+    private let enrichment: WorkoutEnrichment
 
-    public init(store: any HealthStoreAuthorizing, zoneConfiguration: HeartRateZoneConfiguration? = nil) {
+    public convenience init(store: any HealthStoreAuthorizing, zoneConfiguration: HeartRateZoneConfiguration? = nil) {
+        self.init(
+            store: store,
+            zoneConfiguration: zoneConfiguration,
+            enrichment: WorkoutEnrichment(store: store, historyProvider: store as? any HealthHistoryDateProviding)
+        )
+    }
+
+    init(store: any HealthStoreAuthorizing, zoneConfiguration: HeartRateZoneConfiguration?, enrichment: WorkoutEnrichment) {
         self.store = store
         self.zoneConfiguration = zoneConfiguration
+        self.enrichment = enrichment
     }
 
     public func fetch(from: Date, to: Date) async throws -> [any SampleDTO] {
         let workouts = try await fetchWorkouts(store: store, from: from, to: to)
-        var dtos: [WorkoutSampleDTO] = []
-        dtos.reserveCapacity(workouts.count)
+        var mapped: [(workout: HKWorkout, dto: WorkoutDTO)] = []
+        mapped.reserveCapacity(workouts.count)
         for workout in workouts {
             let route: [RoutePointDTO]
             do {
@@ -37,17 +47,17 @@ public final class WorkoutsCategory: HealthCategory {
                         workout: DateInterval(start: workout.startDate, end: workout.endDate), activeIntervals: active)
                 }
             }
-            let workoutDTO = HKWorkoutMapping.map(workout, route: route, heartRateZones: zones)
-            dtos.append(
-                WorkoutSampleDTO(
-                    categoryID: id,
-                    sourceName: workout.sourceRevision.source.name,
-                    sourceBundleID: workout.sourceRevision.source.bundleIdentifier,
-                    workout: workoutDTO
-                )
+            mapped.append((workout, HKWorkoutMapping.map(workout, route: route, heartRateZones: zones)))
+        }
+        let enriched = await enrichment.enrich(mapped, from: from, to: to)
+        return zip(workouts, enriched).map { workout, workoutDTO in
+            WorkoutSampleDTO(
+                categoryID: id,
+                sourceName: workout.sourceRevision.source.name,
+                sourceBundleID: workout.sourceRevision.source.bundleIdentifier,
+                workout: workoutDTO
             )
         }
-        return dtos
     }
 
     public func summarize(_ samples: [any SampleDTO]) -> SummaryFragment {

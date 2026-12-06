@@ -3,18 +3,42 @@ import HealthCore
 import HealthKit
 
 struct AutomaticWorkoutHealthSource: AutomaticWorkoutQuerying {
+    typealias WorkoutFetch = @Sendable (any HealthStoreAuthorizing, NSPredicate) async throws -> [HKWorkout]
+
     let store: any HealthStoreAuthorizing
     let historyProvider: any HealthHistoryDateProviding
     let queryTimeoutNanoseconds: UInt64
+    let enrichment: WorkoutEnrichment
+    let fetchWorkouts: WorkoutFetch
 
     init(
         store: any HealthStoreAuthorizing,
         historyProvider: any HealthHistoryDateProviding,
         queryTimeoutNanoseconds: UInt64 = 15_000_000_000
     ) {
+        self.init(
+            store: store,
+            historyProvider: historyProvider,
+            queryTimeoutNanoseconds: queryTimeoutNanoseconds,
+            enrichment: WorkoutEnrichment(store: store, historyProvider: historyProvider),
+            fetchWorkouts: { store, predicate in
+                try await WorkoutQueryOperation(store: store, predicate: predicate).value()
+            }
+        )
+    }
+
+    init(
+        store: any HealthStoreAuthorizing,
+        historyProvider: any HealthHistoryDateProviding,
+        queryTimeoutNanoseconds: UInt64,
+        enrichment: WorkoutEnrichment,
+        fetchWorkouts: @escaping WorkoutFetch
+    ) {
         self.store = store
         self.historyProvider = historyProvider
         self.queryTimeoutNanoseconds = queryTimeoutNanoseconds
+        self.enrichment = enrichment
+        self.fetchWorkouts = fetchWorkouts
     }
 
     func workouts(from: Date, to: Date) async throws -> [AutomaticWorkoutCandidate] {
@@ -28,12 +52,11 @@ struct AutomaticWorkoutHealthSource: AutomaticWorkoutQuerying {
             historyProvider: historyProvider,
             predicate: predicate,
             coverageStart: from,
-            timeoutNanoseconds: queryTimeoutNanoseconds
+            timeoutNanoseconds: queryTimeoutNanoseconds,
+            enrichment: enrichment,
+            fetchWorkouts: fetchWorkouts
         )
-        let workouts = try await operation.value()
-        return workouts.map {
-            AutomaticWorkoutCandidate(id: $0.uuid, workout: HKWorkoutMapping.map($0))
-        }
+        return try await operation.value()
     }
 }
 
@@ -48,9 +71,12 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
     private let predicate: NSPredicate
     private let coverageStart: Date
     private let timeoutNanoseconds: UInt64
-    private var continuation: CheckedContinuation<[HKWorkout], Error>?
+    private let enrichment: WorkoutEnrichment
+    private let fetchWorkouts: AutomaticWorkoutHealthSource.WorkoutFetch
+    private var continuation: CheckedContinuation<[AutomaticWorkoutCandidate], Error>?
     private var workTask: Task<Void, Never>?
     private var timeoutTask: Task<Void, Never>?
+    private var unenriched: [AutomaticWorkoutCandidate]?
     private var finished = false
 
     init(
@@ -58,16 +84,20 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
         historyProvider: any HealthHistoryDateProviding,
         predicate: NSPredicate,
         coverageStart: Date,
-        timeoutNanoseconds: UInt64
+        timeoutNanoseconds: UInt64,
+        enrichment: WorkoutEnrichment,
+        fetchWorkouts: @escaping AutomaticWorkoutHealthSource.WorkoutFetch
     ) {
         self.store = store
         self.historyProvider = historyProvider
         self.predicate = predicate
         self.coverageStart = coverageStart
         self.timeoutNanoseconds = timeoutNanoseconds
+        self.enrichment = enrichment
+        self.fetchWorkouts = fetchWorkouts
     }
 
-    func value() async throws -> [HKWorkout] {
+    func value() async throws -> [AutomaticWorkoutCandidate] {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 lock.lock()
@@ -90,6 +120,8 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
         let historyProvider = historyProvider
         let predicate = predicate
         let coverageStart = coverageStart
+        let enrichment = enrichment
+        let fetchWorkouts = fetchWorkouts
         let work = Task { [weak self] in
             do {
                 if historyProvider.supportsLimitedHistoryLookup {
@@ -107,8 +139,13 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
                     }
                 }
                 try Task.checkCancellation()
-                let query = WorkoutQueryOperation(store: store, predicate: predicate)
-                self?.finish(.success(try await query.value()))
+                let workouts = try await fetchWorkouts(store, predicate)
+                let mapped = workouts.map { (workout: $0, dto: HKWorkoutMapping.map($0)) }
+                self?.recordUnenriched(mapped.map { AutomaticWorkoutCandidate(id: $0.workout.uuid, workout: $0.dto) })
+                let enriched = await enrichment.applyingHeartRateFallback(mapped)
+                self?.finish(.success(zip(workouts, enriched).map {
+                    AutomaticWorkoutCandidate(id: $0.uuid, workout: $1)
+                }))
             } catch {
                 self?.finish(.failure(error))
             }
@@ -117,10 +154,27 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
         let timeout = Task { [weak self] in
             do {
                 try await Task.sleep(nanoseconds: timeoutNanoseconds)
-                self?.finish(.failure(AutomaticWorkoutHealthSourceError.timedOut))
+                self?.finishAtDeadline()
             } catch {}
         }
         install(work: work, timeout: timeout)
+    }
+
+    private func recordUnenriched(_ candidates: [AutomaticWorkoutCandidate]) {
+        lock.lock()
+        unenriched = candidates
+        lock.unlock()
+    }
+
+    private func finishAtDeadline() {
+        lock.lock()
+        let candidates = unenriched
+        lock.unlock()
+        if let candidates {
+            finish(.success(candidates))
+        } else {
+            finish(.failure(AutomaticWorkoutHealthSourceError.timedOut))
+        }
     }
 
     private func install(work: Task<Void, Never>, timeout: Task<Void, Never>) {
@@ -136,7 +190,7 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func finish(_ result: Result<[HKWorkout], Error>) {
+    private func finish(_ result: Result<[AutomaticWorkoutCandidate], Error>) {
         lock.lock()
         guard !finished else { lock.unlock(); return }
         finished = true
@@ -153,13 +207,14 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
     }
 }
 
-private final class WorkoutQueryOperation: @unchecked Sendable {
+final class WorkoutQueryOperation: @unchecked Sendable {
     private let lock = NSLock()
     private let store: any HealthStoreAuthorizing
     private let predicate: NSPredicate
-    private var query: HKSampleQuery?
+    private var executedQuery: HKQuery?
     private var continuation: CheckedContinuation<[HKWorkout], Error>?
     private var finished = false
+    private var cancelled = false
 
     init(store: any HealthStoreAuthorizing, predicate: NSPredicate) {
         self.store = store
@@ -184,10 +239,18 @@ private final class WorkoutQueryOperation: @unchecked Sendable {
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                self.query = query
                 self.continuation = continuation
                 lock.unlock()
                 store.execute(query)
+                lock.lock()
+                if finished {
+                    let shouldStop = cancelled
+                    lock.unlock()
+                    if shouldStop { store.stop(query) }
+                } else {
+                    executedQuery = query
+                    lock.unlock()
+                }
             }
         } onCancel: {
             cancel()
@@ -196,7 +259,9 @@ private final class WorkoutQueryOperation: @unchecked Sendable {
 
     private func cancel() {
         lock.lock()
-        let query = self.query
+        guard !finished else { lock.unlock(); return }
+        cancelled = true
+        let query = executedQuery
         lock.unlock()
         if let query { store.stop(query) }
         finish(.failure(CancellationError()))
@@ -208,7 +273,7 @@ private final class WorkoutQueryOperation: @unchecked Sendable {
         finished = true
         let continuation = self.continuation
         self.continuation = nil
-        self.query = nil
+        executedQuery = nil
         lock.unlock()
         continuation?.resume(with: result)
     }
