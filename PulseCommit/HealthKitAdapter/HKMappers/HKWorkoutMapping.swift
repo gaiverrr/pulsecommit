@@ -118,8 +118,19 @@ public enum HKWorkoutMapping {
         let energyKcal = positiveFinite(workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()))?.rounded()
 
         let heartRateType = HKQuantityType.quantityType(forIdentifier: .heartRate)!
-        let heartRate = workout.statistics(for: heartRateType)
+        let statistics = workout.statistics(for: heartRateType)
         let bpm = HKUnit.count().unitDivided(by: .minute())
+        let heartRate = statisticsHeartRate(
+            average: statistics?.averageQuantity()?.doubleValue(for: bpm),
+            maximum: statistics?.maximumQuantity()?.doubleValue(for: bpm)
+        )
+        let moving = movingSeconds(
+            start: workout.startDate,
+            end: workout.endDate,
+            events: workout.workoutEvents ?? [],
+            elapsedSeconds: positiveFinite(elapsedSeconds)
+        )
+        let source = workout.sourceRevision.source
 
         return WorkoutDTO(
             id: workout.uuid.uuidString,
@@ -129,8 +140,8 @@ public enum HKWorkoutMapping {
             durationMinutes: durationMinutes,
             distanceKm: distanceKm,
             activeEnergyKcal: energyKcal,
-            avgHeartRate: positiveFinite(heartRate?.averageQuantity()?.doubleValue(for: bpm)),
-            maxHeartRate: positiveFinite(heartRate?.maximumQuantity()?.doubleValue(for: bpm)),
+            avgHeartRate: heartRate.average,
+            maxHeartRate: heartRate.maximum,
             route: route,
             heartRateZones: heartRateZones,
             durationSeconds: durationSeconds,
@@ -139,8 +150,37 @@ public enum HKWorkoutMapping {
                 workout.workoutEvents,
                 workoutStart: workout.startDate,
                 workoutEnd: workout.endDate
-            )
+            ),
+            sourceName: source.name,
+            sourceBundleID: source.bundleIdentifier,
+            elapsedSeconds: positiveFinite(elapsedSeconds),
+            movingSeconds: moving,
+            movingTimeMethod: moving == nil ? nil : .workoutEvents,
+            heartRateMethod: heartRate.method
         )
+    }
+
+    static func statisticsHeartRate(
+        average: Double?,
+        maximum: Double?
+    ) -> (average: Double?, maximum: Double?, method: WorkoutDTO.HeartRateMethod?) {
+        let average = positiveFinite(average)
+        return (average, positiveFinite(maximum), average == nil ? nil : .workoutStatistics)
+    }
+
+    static func movingSeconds(start: Date, end: Date, events: [HKWorkoutEvent], elapsedSeconds: Double?) -> Double? {
+        let hasPause = events.contains { event in
+            let time = event.dateInterval.start
+            return (event.type == .pause || event.type == .motionPaused) && time >= start && time <= end
+        }
+        guard hasPause else { return nil }
+        let total = workoutActiveIntervals(start: start, end: end, events: events).reduce(0) { $0 + $1.duration }
+        return validMovingSeconds(total, elapsedSeconds: elapsedSeconds)
+    }
+
+    static func validMovingSeconds(_ seconds: Double, elapsedSeconds: Double?) -> Double? {
+        guard let elapsedSeconds, let seconds = positiveFinite(seconds), seconds <= elapsedSeconds + 1 else { return nil }
+        return seconds
     }
 
     private static func positiveFinite(_ value: Double?) -> Double? {
