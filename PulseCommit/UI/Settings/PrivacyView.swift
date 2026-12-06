@@ -31,7 +31,7 @@ struct PrivacyView: View {
                         Divider().background(Theme.divider)
                         privacyParagraph(
                             title: "Reset is in your hands.",
-                            body: "Changing a destination or selected categories requires consent again. Disabling a destination or Settings → Reset all data clears its local consent along with local state. It does not delete commits in GitHub or messages in Telegram or data at your webhook; remove those copies with the destination and, for bots and webhooks, its operator."
+                            body: "Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them. Disabling a destination or Settings → Reset all data clears its local consent along with local state. It does not delete commits in GitHub or messages in Telegram or data at your webhook; remove those copies with the destination and, for bots and webhooks, its operator."
                         )
                     }
                 }

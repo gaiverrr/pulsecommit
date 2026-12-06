@@ -17,6 +17,7 @@ struct HomeView: View {
     var onGrantHealth: () -> Void = {}
     var onOpenHealthSettings: () -> Void = {}
     var onDismissHealthPermissionNotice: () -> Void = {}
+    var onReviewHealthAccess: () -> Void = {}
     var onConnectGitHub: () -> Void = {}
     var onConnectTelegram: () -> Void = {}
     var onReconnectGitHub: () -> Void = {}
@@ -26,6 +27,10 @@ struct HomeView: View {
     // HomeContainerView persists this to PreferencesStore and updates the
     // viewModel.currentPeriod. The Menu does NOT dispatch an export.
     var onSelectPeriod: (HomeViewModel.Period) -> Void = { _ in }
+
+    static let moreHealthDataTitle = "More Health data available"
+    static let moreHealthDataBody = "This version can read more workout data for the Workouts category."
+    static let moreHealthDataButton = "Review Health access"
 
     var isEmptyState: Bool {
         !githubConfigured && !telegramConfigured && !webhookConfigured
@@ -55,6 +60,7 @@ struct HomeView: View {
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     header
+                    if viewModel.showsMoreHealthDataCard { moreHealthDataCard }
                     if shouldShowHealthPermissionNotice { healthPermissionNotice }
                     if viewModel.sessionExpired {
                         sessionExpiredBanner
@@ -111,6 +117,7 @@ struct HomeView: View {
                     action: onGrantHealth
                 )
             }
+            if viewModel.showsMoreHealthDataCard { moreHealthDataCard }
             if shouldShowHealthPermissionNotice { healthPermissionNotice }
             PCSectionHeader(title: "CHOOSE ONE DESTINATION")
             Text("Choose one destination to start. Telegram is recommended for a health chat; GitHub is an optional archive.")
@@ -164,6 +171,27 @@ struct HomeView: View {
                     .foregroundStyle(Theme.accent)
                     .buttonStyle(.plain)
             }
+        }
+    }
+
+    private var moreHealthDataCard: some View {
+        PCCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(Self.moreHealthDataTitle)
+                    .font(.pcBodySemibold)
+                    .foregroundStyle(Theme.text)
+                Text(Self.moreHealthDataBody)
+                    .font(.pcCaption)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(Self.moreHealthDataButton) { onReviewHealthAccess() }
+                    .font(.pcCaptionMono)
+                    .foregroundStyle(Theme.accent)
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

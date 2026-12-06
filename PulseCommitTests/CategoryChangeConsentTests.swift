@@ -1,0 +1,145 @@
+import XCTest
+@testable import PulseCommit
+
+final class CategoryChangeConsentTests: XCTestCase {
+    private struct Fixture {
+        let preferences: PreferencesStore
+        let exportConsent: HealthExportConsentStore
+        let workoutConsent: AutomaticWorkoutConsentStore
+        let changes: ChangeCounter
+    }
+
+    private final class ChangeCounter: @unchecked Sendable {
+        var count = 0
+    }
+
+    private let workoutScope = AutomaticWorkoutConsentScope(chatID: "-1001", messageThreadID: nil, botToken: "token")
+    private let githubScope = HealthExportConsentScope(
+        destination: .github(owner: "octocat", repo: "health", branch: "main", subdir: ""),
+        enabledCategoryIds: ["steps", "workouts"]
+    )
+
+    private func makeFixture(enabled: Set<String>) throws -> Fixture {
+        let suite = "CategoryChangeConsentTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let preferences = PreferencesStore(defaults: defaults)
+        preferences.enabledCategoryIds = enabled
+        let exportConsent = HealthExportConsentStore(defaults: defaults)
+        let workoutConsent = AutomaticWorkoutConsentStore(defaults: defaults)
+        let changes = ChangeCounter()
+        preferences.bindConsentStore(exportConsent)
+        preferences.bindAutomaticWorkoutConsentStore(workoutConsent)
+        preferences.bindAutomaticWorkoutConfigurationChanged { changes.count += 1 }
+        exportConsent.accept(githubScope)
+        XCTAssertNotNil(workoutConsent.accept(workoutScope))
+        preferences.automaticWorkoutTelegramEnabled = true
+        changes.count = 0
+        return Fixture(
+            preferences: preferences,
+            exportConsent: exportConsent,
+            workoutConsent: workoutConsent,
+            changes: changes
+        )
+    }
+
+    func test_enablingNonWorkoutCategoryResetsExportConsentAndKeepsAutomaticMessages() throws {
+        let fixture = try makeFixture(enabled: ["steps", "workouts"])
+        let revision = fixture.preferences.automaticWorkoutConfigurationRevision
+
+        fixture.preferences.enabledCategoryIds = ["steps", "workouts", "basal_energy"]
+
+        XCTAssertFalse(fixture.exportConsent.hasCurrentConsent(for: githubScope))
+        XCTAssertTrue(fixture.preferences.automaticWorkoutTelegramEnabled)
+        XCTAssertNotNil(fixture.workoutConsent.currentRecord(for: workoutScope))
+        XCTAssertEqual(fixture.changes.count, 0)
+        XCTAssertNotEqual(fixture.preferences.automaticWorkoutConfigurationRevision, revision)
+    }
+
+    func test_disablingNonWorkoutCategoryKeepsAutomaticMessages() throws {
+        let fixture = try makeFixture(enabled: ["steps", "workouts"])
+
+        fixture.preferences.enabledCategoryIds = ["workouts"]
+
+        XCTAssertFalse(fixture.exportConsent.hasCurrentConsent(for: githubScope))
+        XCTAssertTrue(fixture.preferences.automaticWorkoutTelegramEnabled)
+        XCTAssertNotNil(fixture.workoutConsent.currentRecord(for: workoutScope))
+    }
+
+    func test_disablingWorkoutsStopsAutomaticMessages() throws {
+        let fixture = try makeFixture(enabled: ["steps", "workouts"])
+
+        fixture.preferences.enabledCategoryIds = ["steps"]
+
+        XCTAssertFalse(fixture.exportConsent.hasCurrentConsent(for: githubScope))
+        XCTAssertFalse(fixture.preferences.automaticWorkoutTelegramEnabled)
+        XCTAssertNil(fixture.workoutConsent.record())
+        XCTAssertEqual(fixture.changes.count, 1)
+    }
+
+    func test_enablingWorkoutsStopsAutomaticMessages() throws {
+        let fixture = try makeFixture(enabled: ["steps"])
+
+        fixture.preferences.enabledCategoryIds = ["steps", "workouts"]
+
+        XCTAssertFalse(fixture.preferences.automaticWorkoutTelegramEnabled)
+        XCTAssertNil(fixture.workoutConsent.record())
+    }
+
+    func test_unchangedCategoriesKeepBothConsents() throws {
+        let fixture = try makeFixture(enabled: ["steps", "workouts"])
+        let revision = fixture.preferences.automaticWorkoutConfigurationRevision
+
+        fixture.preferences.enabledCategoryIds = ["workouts", "steps"]
+
+        XCTAssertTrue(fixture.exportConsent.hasCurrentConsent(for: githubScope))
+        XCTAssertTrue(fixture.preferences.automaticWorkoutTelegramEnabled)
+        XCTAssertEqual(fixture.preferences.automaticWorkoutConfigurationRevision, revision)
+    }
+
+    func test_consentVersionsAreUnchanged() {
+        XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion, "1")
+        XCTAssertEqual(AutomaticWorkoutConsentScope.currentDisclosureVersion, "1")
+        XCTAssertEqual(AutomaticWorkoutConsentScope.currentPayloadVersion, "workout-text-v1")
+    }
+
+    func test_webhookFormatsListNewWorkoutFieldsAndSourceTotals() {
+        let scope = HealthExportConsentScope(
+            destination: .webhook(scheme: "https", host: "hooks.example.com", port: nil, pathSHA256: "synthetic"),
+            enabledCategoryIds: ["workouts"]
+        )
+        XCTAssertEqual(
+            HealthExportDisclosure(scope: scope).formats,
+            "One JSON request per exported day: summary.json and the summary.md text for the selected categories, including workout details (times, source app or device, elapsed and moving time, distance, pace, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments), per-source energy totals and State of Mind entries, plus a file list. Raw sample files, workout files and GPX routes are not sent."
+        )
+    }
+
+    func test_automaticWorkoutFieldsClarifyHeartRateAndTimes() {
+        let fields = AutomaticWorkoutDisclosure(scope: workoutScope).fields
+        XCTAssertTrue(fields.contains("recorded duration, elapsed and moving time"))
+        XCTAssertTrue(fields.contains("average and maximum heart rate (from the workout, or from heart-rate readings recorded during it when the workout has none)"))
+        XCTAssertFalse(fields.contains("Source"))
+        XCTAssertFalse(fields.contains("effort"))
+        XCTAssertFalse(fields.contains("recovery"))
+    }
+
+    func test_privacyPolicyListsNewWorkoutFieldsAndCategoryRule() throws {
+        let policy = try repositoryFile("docs/legal/privacy-policy.md")
+        XCTAssertTrue(policy.contains("type, source app or device, start and end time, duration, elapsed and moving time, distance, pace, energy, average and maximum heart rate, effort, 1-minute heart rate recovery, heart-rate zones, laps and segments"))
+        XCTAssertTrue(policy.contains("per-source energy totals"))
+        XCTAssertTrue(policy.contains("average and maximum heart rate (from the workout, or from heart-rate readings recorded during it when the workout has none)"))
+        XCTAssertTrue(policy.contains("recorded duration, elapsed and moving time"))
+        XCTAssertTrue(policy.contains("Replacing the Telegram bot token, changing the chat or topic, turning the Workouts category off, or using Reset all data also disables automatic workout delivery. Turning other categories on or off does not."))
+        XCTAssertFalse(policy.contains("changing the chat or topic, changing selected categories, or using Reset all data"))
+    }
+
+    func test_privacyViewExplainsCategoryRule() throws {
+        let source = try repositoryFile("PulseCommit/UI/Settings/PrivacyView.swift")
+        XCTAssertTrue(source.contains("Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them."))
+    }
+
+    private func repositoryFile(_ relativePath: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
+    }
+}

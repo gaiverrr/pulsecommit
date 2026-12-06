@@ -138,47 +138,6 @@ struct HealthAuthorizationView: View {
     }
 
     static func readTypes() -> Set<HKObjectType> {
-        var types: Set<HKObjectType> = []
-
-        let quantityIdentifiers: [HKQuantityTypeIdentifier] = [
-            .stepCount,
-            .distanceWalkingRunning,
-            .heartRate,
-            .restingHeartRate,
-            .heartRateVariabilitySDNN,
-            .respiratoryRate,
-            .appleSleepingWristTemperature,
-            .vo2Max,
-            .activeEnergyBurned,
-            .appleExerciseTime,
-            .appleStandTime,
-            .bodyMass,
-            .dietaryEnergyConsumed,
-            .dietaryProtein,
-            .dietaryCarbohydrates,
-            .dietaryFatTotal,
-            .dietaryFiber,
-            .dietarySugar,
-            .dietaryWater,
-            .dietaryCaffeine
-        ]
-        for id in quantityIdentifiers {
-            if let t = HKQuantityType.quantityType(forIdentifier: id) {
-                types.insert(t)
-            }
-        }
-
-        if let sleep = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
-            types.insert(sleep)
-        }
-
-        types.insert(HKObjectType.workoutType())
-        types.insert(HKSeriesType.workoutRoute())
-
-        if #available(iOS 18.0, *) {
-            types.insert(HKObjectType.stateOfMindType())
-        }
-
-        return types
+        HealthReadTypes.all()
     }
 }
