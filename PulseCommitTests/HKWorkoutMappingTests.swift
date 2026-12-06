@@ -114,7 +114,79 @@ final class HKWorkoutMappingTests: XCTestCase {
         XCTAssertNil(dto.activeEnergyKcal)
     }
 
-    func test_mapType_unknownActivityFallsBackToOther() {
-        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .americanFootball, isIndoor: false), .other)
+    func test_mapType_unknownActivityFallsBackToOther() throws {
+        let future = try XCTUnwrap(HKWorkoutActivityType(rawValue: 9_999))
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: future, isIndoor: false), .other)
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .other, isIndoor: false), .other)
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .other, isIndoor: true), .other)
+    }
+
+    func test_mapType_namedSportsGetTheirOwnType() {
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .basketball, isIndoor: false), .basketball)
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .basketball, isIndoor: false).rawValue, "basketball")
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .jumpRope, isIndoor: true).rawValue, "jump_rope")
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .highIntensityIntervalTraining, isIndoor: true).rawValue, "high_intensity_interval_training")
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .pickleball, isIndoor: false).rawValue, "pickleball")
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .americanFootball, isIndoor: false).rawValue, "american_football")
+    }
+
+    func test_mapType_runningAndCyclingKeepIndoorOutdoorSplit() {
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .running, isIndoor: false).rawValue, "outdoor_run")
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .running, isIndoor: true).rawValue, "indoor_run")
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .cycling, isIndoor: false).rawValue, "outdoor_cycling")
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: .cycling, isIndoor: true).rawValue, "indoor_cycling")
+    }
+
+    func test_mapType_existingTypeStringsAreUnchanged() {
+        let expected: [(HKWorkoutActivityType, String)] = [
+            (.functionalStrengthTraining, "functional_strength_training"),
+            (.traditionalStrengthTraining, "traditional_strength_training"),
+            (.walking, "walking"),
+            (.hiking, "hiking"),
+            (.yoga, "yoga"),
+            (.swimming, "swimming")
+        ]
+        for (activity, raw) in expected {
+            XCTAssertEqual(HKWorkoutMapping.mapType(activity: activity, isIndoor: false).rawValue, raw)
+            XCTAssertEqual(HKWorkoutMapping.mapType(activity: activity, isIndoor: true).rawValue, raw)
+        }
+    }
+
+    func test_mapType_deprecatedActivitiesMapToTheirReplacement() throws {
+        let dance = try XCTUnwrap(HKWorkoutActivityType(rawValue: 14))
+        let danceInspired = try XCTUnwrap(HKWorkoutActivityType(rawValue: 15))
+        let mixedMetabolic = try XCTUnwrap(HKWorkoutActivityType(rawValue: 30))
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: dance, isIndoor: false), .cardioDance)
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: danceInspired, isIndoor: false), .cardioDance)
+        XCTAssertEqual(HKWorkoutMapping.mapType(activity: mixedMetabolic, isIndoor: false), .mixedCardio)
+    }
+
+    func test_mapType_everyCurrentActivityHasAUniqueType() {
+        let activities: [HKWorkoutActivityType] = [
+            .americanFootball, .archery, .australianFootball, .badminton, .baseball, .basketball, .bowling, .boxing,
+            .climbing, .cricket, .crossTraining, .curling, .cycling, .elliptical, .equestrianSports, .fencing, .fishing,
+            .functionalStrengthTraining, .golf, .gymnastics, .handball, .hiking, .hockey, .hunting, .lacrosse,
+            .martialArts, .mindAndBody, .paddleSports, .play, .preparationAndRecovery, .racquetball, .rowing, .rugby,
+            .running, .sailing, .skatingSports, .snowSports, .soccer, .softball, .squash, .stairClimbing, .surfingSports,
+            .swimming, .tableTennis, .tennis, .trackAndField, .traditionalStrengthTraining, .volleyball, .walking,
+            .waterFitness, .waterPolo, .waterSports, .wrestling, .yoga, .barre, .coreTraining, .crossCountrySkiing,
+            .downhillSkiing, .flexibility, .highIntensityIntervalTraining, .jumpRope, .kickboxing, .pilates,
+            .snowboarding, .stairs, .stepTraining, .wheelchairWalkPace, .wheelchairRunPace, .taiChi, .mixedCardio,
+            .handCycling, .discSports, .fitnessGaming, .cardioDance, .socialDance, .pickleball, .cooldown, .swimBikeRun,
+            .transition, .underwaterDiving
+        ]
+        XCTAssertEqual(activities.count, 80)
+        var mapped: [WorkoutDTO.WorkoutType] = []
+        for activity in activities {
+            let outdoor = HKWorkoutMapping.mapType(activity: activity, isIndoor: false)
+            let indoor = HKWorkoutMapping.mapType(activity: activity, isIndoor: true)
+            XCTAssertNotEqual(outdoor, .other, "\(activity.rawValue)")
+            XCTAssertNotEqual(indoor, .other, "\(activity.rawValue)")
+            mapped.append(outdoor)
+            if indoor != outdoor { mapped.append(indoor) }
+        }
+        XCTAssertEqual(mapped.count, 82)
+        XCTAssertEqual(Set(mapped).count, mapped.count)
+        XCTAssertEqual(Set(mapped), Set(WorkoutDTO.WorkoutType.allCases).subtracting([.other]))
     }
 }
