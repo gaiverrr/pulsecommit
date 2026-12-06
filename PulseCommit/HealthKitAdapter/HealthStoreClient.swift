@@ -10,6 +10,14 @@ protocol HealthHistoryDateProviding: Sendable {
     func earliestAuthorizedSampleDates(
         for types: Set<HKObjectType>
     ) async throws -> [HKObjectType: Date]?
+
+    func earliestAuthorizedSampleDate(for type: HKObjectType) async throws -> Date?
+}
+
+extension HealthHistoryDateProviding {
+    func earliestAuthorizedSampleDate(for type: HKObjectType) async throws -> Date? {
+        try await earliestAuthorizedSampleDates(for: [type])?[type]
+    }
 }
 
 enum HealthHistoryCoverageError: Error, Equatable, Sendable {
@@ -210,6 +218,39 @@ public final class HealthStoreClient: HealthStoreAuthorizing, HealthHistoryDateP
                 }
                 let value = statistics?.sumQuantity()?.doubleValue(for: unit)
                 continuation.resume(returning: value)
+            }
+            self.store.execute(query)
+        }
+    }
+
+    public func statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus {
+        try await store.statusForAuthorizationRequest(toShare: [], read: read)
+    }
+
+    public func cumulativeSumsBySource(
+        of quantityType: HKQuantityType,
+        predicate: NSPredicate,
+        unit: HKUnit
+    ) async throws -> [SourceSum] {
+        try await withCheckedThrowingContinuation { continuation in
+            let query = HKStatisticsQuery(
+                quantityType: quantityType,
+                quantitySamplePredicate: predicate,
+                options: [.cumulativeSum, .separateBySource]
+            ) { _, statistics, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                guard let statistics else {
+                    continuation.resume(returning: [])
+                    return
+                }
+                let sums = (statistics.sources ?? []).compactMap { source -> SourceSum? in
+                    guard let value = statistics.sumQuantity(for: source)?.doubleValue(for: unit) else { return nil }
+                    return SourceSum(name: source.name, bundleIdentifier: source.bundleIdentifier, value: value)
+                }
+                continuation.resume(returning: sums)
             }
             self.store.execute(query)
         }

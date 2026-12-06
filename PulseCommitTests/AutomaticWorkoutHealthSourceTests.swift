@@ -108,4 +108,6 @@ private final class HangingWorkoutHealthStore: HealthStoreAuthorizing, @unchecke
     func execute(_ query: HKQuery) { lock.lock(); executions += 1; lock.unlock() }
     func stop(_ query: HKQuery) { lock.lock(); stops += 1; lock.unlock() }
     func cumulativeSum(of quantityType: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> Double? { nil }
+    func statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus { .unnecessary }
+    func cumulativeSumsBySource(of quantityType: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> [SourceSum] { [] }
 }
