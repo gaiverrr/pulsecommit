@@ -178,7 +178,7 @@ final class WorkoutEnrichmentTests: XCTestCase {
     func test_effort_rejectedUUIDPredicateFallsBackToRelatedSampleQueries() async {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
-        queries.relationshipError = SyntheticEnrichmentError.failed
+        queries.relationshipError = HKError(.errorInvalidArgument)
         queries.relatedEfforts = [workout.uuid: [effort(.estimated, 5, at: 1900), effort(.rated, 6, at: 1950)]]
 
         let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
@@ -195,7 +195,7 @@ final class WorkoutEnrichmentTests: XCTestCase {
         timedOut.relationshipError = WorkoutEnrichmentError.timedOut
         timedOut.relatedEfforts = [workout.uuid: [effort(.rated, 6, at: 1950)]]
         let fallbackFails = FakeWorkoutEnrichmentQueries()
-        fallbackFails.relationshipError = SyntheticEnrichmentError.failed
+        fallbackFails.relationshipError = HKError(.errorInvalidArgument)
         fallbackFails.relatedEffortError = SyntheticEnrichmentError.failed
 
         let first = await makeEnrichment(timedOut).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
@@ -204,6 +204,21 @@ final class WorkoutEnrichmentTests: XCTestCase {
         XCTAssertEqual(first, [baseDTO(workout)])
         XCTAssertTrue(timedOut.relatedEffortRequests.isEmpty)
         XCTAssertEqual(second, [baseDTO(workout)])
+    }
+
+    func test_effort_authorizationAndOtherErrorsOmitEffortWithoutFallback() async {
+        let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
+        let errors: [Error] = [HKError(.errorAuthorizationNotDetermined), HKError(.errorAuthorizationDenied), SyntheticEnrichmentError.failed]
+        for error in errors {
+            let queries = FakeWorkoutEnrichmentQueries()
+            queries.relationshipError = error
+            queries.relatedEfforts = [workout.uuid: [effort(.rated, 6, at: 1950)]]
+
+            let result = await makeEnrichment(queries).enrich([(workout, baseDTO(workout))], from: start, to: start.addingTimeInterval(3600))
+
+            XCTAssertNil(result.first?.effortScore, "\(error)")
+            XCTAssertTrue(queries.relatedEffortRequests.isEmpty, "\(error)")
+        }
     }
 
     func test_effort_samplesBeforeTheBoundaryAreIgnored() async {
@@ -228,7 +243,7 @@ final class WorkoutEnrichmentTests: XCTestCase {
     func test_effort_fallbackQueriesStartAtTheBoundary() async {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
-        queries.relationshipError = SyntheticEnrichmentError.failed
+        queries.relationshipError = HKError(.errorInvalidArgument)
         let boundary = start.addingTimeInterval(100)
         let history = StubEnrichmentHistoryProvider(boundaries: [
             HKQuantityTypeIdentifier.estimatedWorkoutEffortScore.rawValue: boundary
@@ -320,6 +335,22 @@ final class WorkoutEnrichmentTests: XCTestCase {
 
         XCTAssertEqual(first.first?.heartRateRecoveryOneMinuteBPM, 20)
         XCTAssertNil(second.first?.heartRateRecoveryOneMinuteBPM)
+    }
+
+    func test_recovery_skipsALaterWorkoutOfAnotherActivityType() async {
+        let run = makeEnrichmentWorkout(start: start, seconds: 1800, activity: .running)
+        let walk = makeEnrichmentWorkout(start: start.addingTimeInterval(1810), seconds: 300, activity: .walking)
+        let queries = FakeWorkoutEnrichmentQueries()
+        queries.recoveries = [recovery(at: 2000, 28, activityType: HKWorkoutActivityType.running.rawValue)]
+
+        let result = await makeEnrichment(queries).enrich(
+            [(run, baseDTO(run)), (walk, baseDTO(walk))],
+            from: start,
+            to: start.addingTimeInterval(7200)
+        )
+
+        XCTAssertEqual(result[0].heartRateRecoveryOneMinuteBPM, 28)
+        XCTAssertNil(result[1].heartRateRecoveryOneMinuteBPM)
     }
 
     func test_recovery_keepsTheLatestMatchingSample() async {

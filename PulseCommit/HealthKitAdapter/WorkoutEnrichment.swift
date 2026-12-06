@@ -178,9 +178,9 @@ struct WorkoutEnrichment: Sendable {
             let candidates = workouts.filter {
                 $0.endDate <= reading.startDate.addingTimeInterval(recoveryLeadTolerance)
                     && reading.startDate.timeIntervalSince($0.endDate) <= recoveryMaximumDelay
+                    && (reading.activityType == nil || reading.activityType == $0.activityType)
             }
             guard let workout = candidates.max(by: { $0.endDate < $1.endDate }) else { continue }
-            if let activityType = reading.activityType, activityType != workout.activityType { continue }
             if let existing = matched[workout.id], existing.startDate >= reading.startDate { continue }
             matched[workout.id] = reading
         }
@@ -228,12 +228,10 @@ struct WorkoutEnrichment: Sendable {
         do {
             let relationships = try await queries.effortRelationships(workoutIDs: ids, timeoutNanoseconds: Self.effortTimeoutNanoseconds)
             return Self.efforts(from: relationships, workoutIDs: ids, boundaries: boundaries)
-        } catch WorkoutEnrichmentError.timedOut {
-            return [:]
-        } catch is CancellationError {
-            return [:]
-        } catch {
+        } catch let error as HKError where error.code == .errorInvalidArgument {
             return await relatedEfforts(for: workouts, boundaries: boundaries)
+        } catch {
+            return [:]
         }
     }
 
@@ -383,10 +381,11 @@ final class HealthKitQueryOperation<Value>: @unchecked Sendable {
     private let timeoutNanoseconds: UInt64?
     private let stopsAfterFirstResult: Bool
     private let makeQuery: (@escaping @Sendable (Result<Value, Error>) -> Void) -> HKQuery
-    private var query: HKQuery?
+    private var executedQuery: HKQuery?
     private var continuation: CheckedContinuation<Value, Error>?
     private var timeoutTask: Task<Void, Never>?
     private var finished = false
+    private var stopRequested = false
 
     init(
         store: any HealthStoreAuthorizing,
@@ -413,11 +412,19 @@ final class HealthKitQueryOperation<Value>: @unchecked Sendable {
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                self.query = query
                 self.continuation = continuation
                 lock.unlock()
                 startTimeout()
                 store.execute(query)
+                lock.lock()
+                if finished {
+                    let shouldStop = stopRequested
+                    lock.unlock()
+                    if shouldStop { store.stop(query) }
+                } else {
+                    executedQuery = query
+                    lock.unlock()
+                }
             }
         } onCancel: {
             finish(.failure(CancellationError()), stopQuery: true)
@@ -446,11 +453,12 @@ final class HealthKitQueryOperation<Value>: @unchecked Sendable {
         lock.lock()
         guard !finished else { lock.unlock(); return }
         finished = true
+        stopRequested = stopQuery
         let continuation = self.continuation
-        let query = self.query
+        let query = executedQuery
         let timeout = timeoutTask
         self.continuation = nil
-        self.query = nil
+        executedQuery = nil
         timeoutTask = nil
         lock.unlock()
         timeout?.cancel()

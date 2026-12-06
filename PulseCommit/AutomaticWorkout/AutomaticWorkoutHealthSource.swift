@@ -207,13 +207,14 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
     }
 }
 
-private final class WorkoutQueryOperation: @unchecked Sendable {
+final class WorkoutQueryOperation: @unchecked Sendable {
     private let lock = NSLock()
     private let store: any HealthStoreAuthorizing
     private let predicate: NSPredicate
-    private var query: HKSampleQuery?
+    private var executedQuery: HKQuery?
     private var continuation: CheckedContinuation<[HKWorkout], Error>?
     private var finished = false
+    private var cancelled = false
 
     init(store: any HealthStoreAuthorizing, predicate: NSPredicate) {
         self.store = store
@@ -238,10 +239,18 @@ private final class WorkoutQueryOperation: @unchecked Sendable {
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                self.query = query
                 self.continuation = continuation
                 lock.unlock()
                 store.execute(query)
+                lock.lock()
+                if finished {
+                    let shouldStop = cancelled
+                    lock.unlock()
+                    if shouldStop { store.stop(query) }
+                } else {
+                    executedQuery = query
+                    lock.unlock()
+                }
             }
         } onCancel: {
             cancel()
@@ -250,7 +259,9 @@ private final class WorkoutQueryOperation: @unchecked Sendable {
 
     private func cancel() {
         lock.lock()
-        let query = self.query
+        guard !finished else { lock.unlock(); return }
+        cancelled = true
+        let query = executedQuery
         lock.unlock()
         if let query { store.stop(query) }
         finish(.failure(CancellationError()))
@@ -262,7 +273,7 @@ private final class WorkoutQueryOperation: @unchecked Sendable {
         finished = true
         let continuation = self.continuation
         self.continuation = nil
-        self.query = nil
+        executedQuery = nil
         lock.unlock()
         continuation?.resume(with: result)
     }
