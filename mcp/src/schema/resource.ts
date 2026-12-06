@@ -1,13 +1,27 @@
-import { CATALOG } from './catalog.js';
+import { CATALOG, SOURCE_TOTALS_MEANING } from './catalog.js';
 import { SUPPORTED_SCHEMA } from './version.js';
 
 export const SCHEMA_URI = 'pulsecommit://schema';
 
 export function schemaMarkdown(): string {
-  const rows = Object.entries(CATALOG).flatMap(([category, spec]) =>
-    Object.entries(spec.keys).map(
-      ([key, k]) => `| \`${category}.${key}\` | ${k.unit ?? '-'} | ${k.type} | ${k.aggregation} |`,
-    ),
+  const rows = new Map<string, { categories: string[]; keys: string[]; columns: string }>();
+  for (const [category, spec] of Object.entries(CATALOG)) {
+    const groups = new Map<string, string[]>();
+    for (const [key, k] of Object.entries(spec.keys)) {
+      const columns = `${k.unit ?? '-'} | ${k.type} | ${k.aggregation}`;
+      groups.set(columns, [...(groups.get(columns) ?? []), key]);
+    }
+    for (const [columns, keys] of groups) {
+      const shared = keys.length > 1 || keys.every((key) => key.startsWith('baseline_') || key === 'sample_count');
+      const id = shared ? `${keys.join(',')}|${columns}` : `${category}.${keys[0]}`;
+      const row = rows.get(id);
+      if (row) row.categories.push(category);
+      else rows.set(id, { categories: [category], keys, columns });
+    }
+  }
+  const braced = (names: string[]) => (names.length === 1 ? names[0] : `{${names.join(',')}}`);
+  const metricRows = [...rows.values()].map(
+    (row) => `| \`${braced(row.categories)}.${braced(row.keys)}\` | ${row.columns} |`,
   );
   const wakeDated = Object.entries(CATALOG)
     .filter(([, spec]) => spec.wakeDated)
@@ -32,11 +46,11 @@ export function schemaMarkdown(): string {
     '',
     '## Metrics',
     '',
-    'Names are `category.key`. Units are keyed by category: `heart_rate` is exported as `count/min` and reported as `bpm`. Aggregation is how week and month buckets combine days: sum for daily totals, max for daily maxima, min for daily minima, mean otherwise. Timestamps are shown in the day timezone with its offset.',
+    'Names are `category.key`; `{a,b}` lists several names with the same unit, type and aggregation. Units are keyed by category: `heart_rate` is exported as `count/min` and reported as `bpm`. Aggregation is how week and month buckets combine days: sum for daily totals, max for daily maxima and flags, min for daily minima, last for the value of the latest day in the bucket, mean otherwise. Timestamps are shown in the day timezone with its offset.',
     '',
     '| Metric | Unit | Type | Aggregation |',
     '|---|---|---|---|',
-    ...rows,
+    ...metricRows,
     '',
     'A key added by a later 1.x export is accepted as a mean-type number with the category unit, or no unit for `mixed` categories.',
     '',
@@ -48,6 +62,11 @@ export function schemaMarkdown(): string {
     '- A day exported before it ended carries `partial: true`. It is still returned and counted in statistics unless `exclude_partial` is true.',
     '- `samples/workouts.json` is never returned. Route coordinates are not read in this version.',
     '- `workouts/<id>-<type-slug>.json` is read only when the summary entry has no `start_date` (older exports). Only `start_date`, `end_date` and `duration_seconds` are taken from it; values in `summary.json` win.',
+    '- Use `vo2_max.value` for trends. `latest_value` repeats an older measurement (see `latest_measured_at`, `latest_age_days`).',
+    "- `baseline_*` and `deviation_*` are Pulse Commit's arithmetic over the previous 28 local days, not Apple's.",
+    '- `*_history_limited` is `1` when the window was cut by limited Health history, absent otherwise.',
+    `- \`source_totals\` (shown by \`get_day\`): ${SOURCE_TOTALS_MEANING}`,
+    "- Workout `source_name` is the app or device that saved it (a Watch name can include a person's name). With `heart_rate_method` `samples_in_window`, avg and max come from readings in the workout window; max can understate the peak.",
     '',
   ].join('\n');
 }

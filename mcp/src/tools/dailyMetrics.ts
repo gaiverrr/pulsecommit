@@ -150,6 +150,7 @@ function aggregate(values: number[], aggregation: string): number | null {
   if (values.length === 0) return null;
   if (aggregation === 'max') return Math.max(...values);
   if (aggregation === 'min') return Math.min(...values);
+  if (aggregation === 'last') return values[values.length - 1] ?? null;
   const total = values.reduce((a, b) => a + b, 0);
   return round(aggregation === 'sum' ? total : total / values.length);
 }

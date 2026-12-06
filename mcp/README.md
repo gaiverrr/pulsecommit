@@ -21,7 +21,7 @@ Set exactly one of `PULSECOMMIT_PATH` and `PULSECOMMIT_GITHUB_REPO`.
 - Caches live in memory and end with the process. Nothing is written to disk.
 - What is read: `YYYY-MM-DD/summary.json`, `YYYY-MM-DD/summary.md` and `YYYY-MM-DD/samples/*.json`. Route files (`routes/*.gpx`) are never read, and `samples/workouts.json` is never returned. No tool returns a coordinate.
 - `YYYY-MM-DD/workouts/<id>-<type>.json` is read only for a workout whose `summary.json` entry has no start time (exports from older app versions), and only for `start_date`, `end_date` and `duration_seconds`. No other field from that file is returned. Files over 1 MiB are skipped.
-- Sample rows from `get_samples` include `source`, the name HealthKit records for the device or app that wrote the sample. Device names often include the owner's first name (for example "Alex's Apple Watch").
+- Sample rows from `get_samples` include `source`, the name HealthKit records for the device or app that wrote the sample. The same kind of name appears as `source_name` in workout rows from `get_day` and `list_workouts`, as `source` in `get_workout`, and in the `source_totals` table from `get_day`. Device names often include the owner's first name (for example "Alex's Apple Watch").
 - `get_day` returns `device` from `summary.json`. The app fills it from `UIDevice.current.name`, which on iOS 16 and later is a generic model name such as "iPhone" unless an app holds Apple's user-assigned device name entitlement (Pulse Commit does not). An export written by another tool could hold a personal name there.
 - Logs go to stderr and hold tool names, durations and error codes. No metric values and no file contents.
 - Tool results go to whichever model your client talks to. That hop is outside this server's control.
@@ -190,10 +190,10 @@ How it reads:
 | Tool | Use |
 |---|---|
 | `get_overview` | Date span, missing days, timezones, metric names with units, workout counts |
-| `get_day` | One day's summary as JSON, or the app's `summary.md` text |
+| `get_day` | One day's summary as JSON, or the app's `summary.md` text. Workout rows include `source_name` and `moving_min`; a `source_totals` table lists per-source energy (it may not add up to the total) |
 | `get_daily_metrics` | Up to 8 metrics over a range, by day, ISO week or month, with stats and coverage |
-| `list_workouts` | Workouts in a range, newest first, paged, with totals by type |
-| `get_workout` | One workout by id or unique 8+ character prefix: zones, laps and segments. No route coordinates |
+| `list_workouts` | Workouts in a range, newest first, paged, with totals by type. Columns include `source_name` and `moving_min` (moving time in whole minutes, only for workouts with pause events) |
+| `get_workout` | One workout by id or unique 8+ character prefix: source, elapsed and moving time, heart rate with its method and sample count, effort, 1-minute heart rate recovery, zones, laps and segments. No route coordinates |
 | `get_samples` | Raw samples for one category over 1 to 7 days, raw or in 5 min, 15 min or hour buckets aligned to local time, paged |
 
 Resource: `pulsecommit://schema` describes the layout, units and reading rules.

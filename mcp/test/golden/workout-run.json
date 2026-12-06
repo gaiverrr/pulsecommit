@@ -23,11 +23,27 @@
     "value": 410,
     "unit": "kcal"
   },
+  "source": {
+    "name": "Fixture Watch",
+    "bundle_id": "app.pulsecommit.fixture.watch"
+  },
+  "elapsed": {
+    "value": 2280,
+    "unit": "s"
+  },
+  "moving": null,
   "heart_rate": {
     "avg": 152,
     "max": 174,
-    "unit": "bpm"
+    "unit": "bpm",
+    "method": "workout_statistics",
+    "sample_count": null
   },
+  "effort": {
+    "score": 6.5,
+    "kind": "rated"
+  },
+  "heart_rate_recovery_one_minute_bpm": 24,
   "heart_rate_zones": null,
   "intervals": {
     "columns": [

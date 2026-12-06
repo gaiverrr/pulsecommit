@@ -23,7 +23,59 @@
         "unit": "h"
       }
     },
+    "basal_energy": {
+      "total": {
+        "value": 621,
+        "unit": "kcal"
+      }
+    },
+    "body_composition": {
+      "body_fat_measured_at": {
+        "value": "2026-05-14T07:03:00+02:00",
+        "unit": null
+      },
+      "body_fat_percent": {
+        "value": 20.8,
+        "unit": "%"
+      },
+      "lean_mass_kg": {
+        "value": 61.45,
+        "unit": "kg"
+      },
+      "lean_mass_measured_at": {
+        "value": "2026-05-14T07:03:00+02:00",
+        "unit": null
+      }
+    },
     "body_mass": {
+      "baseline_days": {
+        "value": 4,
+        "unit": "days"
+      },
+      "baseline_kg": {
+        "value": 78.25,
+        "unit": "kg"
+      },
+      "baseline_method": {
+        "value": "pulsecommit_median_of_previous_daily_values",
+        "unit": null
+      },
+      "baseline_minimum_days": {
+        "value": 3,
+        "unit": "days"
+      },
+      "baseline_window_days": {
+        "value": 28,
+        "unit": "days"
+      },
+      "deviation_kg": {
+        "value": -0.35,
+        "unit": "kg"
+      },
+      "measured_at": {
+        "value": "2026-05-14T07:02:00+02:00",
+        "unit": null
+      },
       "value": {
         "value": 77.9,
         "unit": "kg"
@@ -37,7 +89,7 @@
     },
     "heart_rate": {
       "avg": {
-        "value": 73,
+        "value": 59,
         "unit": "bpm"
       },
       "max": {
@@ -48,6 +100,30 @@
     "hrv_sdnn": {
       "avg": {
         "value": 48,
+        "unit": "ms"
+      },
+      "baseline_days": {
+        "value": 15,
+        "unit": "days"
+      },
+      "baseline_method": {
+        "value": "pulsecommit_mean_of_previous_daily_values",
+        "unit": null
+      },
+      "baseline_minimum_days": {
+        "value": 7,
+        "unit": "days"
+      },
+      "baseline_ms": {
+        "value": 47.1,
+        "unit": "ms"
+      },
+      "baseline_window_days": {
+        "value": 28,
+        "unit": "days"
+      },
+      "deviation_ms": {
+        "value": 1.2,
         "unit": "ms"
       },
       "sample_count": {
@@ -66,6 +142,30 @@
       }
     },
     "resting_heart_rate": {
+      "baseline_bpm": {
+        "value": 52.3,
+        "unit": "bpm"
+      },
+      "baseline_days": {
+        "value": 16,
+        "unit": "days"
+      },
+      "baseline_method": {
+        "value": "pulsecommit_mean_of_previous_daily_values",
+        "unit": null
+      },
+      "baseline_minimum_days": {
+        "value": 7,
+        "unit": "days"
+      },
+      "baseline_window_days": {
+        "value": 28,
+        "unit": "days"
+      },
+      "deviation_bpm": {
+        "value": 1.8,
+        "unit": "bpm"
+      },
       "value": {
         "value": 54,
         "unit": "bpm"
@@ -101,6 +201,24 @@
         "unit": "min"
       }
     },
+    "sleep_heart_rate": {
+      "avg": {
+        "value": 51,
+        "unit": "bpm"
+      },
+      "min": {
+        "value": 48,
+        "unit": "bpm"
+      },
+      "min_at": {
+        "value": "2026-05-14T01:05:00+02:00",
+        "unit": null
+      },
+      "sample_count": {
+        "value": 7,
+        "unit": "count"
+      }
+    },
     "state_of_mind": {
       "avg_valence": {
         "value": -0.2,
@@ -115,6 +233,26 @@
       "total": {
         "value": 4472,
         "unit": "count"
+      }
+    },
+    "time_in_daylight": {
+      "total": {
+        "value": 35,
+        "unit": "min"
+      }
+    },
+    "vo2_max": {
+      "latest_age_days": {
+        "value": 4,
+        "unit": "days"
+      },
+      "latest_measured_at": {
+        "value": "2026-05-10T08:40:00+02:00",
+        "unit": null
+      },
+      "latest_value": {
+        "value": 45.1,
+        "unit": "ml/kg·min"
       }
     },
     "wrist_temperature": {
@@ -170,7 +308,9 @@
       "active_energy_kcal",
       "avg_hr",
       "max_hr",
-      "has_route"
+      "has_route",
+      "source_name",
+      "moving_min"
     ],
     "units": [
       null,
@@ -181,9 +321,42 @@
       "kcal",
       "bpm",
       "bpm",
-      null
+      null,
+      null,
+      "min"
     ],
     "rows": []
+  },
+  "source_totals": {
+    "columns": [
+      "category",
+      "source_name",
+      "source_bundle_id",
+      "total",
+      "unit",
+      "deduplicated"
+    ],
+    "rows": [
+      [
+        "active_energy",
+        "Fixture Watch",
+        "app.pulsecommit.fixture.watch",
+        205,
+        "kcal",
+        false
+      ],
+      [
+        "basal_energy",
+        "Fixture Watch",
+        "app.pulsecommit.fixture.watch",
+        621,
+        "kcal",
+        false
+      ]
+    ],
+    "notes": [
+      "Per-source totals as HealthKit reports them; they may not add up to total. Use total for energy balance."
+    ]
   },
   "state_of_mind": [
     {
@@ -199,6 +372,8 @@
   "sample_files": [
     "active_energy",
     "activity_rings",
+    "basal_energy",
+    "body_composition",
     "body_mass",
     "distance_walking_running",
     "heart_rate",
@@ -207,7 +382,8 @@
     "resting_heart_rate",
     "sleep",
     "state_of_mind",
-    "steps"
+    "steps",
+    "time_in_daylight"
   ],
   "notes": [
     "This day was exported before it ended; totals cover the day up to generated_at."
