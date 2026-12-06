@@ -57,6 +57,11 @@ struct HomeContainerView: View {
                         healthPermissionNoticeDismissed = true
                         container.preferences.healthPermissionNoticeDismissed = true
                     },
+                    onReviewHealthAccess: {
+                        Task { @MainActor in
+                            await viewModel.reviewHealthAccess()
+                        }
+                    },
                     onConnectGitHub: {
                         destinationsPath = [.github]
                         selectedTab = .destinations
@@ -133,6 +138,12 @@ struct HomeContainerView: View {
         recentCommits = loadRecentCommits()
         recentCommitsBranchHint = buildBranchHint()
         viewModel?.refreshSessionExpired()
+        if let viewModel {
+            let completed = onboardingCompleted
+            Task { @MainActor in
+                await viewModel.refreshHealthReadAccess(onboardingCompleted: completed)
+            }
+        }
         // Pull persisted period in case it was changed externally (e.g. from
         // an App Intent in a future build). On first launch this also seeds
         // the view-model from prefs.

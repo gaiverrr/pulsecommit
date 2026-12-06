@@ -108,10 +108,13 @@ final class PreferencesStore {
             return Set(stored)
         }
         set {
-            if newValue != enabledCategoryIds {
+            let oldValue = enabledCategoryIds
+            if newValue != oldValue {
                 noteAutomaticWorkoutConfigurationChange()
                 consentStore?.reset()
-                invalidateAutomaticWorkoutDelivery()
+                if newValue.contains("workouts") != oldValue.contains("workouts") {
+                    invalidateAutomaticWorkoutDelivery()
+                }
             }
             defaults.set(Array(newValue), forKey: Key.enabledCategoryIds)
             defaults.set(true, forKey: Key.seeded)

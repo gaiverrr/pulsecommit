@@ -77,7 +77,7 @@ struct HealthHistoryCoverageChecker: Sendable {
         }
     }
 
-    private func requirements(
+    func requirements(
         from: Date,
         enabledCategoryIds: Set<String>
     ) throws -> [HKObjectType: Date] {
@@ -137,6 +137,17 @@ struct HealthHistoryCoverageChecker: Sendable {
                 add(HKQuantityType.quantityType(forIdentifier: .heartRate)!, from: from)
             case "body_mass":
                 add(HKQuantityType.quantityType(forIdentifier: .bodyMass)!, from: from)
+            case "basal_energy":
+                add(HKQuantityType.quantityType(forIdentifier: .basalEnergyBurned)!, from: from)
+            case "time_in_daylight":
+                add(HKQuantityType.quantityType(forIdentifier: .timeInDaylight)!, from: from)
+            case "body_composition":
+                add(HKQuantityType.quantityType(forIdentifier: .bodyFatPercentage)!, from: from)
+                add(HKQuantityType.quantityType(forIdentifier: .leanBodyMass)!, from: from)
+            case "sleep_heart_rate":
+                let requiredStart = from.addingTimeInterval(-86_400)
+                add(HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)!, from: requiredStart)
+                add(HKQuantityType.quantityType(forIdentifier: .heartRate)!, from: requiredStart)
             case "state_of_mind":
                 if #available(iOS 18.0, *) {
                     add(HKObjectType.stateOfMindType(), from: from)

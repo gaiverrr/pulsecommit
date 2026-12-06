@@ -81,11 +81,8 @@ struct CategoriesView: View {
 
     private func toggle(_ row: CategoryRowSpec, on newValue: Bool) {
         guard case .registry(let id) = row.kind else { return }
-        if newValue && ["respiratory_rate", "wrist_temperature"].contains(id) {
-            let readTypes: Set<HKObjectType> = id == "wrist_temperature"
-                ? [HKQuantityType.quantityType(forIdentifier: .appleSleepingWristTemperature)!]
-                : [HKQuantityType.quantityType(forIdentifier: .respiratoryRate)!,
-                   HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)!]
+        let readTypes = HealthReadTypes.types(for: id)
+        if newValue && !readTypes.isEmpty {
             Task { @MainActor in
                 do {
                     try await container.healthStore.requestAuthorization(toShare: nil, read: readTypes)

@@ -1,5 +1,6 @@
 import Foundation
 import HealthCore
+import HealthKit
 import Observation
 
 struct HomeHistorySnapshot: Sendable {
@@ -69,6 +70,7 @@ final class HomeViewModel {
     var phase: Phase = .idle
     var sessionExpired: Bool = false
     var pendingConsentScope: HealthExportConsentScope?
+    var showsMoreHealthDataCard: Bool = false
     var currentPeriod: Period = .today
     // Split storage so SwiftUI can fade only the category label while the
     // counter updates in place.
@@ -92,6 +94,8 @@ final class HomeViewModel {
     private let recentHistoryProvider: @MainActor () -> [HomeHistorySnapshot]
     private let consentPreflight: @MainActor (ExportRequest) async -> [HealthExportConsentScope]
     private let acceptConsent: @MainActor (HealthExportConsentScope) async -> Bool
+    private let healthReadRequestStatus: @MainActor (Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus
+    private let requestHealthReadAccess: @MainActor (Set<HKObjectType>) async throws -> Void
     private let clock: @MainActor () -> Date
     private let calendar: Calendar
     private var pendingSinkOverride: Set<String>?
@@ -104,6 +108,8 @@ final class HomeViewModel {
         recentHistory: @escaping @MainActor () -> [HomeHistorySnapshot] = { [] },
         consentPreflight: @escaping @MainActor (ExportRequest) async -> [HealthExportConsentScope] = { _ in [] },
         acceptConsent: @escaping @MainActor (HealthExportConsentScope) async -> Bool = { _ in true },
+        healthReadRequestStatus: @escaping @MainActor (Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus = { _ in .unnecessary },
+        requestHealthReadAccess: @escaping @MainActor (Set<HKObjectType>) async throws -> Void = { _ in },
         clock: @escaping @MainActor () -> Date = { Date() },
         calendar: Calendar = .current,
         initialPeriod: Period = .today
@@ -114,6 +120,8 @@ final class HomeViewModel {
         self.recentHistoryProvider = recentHistory
         self.consentPreflight = consentPreflight
         self.acceptConsent = acceptConsent
+        self.healthReadRequestStatus = healthReadRequestStatus
+        self.requestHealthReadAccess = requestHealthReadAccess
         self.clock = clock
         self.calendar = calendar
         self.currentPeriod = initialPeriod
@@ -144,8 +152,35 @@ final class HomeViewModel {
             acceptConsent: { scope in
                 await container.acceptConsentIfCurrent(scope)
             },
+            healthReadRequestStatus: { types in
+                try await container.healthStore.statusForAuthorizationRequest(read: types)
+            },
+            requestHealthReadAccess: { types in
+                try await container.healthStore.requestAuthorization(toShare: nil, read: types)
+            },
             initialPeriod: Period(storageKey: container.preferences.selectedPeriod)
         )
+    }
+
+    func refreshHealthReadAccess(onboardingCompleted: Bool) async {
+        let types = HealthReadTypes.types(for: enabledCategoryIdsProvider())
+        guard onboardingCompleted, !types.isEmpty else {
+            showsMoreHealthDataCard = false
+            return
+        }
+        do {
+            showsMoreHealthDataCard = try await healthReadRequestStatus(types) == .shouldRequest
+        } catch {
+            showsMoreHealthDataCard = false
+        }
+    }
+
+    func reviewHealthAccess() async {
+        let types = HealthReadTypes.types(for: enabledCategoryIdsProvider())
+        if !types.isEmpty {
+            try? await requestHealthReadAccess(types)
+        }
+        await refreshHealthReadAccess(onboardingCompleted: true)
     }
 
     func refreshSessionExpired() {
@@ -253,6 +288,10 @@ final class HomeViewModel {
         case "vo2_max": return "VO2 max"
         case "sleep": return "sleep"
         case "body_mass": return "body mass"
+        case "basal_energy": return "resting energy"
+        case "time_in_daylight": return "time in daylight"
+        case "sleep_heart_rate": return "sleeping heart rate"
+        case "body_composition": return "body composition"
         case "state_of_mind": return "state of mind"
         case "workouts": return "workouts"
         case "nutrition": return "nutrition"
