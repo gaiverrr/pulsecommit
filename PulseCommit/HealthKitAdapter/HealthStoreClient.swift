@@ -223,15 +223,20 @@ public final class HealthStoreClient: HealthStoreAuthorizing, HealthHistoryDateP
                 quantitySamplePredicate: predicate,
                 options: .cumulativeSum
             ) { _, statistics, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                    return
-                }
-                let value = statistics?.sumQuantity()?.doubleValue(for: unit)
-                continuation.resume(returning: value)
+                continuation.resume(with: Result {
+                    try Self.statisticsResult(statistics?.sumQuantity()?.doubleValue(for: unit), error: error, noData: nil)
+                })
             }
             self.store.execute(query)
         }
+    }
+
+    static func statisticsResult<Value>(_ value: Value, error: Error?, noData: Value) throws -> Value {
+        guard let error else { return value }
+        if (error as? HKError)?.code == .errorNoData { return noData }
+        let nsError = error as NSError
+        if nsError.domain == HKErrorDomain, nsError.code == HKError.Code.errorNoData.rawValue { return noData }
+        throw error
     }
 
     public func statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus {
@@ -249,19 +254,11 @@ public final class HealthStoreClient: HealthStoreAuthorizing, HealthHistoryDateP
                 quantitySamplePredicate: predicate,
                 options: [.cumulativeSum, .separateBySource]
             ) { _, statistics, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                    return
-                }
-                guard let statistics else {
-                    continuation.resume(returning: [])
-                    return
-                }
-                let sums = (statistics.sources ?? []).compactMap { source -> SourceSum? in
-                    guard let value = statistics.sumQuantity(for: source)?.doubleValue(for: unit) else { return nil }
+                let sums = (statistics?.sources ?? []).compactMap { source -> SourceSum? in
+                    guard let value = statistics?.sumQuantity(for: source)?.doubleValue(for: unit) else { return nil }
                     return SourceSum(name: source.name, bundleIdentifier: source.bundleIdentifier, value: value)
                 }
-                continuation.resume(returning: sums)
+                continuation.resume(with: Result { try Self.statisticsResult(sums, error: error, noData: []) })
             }
             self.store.execute(query)
         }

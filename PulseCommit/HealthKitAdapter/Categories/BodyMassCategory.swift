@@ -7,7 +7,7 @@ public final class BodyMassCategory: HealthCategory {
     public let displayName = "Body Mass"
 
     private let store: any HealthStoreAuthorizing
-    private let timezone: TimeZone
+    let timezone: TimeZone
     private let history: (any HealthHistoryDateProviding)?
     private static let type = HKQuantityType.quantityType(forIdentifier: .bodyMass)!
 

@@ -11,8 +11,8 @@ public final class VO2MaxCategory: HealthCategory {
     static let lookbackDays = 28
     private static let fragmentUnit = "ml/kg·min"
 
-    private let timezone: TimeZone
-    private let historyProvider: (any HealthHistoryDateProviding)?
+    let timezone: TimeZone
+    let historyProvider: (any HealthHistoryDateProviding)?
     private let fetchSamples: SampleFetcher
 
     public convenience init(store: any HealthStoreAuthorizing, timezone: TimeZone = .current) {
@@ -72,9 +72,7 @@ public final class VO2MaxCategory: HealthCategory {
 
     private func lookbackSamples(before from: Date) async throws -> (samples: [QuantitySampleDTO], boundary: Date?) {
         let boundary = try await historyProvider?.earliestAuthorizedSampleDate(for: HKQuantityType(.vo2Max))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timezone
-        let windowStart = calendar.date(byAdding: .day, value: -Self.lookbackDays, to: calendar.startOfDay(for: from))!
+        let windowStart = DateBucketing.startOfDay(byAdding: -Self.lookbackDays, to: from, in: timezone)
         let start = max(windowStart, boundary ?? windowStart)
         guard start < from else { return ([], boundary) }
         return (try await fetchSamples(start, from), boundary)
@@ -93,7 +91,7 @@ public final class VO2MaxCategory: HealthCategory {
         return DateBucketing.days(from: from, to: to, in: timezone).compactMap { day in
             let nextDay = calendar.date(byAdding: .day, value: 1, to: day.dayStart)!
             let dayEnd = min(nextDay, to)
-            let lookbackStart = calendar.date(byAdding: .day, value: -lookbackDays, to: day.dayStart)!
+            let lookbackStart = DateBucketing.startOfDay(byAdding: -lookbackDays, to: day.dayStart, in: timezone)
             let windowStart = max(lookbackStart, boundary ?? lookbackStart)
 
             var metrics: [String: MetricValue] = [:]
@@ -105,7 +103,7 @@ public final class VO2MaxCategory: HealthCategory {
             if let latest = window.max(by: { $0.startDate < $1.startDate }) {
                 metrics["latest_value"] = .double(roundedTenth(latest.value))
                 metrics["latest_measured_at"] = .string(iso8601.string(from: latest.startDate))
-                let age = calendar.dateComponents([.day], from: calendar.startOfDay(for: latest.startDate), to: day.dayStart).day ?? 0
+                let age = DateBucketing.calendarDays(from: latest.startDate, to: day.dayStart, in: timezone)
                 metrics["latest_age_days"] = .int(age)
                 if let boundary, boundary > lookbackStart {
                     metrics["latest_history_limited"] = .int(1)

@@ -111,6 +111,16 @@ final class BasalEnergyCategoryTests: XCTestCase {
         XCTAssertNil(fragment.sourceTotals)
     }
 
+    func test_bySourceCancellation_isRethrown() async {
+        let store = PerDayStatisticsHealthStore(totals: [1600], sourceSumsError: CancellationError())
+        do {
+            _ = try await ActiveEnergyCategory(store: store).fetchSummarySamples(from: from, to: to)
+            XCTFail("cancellation was swallowed")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
     func test_bySourceNoDataError_keepsTotal() async throws {
         let noData = NSError(domain: HKErrorDomain, code: HKError.Code.errorNoData.rawValue)
         let store = PerDayStatisticsHealthStore(totals: [1600], sourceSumsError: noData)

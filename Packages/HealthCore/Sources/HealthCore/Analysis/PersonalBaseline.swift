@@ -74,7 +74,7 @@ public enum PersonalBaseline {
         }
         return current.keys.sorted().map { day in
             let daySamples = current[day]!
-            let windowStart = calendar.date(byAdding: .day, value: -windowDays, to: day)!
+            let windowStart = DateBucketing.startOfDay(byAdding: -windowDays, to: day, in: timezone)
             let clampedStart = max(windowStart, boundary ?? windowStart)
             let previous = Dictionary(grouping: valid.filter { $0.startDate >= clampedStart && $0.startDate < day }) {
                 calendar.startOfDay(for: $0.startDate)
@@ -116,7 +116,7 @@ public enum PersonalBaseline {
     public static func lookbackRange(from: Date, timezone: TimeZone, boundary: Date?) -> Range<Date>? {
         let calendar = calendar(in: timezone)
         let end = calendar.startOfDay(for: from)
-        let windowStart = calendar.date(byAdding: .day, value: -windowDays, to: end)!
+        let windowStart = DateBucketing.startOfDay(byAdding: -windowDays, to: end, in: timezone)
         let start = max(windowStart, boundary ?? windowStart)
         return start < end ? start ..< end : nil
     }
@@ -138,6 +138,8 @@ public enum PersonalBaseline {
                 lookback = try await fetch(range.lowerBound, range.upperBound)
             }
             return build(lookback + daySamples, limit)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             return removingBaseline(build(daySamples, nil))
         }

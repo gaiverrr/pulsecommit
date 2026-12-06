@@ -142,7 +142,7 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
                 let workouts = try await fetchWorkouts(store, predicate)
                 let mapped = workouts.map { (workout: $0, dto: HKWorkoutMapping.map($0)) }
                 self?.recordUnenriched(mapped.map { AutomaticWorkoutCandidate(id: $0.workout.uuid, workout: $0.dto) })
-                let enriched = await enrichment.applyingHeartRateFallback(mapped)
+                let enriched = try await enrichment.applyingHeartRateFallback(mapped)
                 self?.finish(.success(zip(workouts, enriched).map {
                     AutomaticWorkoutCandidate(id: $0.uuid, workout: $1)
                 }))
