@@ -110,9 +110,9 @@ final class PreferencesStore {
         set {
             let oldValue = enabledCategoryIds
             if newValue != oldValue {
-                noteAutomaticWorkoutConfigurationChange()
                 consentStore?.reset()
                 if newValue.contains("workouts") != oldValue.contains("workouts") {
+                    noteAutomaticWorkoutConfigurationChange()
                     invalidateAutomaticWorkoutDelivery()
                 }
             }
