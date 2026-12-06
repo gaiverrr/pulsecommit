@@ -90,7 +90,8 @@ A new data type becomes a new category when it is a separate kind of health data
   - `latest_value`: the sample with the greatest `startDate`, rounded to 0.1.
   - `latest_measured_at`: that sample's `startDate`, ISO 8601 UTC.
   - `latest_age_days`: whole local calendar days between the local day of `latest_measured_at` and `d`; `0` when measured that day.
-  - `latest_history_limited: true` only when `boundary > startOfDay(d) - 28 days`; absent otherwise.
+  - `latest_history_limited: 1` (int) only when `boundary > startOfDay(d) - 28 days`; absent otherwise. It is an int flag because `MetricValue` and the MCP `ValueType` have no boolean.
+- The lookback is a separate query from the `[from, to)` day query and fails soft: if it or the boundary lookup throws, only the `latest_*` keys are dropped; `value` and the category stay.
 - No sample in the window: no `latest_*` keys; with no `value` either, the day has no `vo2_max` fragment, as today.
 - Produced only on the summary-sample path: `fetchSummarySamples` reads the clamped window and returns one synthetic summary sample per day with `startDate = endDate = startOfDay(d)`, carrying the finished fragment. Static helper: `VO2MaxCategory.summarySamples(_ samples: [QuantitySampleDTO], from:to:timezone:boundary:)`. `summarize` on raw samples keeps today's output exactly.
 - `samples/vo2_max.json` still holds only samples from `[from, to)`; lookback samples never reach any samples file or `latest_sample_at` (section 2).
@@ -192,7 +193,7 @@ Issue A1 adds a copy helper on `WorkoutDTO` that returns a new value with select
 
 - Sessions from `SleepCategory.fetchSummarySamples(from:to:)` (24 h lookback, 3 h gap rule, dated by `sleepEnd`). Heart rate is queried only within each session's `[sleepStart, sleepEnd]`, any source.
 - A heart-rate sample counts if its original `startDate` lies inside an asleep stage interval (core, deep, REM, unspecified) of one of those sessions. Each sample counts once, even when overlapping stage samples from several sleep sources cover it. All sessions ending on the day count, naps included, as for respiratory rate.
-- Keys: `min` (int, rounded), `avg` (int, rounded mean), `sample_count`, `min_at` (original `startDate` of the lowest sample, earliest on ties, ISO 8601 UTC, computed before any re-dating). Unit `bpm`. Fewer than 3 samples: no fragment.
+- Keys: `min` (int, rounded), `avg` (int, rounded mean), `sample_count`, `min_at` (original `startDate` of the lowest sample, earliest on ties, ISO 8601 UTC, computed before any re-dating). Unit `bpm`, deliberately the same string as `resting_heart_rate` (not `heart_rate`'s `count/min`). Fewer than 3 samples: no fragment.
 - Output: one synthetic summary sample per wake day with `startDate = endDate = sleepEnd` of that day's latest session, carrying the finished fragment, like `WristTemperatureSummarySample`. Static helper: `SleepHeartRateCategory.summarySamples(rates: [QuantitySampleDTO], sessions: [SleepSessionSample]) -> [any SampleDTO]`.
 - No raw samples file (`fetch` returns `[]`): the inputs are already in `samples/heart_rate.json` when Heart Rate is on.
 
@@ -212,7 +213,8 @@ Shared `PersonalBaseline` in `Packages/HealthCore/Sources/HealthCore/Analysis/`.
 
 - Mean for heart values keeps one method with wrist temperature; median for weight because one mistyped entry or another person on the scale would move a mean of 3 to 10 values a lot.
 - `deviation_*` = unrounded daily value minus unrounded baseline, then rounded. Days are local days by `startDate`, as today. All sources count.
-- Present on every day with a value: `baseline_days` (days in the clamped window with a value), `baseline_window_days` (`28`), `baseline_minimum_days`, `baseline_method`; `baseline_history_limited: true` when the iOS 27 boundary is later than `startOfDay(d) - 28 days`. `baseline_*`/`deviation_*` only when `baseline_days >= baseline_minimum_days`. `baseline_days` counts calendar days by sample start, while wrist temperature's `baseline_nights` counts wake-dated nights.
+- Present on every day with a value: `baseline_days` (days in the clamped window with a value), `baseline_window_days` (`28`), `baseline_minimum_days`, `baseline_method`; `baseline_history_limited: 1` (int flag, no boolean exists in `MetricValue`) only when the iOS 27 boundary is later than `startOfDay(d) - 28 days`, absent otherwise. `baseline_*`/`deviation_*` only when `baseline_days >= baseline_minimum_days`. `baseline_days` counts calendar days by sample start, while wrist temperature's `baseline_nights` counts wake-dated nights.
+- The lookback is a separate query from the `[from, to)` day query and fails soft: if it or the boundary lookup throws, only the baseline keys (`baseline_*`, `deviation_*`) are dropped; the day's `value`/`avg`, `measured_at` and the category stay.
 - `body_mass.measured_at`: `startDate` of the sample that gives `value`, ISO 8601 UTC.
 - Produced only on the summary-sample path: one synthetic summary sample per day with `startDate = endDate = startOfDay(d)` carrying the fragment. `summarize` on raw samples produces exactly today's keys. Static helpers: `RestingHeartRateCategory.summarySamples(_:from:to:timezone:boundary:)`, `HRVCategory.summarySamples(...)`, `BodyMassCategory.summarySamples(...)`, each taking `[QuantitySampleDTO]` including the lookback.
 - `samples/*.json` still hold only `[from, to)`; lookback samples never reach a samples file or `latest_sample_at`.
@@ -267,21 +269,21 @@ Workout lines in the daily summary and Telegram, after the existing title and ti
 - Automatic workout messages: the setter calls `invalidateAutomaticWorkoutDelivery()` only when `workouts` is added or removed. Turning `basal_energy` or any other non-workout category on or off no longer switches the finished-workout messages off, because their content does not depend on those categories. The configuration revision still increments on every change so in-flight resolutions recheck. The existing `test_topicCategoryMasterAndResetInvalidationsImmediatelyStopRegistration` still holds (it removes `workouts`); a new test covers adding a non-workout category with messages staying on.
 - New categories are not enabled by a migration: a write would reset every destination's consent and break the next unattended run.
 - README and release notes say: "New categories are off after the update. Turning one on asks again before the next export to each destination. Finished-workout messages stay on."
-- `PrivacyView` "Reset is in your hands" body changes its first sentence to: "Changing a destination or turning a category on or off requires consent again for each destination. Finished-workout messages stay on unless you turn Workouts off."
+- `PrivacyView` "Reset is in your hands" body changes its first sentence to: "Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them."
 
 ### 5.2 HealthKit read authorization
 
 - New `PulseCommit/HealthKitAdapter/HealthReadTypes.swift`: `types(for categoryID: String) -> Set<HKObjectType>` and `all() -> Set<HKObjectType>`, with the iOS 18 guard for effort types. `HealthAuthorizationView.readTypes()` returns `all()`. `CategoriesView.toggle` requests `types(for:)` whenever a category is turned on.
 - Workouts gains `heartRateRecoveryOneMinute` and, on iOS 18+, both effort types. Upgraded users see a Home card when onboarding is complete and `statusForAuthorizationRequest(read: union of types for enabled categories)` is `.shouldRequest`. Verbatim:
   - Title: `More Health data available`
-  - Body: `This version can also read workout effort and 1-minute heart rate recovery for the Workouts category. Apple Health lists each type so you can allow or skip it.`
+  - Body: `This version can read more workout data for the Workouts category.` (one string on every iOS version)
   - Button: `Review Health access`
   - The card disappears once the status is `.unnecessary` (any answer, including "skip"). No prompt at launch, during an export, or in a Shortcuts or background run.
 - Until the user answers, those types return no samples [I] and the fields are omitted. Every new query inside an existing category fails soft: an error or empty result omits that field, never marks the category unavailable, never fails the run.
-- `HealthStoreAuthorizing` gains:
+- `HealthStoreAuthorizing` gains two methods:
   - `statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus`
   - `cumulativeSumsBySource(of: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> [SourceSum]` with `SourceSum { name: String, bundleIdentifier: String, value: Double }`
-  - `earliestAuthorizedSampleDate(for type: HKObjectType) async -> Date?`: `nil` before iOS 27, on error, and when HealthKit omits the type.
+- `HealthHistoryDateProviding` (already implemented by `HealthStoreClient`) gains `earliestAuthorizedSampleDate(for type: HKObjectType) async throws -> Date?`, built on the existing `earliestAuthorizedSampleDates(for:)`: `nil` means not limited or pre-iOS 27; errors are thrown and callers treat them as in 4.3 and 4.10. No duplicate on `HealthStoreAuthorizing`. `DefaultRegistryFactory` passes the provider to the categories that clamp (C, D, G).
 
 ### 5.3 Export consent text
 
@@ -300,6 +302,7 @@ Workout lines in the daily summary and Telegram, after the existing title and ti
 
 - `docs/legal/privacy-policy.md`, webhook paragraph: the workout list becomes "type, source app or device, start and end time, duration, elapsed and moving time, distance, pace, energy, average and maximum heart rate, effort, 1-minute heart rate recovery, heart-rate zones, laps and segments", plus "per-source energy totals".
 - Same file, automatic-message paragraph: "average and maximum heart rate" becomes "average and maximum heart rate (from the workout, or from heart-rate readings recorded during it when the workout has none)", and "recorded duration" becomes "recorded duration, elapsed and moving time". `AutomaticWorkoutDisclosure.fields` gets the same two clarifications; neither version changes (5.4).
+- Same file, "How to revoke" (line 42): the second sentence becomes "Replacing the Telegram bot token, changing the chat or topic, turning the Workouts category off, or using Reset all data also disables automatic workout delivery. Turning other categories on or off does not." The hosted policy PR carries the same change.
 - `PrivacyView`: the sentence in 5.1. Its other paragraphs list no workout fields and stay.
 - `NSHealthShareUsageDescription` (`project.yml`): the second sentence becomes "If you separately turn on finished-workout messages, it also reads recently saved workouts and their heart-rate readings in the background and sends one text summary to the Telegram chat and optional topic you approve." The first sentence already covers new categories ("data you select").
 - The hosted policy at pulsecommit.app/privacy is a separate pulsecommit-web PR and needs the owner's explicit authorization to publish.
@@ -312,7 +315,7 @@ The 2026-09-23 owner rule stops the whole export when iOS 27 positively reports 
 
 - D1: the baseline and VO2 carry-forward lookbacks add no coverage requirement. Required start for `resting_heart_rate`, `hrv_sdnn`, `vo2_max` and `body_mass` stays `from`. The lookback query starts at `max(startOfDay(from) - 28 days, earliestAuthorizedSampleDate(for: type))`, as `HKHealthStore.h` recommends. Minimums apply to the clamped window, `baseline_days` reports the real count, and `baseline_history_limited` / `latest_history_limited` say when the window was cut.
 - D2: `heartRateRecoveryOneMinute`, `workoutEffortScore` and `estimatedWorkoutEffortScore` are never coverage requirements; their queries are clamped to the boundary; the field is absent when nothing is found.
-- Wrist temperature keeps its existing 29-day requirement; aligning it with D1 is out of scope.
+- Wrist temperature keeps its existing 29-day coverage stop, which is inconsistent with D1. Aligning it is out of scope for 1.1; a follow-up issue is to be filed.
 
 ### 6.2 Required starts in 1.1
 
@@ -337,11 +340,11 @@ The 2026-09-23 owner rule stops the whole export when iOS 27 positively reports 
 ### 7.1 `mcp/src/schema/catalog.ts`
 
 - New aggregation `last` (the value of the latest day in the bucket), next to `sum`, `mean`, `max`, `min`; add `min` and `last` helpers.
-- `CATALOG`: `basal_energy.total` (kcal, sum); `time_in_daylight.total` (min, sum); `sleep_heart_rate` (`wakeDated: true`): `min` (bpm, min), `avg` (bpm, mean), `sample_count` (count, mean), `min_at` (timestamp); `body_composition`: `body_fat_percent` (%, mean), `lean_mass_kg` (kg, mean), both `*_measured_at` (timestamp); `resting_heart_rate`: `baseline_bpm`, `deviation_bpm` (bpm, mean), `baseline_days`, `baseline_window_days`, `baseline_minimum_days` (days, mean), `baseline_method` (text), `baseline_history_limited` (text, boolean shown as is); the same for `hrv_sdnn` (ms) and `body_mass` (kg) plus `body_mass.measured_at` (timestamp); `vo2_max`: `latest_value` (ml/kg·min, last), `latest_measured_at` (timestamp), `latest_age_days` (days, last), `latest_history_limited`.
+- `CATALOG`: `basal_energy.total` (kcal, sum); `time_in_daylight.total` (min, sum); `sleep_heart_rate` (`wakeDated: true`): `min` (bpm, min), `avg` (bpm, mean), `sample_count` (count, mean), `min_at` (timestamp); `body_composition`: `body_fat_percent` (%, mean), `lean_mass_kg` (kg, mean), both `*_measured_at` (timestamp); `resting_heart_rate`: `baseline_bpm`, `deviation_bpm` (bpm, mean), `baseline_days`, `baseline_window_days`, `baseline_minimum_days` (days, mean), `baseline_method` (text), `baseline_history_limited` (int flag `1`, no unit, aggregation max); the same for `hrv_sdnn` (ms) and `body_mass` (kg) plus `body_mass.measured_at` (timestamp); `vo2_max`: `latest_value` (ml/kg·min, last), `latest_measured_at` (timestamp), `latest_age_days` (days, last), `latest_history_limited` (int flag `1`, no unit, aggregation max).
 - `SAMPLE_CATALOG`: `basal_energy` (kcal, additive), `time_in_daylight` (min, additive), `body_composition` (not additive; `subUnits`: `body_fat` = `fraction`, `lean_mass` = `kg`).
 - `list_workouts` and `get_day` workout columns add `source_name` and `moving_min` (`moving_seconds / 60` rounded to the nearest integer, like `duration_minutes`). `get_workout` adds `source` (name and bundle id), `elapsed` and `moving` (seconds, with `moving_time_method`), `heart_rate.method`, `heart_rate.sample_count`, `effort` (score, kind), `heart_rate_recovery_one_minute_bpm`.
 - `get_day` adds a `source_totals` table (`category`, `source_name`, `source_bundle_id`, `total`, unit per category, `deduplicated`) with the meaning sentence of 4.5.
-- Schema resource: use `vo2_max.value` for trends, `latest_value` repeats an older measurement; baselines are Pulse Commit's arithmetic, not Apple's; `*_history_limited` means the window was cut by limited Health history.
+- Schema resource: use `vo2_max.value` for trends, `latest_value` repeats an older measurement; baselines are Pulse Commit's arithmetic, not Apple's; `*_history_limited` is `1` when the window was cut by limited Health history and absent otherwise.
 
 ### 7.2 Fixtures
 
@@ -370,7 +373,7 @@ Order: A1, then A2 and B to G in parallel (B to G need only A1), then H. Every i
 
 ### A1 - HealthCore and protocol contracts
 
-- Scope: `SummaryFragment.sourceTotals` and the top-level `source_totals` serializer (4.5); `WorkoutDTO` new fields, explicit `CodingKeys`, both payloads with `encodeIfPresent`, copy helper (4.5a); the three `HealthStoreAuthorizing` methods with live implementations (5.2); `fetchCumulativeTotalsBySource`.
+- Scope: `SummaryFragment.sourceTotals` and the top-level `source_totals` serializer (4.5); `WorkoutDTO` new fields, explicit `CodingKeys`, both payloads with `encodeIfPresent`, copy helper (4.5a); the two `HealthStoreAuthorizing` methods with live implementations and `HealthHistoryDateProviding.earliestAuthorizedSampleDate(for:)` (5.2); `fetchCumulativeTotalsBySource`.
 - Files: `SummaryFragment.swift`, `SummaryJSONSerializer.swift`, `WorkoutDTO.swift`, `WorkoutFilesSerializer.swift`, `HealthStoreAuthorizing.swift`, `HealthStoreClient.swift` (methods only), `HKQuantitySampleMapping.swift`, and every fake: `PulseCommitTests/PlanSmokeTests/FakeHealthStore.swift`, `StepsCategoryDeduplicationTests.swift`, `QuantityCategorySummarizationTests.swift`, `AutomaticWorkoutHealthSourceTests.swift`.
 - Tests: `source_totals` shape, order, cap, `omitted_sources`, `deduplicated`, absence; workout payloads with all new fields and with none (none is byte-identical to today); samples/workouts.json keys; "copy keeps every unspecified field"; by-source helper DTO shape.
 - Out of scope: categories, text, read types, coverage, consent.
@@ -449,6 +452,8 @@ Each ships with the stated default; the owner's iPhone and Watch confirm or adju
 4. Effort query (4.7): a rated and an unrated Watch strength workout; whether the UUID predicate or the fallback is needed.
 5. Recovery sample timing (4.8): an outdoor run or walk.
 6. Undetermined read types after the upgrade and the Home card showing and clearing (5.2).
+
+Known inconsistency, not a device check: wrist temperature still stops the export with its 29-day coverage requirement while D1 makes the other lookbacks best effort. Follow-up issue to be filed.
 
 ## 11. What was not verified
 
