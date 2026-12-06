@@ -45,6 +45,7 @@ private struct SummaryPayload: Encodable {
         case metrics
         case workouts
         case stateOfMind = "state_of_mind"
+        case sourceTotals = "source_totals"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -66,6 +67,58 @@ private struct SummaryPayload: Encodable {
 
         try c.encode(snapshot.workouts.map(WorkoutPayload.init), forKey: .workouts)
         try c.encode(snapshot.stateOfMind.map(StateOfMindPayload.init), forKey: .stateOfMind)
+
+        var sourceTotals: [String: SourceTotalsPayload] = [:]
+        for (categoryID, fragment) in snapshot.summaries {
+            guard let totals = fragment.sourceTotals else { continue }
+            let ranked = RankedSourceTotals(totals)
+            guard !ranked.isEmpty else { continue }
+            sourceTotals[categoryID] = SourceTotalsPayload(unit: fragment.unit, ranked: ranked)
+        }
+        if !sourceTotals.isEmpty {
+            try c.encode(sourceTotals, forKey: .sourceTotals)
+        }
+    }
+}
+
+private struct SourceTotalsPayload: Encodable {
+    let unit: String?
+    let ranked: RankedSourceTotals
+
+    enum CodingKeys: String, CodingKey {
+        case unit
+        case deduplicated
+        case sources
+        case omittedSources = "omitted_sources"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(unit, forKey: .unit)
+        try c.encode(false, forKey: .deduplicated)
+        try c.encode(ranked.sources.map(SourceTotalEntryPayload.init), forKey: .sources)
+        if ranked.omittedSources > 0 {
+            try c.encode(ranked.omittedSources, forKey: .omittedSources)
+        }
+    }
+}
+
+private struct SourceTotalEntryPayload: Encodable {
+    let entry: SourceTotal
+
+    init(_ entry: SourceTotal) { self.entry = entry }
+
+    enum CodingKeys: String, CodingKey {
+        case sourceName = "source_name"
+        case sourceBundleID = "source_bundle_id"
+        case total
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(entry.sourceName, forKey: .sourceName)
+        try c.encode(entry.sourceBundleID, forKey: .sourceBundleID)
+        try c.encode(Int(entry.total), forKey: .total)
     }
 }
 
@@ -105,6 +158,16 @@ private struct WorkoutPayload: Encodable {
         case heartRateZones = "heart_rate_zones"
         case recordedIntervals = "recorded_intervals"
         case hasRoute = "has_route"
+        case sourceName = "source_name"
+        case sourceBundleID = "source_bundle_id"
+        case elapsedSeconds = "elapsed_seconds"
+        case movingSeconds = "moving_seconds"
+        case movingTimeMethod = "moving_time_method"
+        case heartRateMethod = "heart_rate_method"
+        case heartRateSampleCount = "heart_rate_sample_count"
+        case effortScore = "effort_score"
+        case effortScoreKind = "effort_score_kind"
+        case heartRateRecoveryOneMinuteBPM = "heart_rate_recovery_one_minute_bpm"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -125,6 +188,16 @@ private struct WorkoutPayload: Encodable {
         try c.encodeIfPresent(workout.heartRateZones, forKey: .heartRateZones)
         try c.encodeIfPresent(workout.recordedIntervals, forKey: .recordedIntervals)
         try c.encode(workout.hasRoute, forKey: .hasRoute)
+        try c.encodeIfPresent(workout.sourceName, forKey: .sourceName)
+        try c.encodeIfPresent(workout.sourceBundleID, forKey: .sourceBundleID)
+        try c.encodeIfPresent(workout.elapsedSeconds, forKey: .elapsedSeconds)
+        try c.encodeIfPresent(workout.movingSeconds, forKey: .movingSeconds)
+        try c.encodeIfPresent(workout.movingTimeMethod?.rawValue, forKey: .movingTimeMethod)
+        try c.encodeIfPresent(workout.heartRateMethod?.rawValue, forKey: .heartRateMethod)
+        try c.encodeIfPresent(workout.heartRateSampleCount, forKey: .heartRateSampleCount)
+        try c.encodeIfPresent(workout.effortScore, forKey: .effortScore)
+        try c.encodeIfPresent(workout.effortScoreKind?.rawValue, forKey: .effortScoreKind)
+        try c.encodeIfPresent(workout.heartRateRecoveryOneMinuteBPM, forKey: .heartRateRecoveryOneMinuteBPM)
     }
 
     private func roundToSixPlaces(_ value: Double) -> Double {

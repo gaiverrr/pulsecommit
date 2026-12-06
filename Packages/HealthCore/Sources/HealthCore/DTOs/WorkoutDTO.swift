@@ -153,6 +153,57 @@ public struct WorkoutDTO: Codable, Equatable, Hashable, Sendable {
     public let durationSeconds: Double?
     public let distanceMeters: Double?
     public let recordedIntervals: [WorkoutRecordedIntervalDTO]?
+    public let sourceName: String?
+    public let sourceBundleID: String?
+    public let elapsedSeconds: Double?
+    public let movingSeconds: Double?
+    public let movingTimeMethod: MovingTimeMethod?
+    public let heartRateMethod: HeartRateMethod?
+    public let heartRateSampleCount: Int?
+    public let effortScore: Double?
+    public let effortScoreKind: EffortScoreKind?
+    public let heartRateRecoveryOneMinuteBPM: Int?
+
+    public enum MovingTimeMethod: String, Codable, Hashable, Sendable {
+        case workoutEvents = "workout_events"
+    }
+
+    public enum HeartRateMethod: String, Codable, Hashable, Sendable {
+        case workoutStatistics = "workout_statistics"
+        case samplesInWindow = "samples_in_window"
+    }
+
+    public enum EffortScoreKind: String, Codable, Hashable, Sendable {
+        case rated
+        case estimated
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case type
+        case startDate
+        case endDate
+        case durationMinutes
+        case distanceKm
+        case activeEnergyKcal
+        case avgHeartRate
+        case maxHeartRate
+        case route
+        case heartRateZones
+        case durationSeconds
+        case distanceMeters
+        case recordedIntervals
+        case sourceName
+        case sourceBundleID = "sourceBundleId"
+        case elapsedSeconds
+        case movingSeconds
+        case movingTimeMethod
+        case heartRateMethod
+        case heartRateSampleCount
+        case effortScore
+        case effortScoreKind
+        case heartRateRecoveryOneMinuteBPM = "heartRateRecoveryOneMinuteBpm"
+    }
 
     public var hasRoute: Bool { !route.isEmpty }
 
@@ -198,7 +249,17 @@ public struct WorkoutDTO: Codable, Equatable, Hashable, Sendable {
         heartRateZones: WorkoutHeartRateZones? = nil,
         durationSeconds: Double? = nil,
         distanceMeters: Double? = nil,
-        recordedIntervals: [WorkoutRecordedIntervalDTO]? = nil
+        recordedIntervals: [WorkoutRecordedIntervalDTO]? = nil,
+        sourceName: String? = nil,
+        sourceBundleID: String? = nil,
+        elapsedSeconds: Double? = nil,
+        movingSeconds: Double? = nil,
+        movingTimeMethod: MovingTimeMethod? = nil,
+        heartRateMethod: HeartRateMethod? = nil,
+        heartRateSampleCount: Int? = nil,
+        effortScore: Double? = nil,
+        effortScoreKind: EffortScoreKind? = nil,
+        heartRateRecoveryOneMinuteBPM: Int? = nil
     ) {
         self.id = id
         self.type = type
@@ -214,5 +275,63 @@ public struct WorkoutDTO: Codable, Equatable, Hashable, Sendable {
         self.durationSeconds = durationSeconds
         self.distanceMeters = distanceMeters
         self.recordedIntervals = recordedIntervals
+        self.sourceName = sourceName
+        self.sourceBundleID = sourceBundleID
+        self.elapsedSeconds = elapsedSeconds
+        self.movingSeconds = movingSeconds
+        self.movingTimeMethod = movingTimeMethod
+        self.heartRateMethod = heartRateMethod
+        self.heartRateSampleCount = heartRateSampleCount
+        self.effortScore = effortScore
+        self.effortScoreKind = effortScoreKind
+        self.heartRateRecoveryOneMinuteBPM = heartRateRecoveryOneMinuteBPM
+    }
+
+    public func replacing(
+        distanceKm: Double?? = nil,
+        activeEnergyKcal: Double?? = nil,
+        avgHeartRate: Double?? = nil,
+        maxHeartRate: Double?? = nil,
+        heartRateZones: WorkoutHeartRateZones?? = nil,
+        durationSeconds: Double?? = nil,
+        distanceMeters: Double?? = nil,
+        recordedIntervals: [WorkoutRecordedIntervalDTO]?? = nil,
+        sourceName: String?? = nil,
+        sourceBundleID: String?? = nil,
+        elapsedSeconds: Double?? = nil,
+        movingSeconds: Double?? = nil,
+        movingTimeMethod: MovingTimeMethod?? = nil,
+        heartRateMethod: HeartRateMethod?? = nil,
+        heartRateSampleCount: Int?? = nil,
+        effortScore: Double?? = nil,
+        effortScoreKind: EffortScoreKind?? = nil,
+        heartRateRecoveryOneMinuteBPM: Int?? = nil
+    ) -> WorkoutDTO {
+        WorkoutDTO(
+            id: id,
+            type: type,
+            startDate: startDate,
+            endDate: endDate,
+            durationMinutes: durationMinutes,
+            distanceKm: distanceKm ?? self.distanceKm,
+            activeEnergyKcal: activeEnergyKcal ?? self.activeEnergyKcal,
+            avgHeartRate: avgHeartRate ?? self.avgHeartRate,
+            maxHeartRate: maxHeartRate ?? self.maxHeartRate,
+            route: route,
+            heartRateZones: heartRateZones ?? self.heartRateZones,
+            durationSeconds: durationSeconds ?? self.durationSeconds,
+            distanceMeters: distanceMeters ?? self.distanceMeters,
+            recordedIntervals: recordedIntervals ?? self.recordedIntervals,
+            sourceName: sourceName ?? self.sourceName,
+            sourceBundleID: sourceBundleID ?? self.sourceBundleID,
+            elapsedSeconds: elapsedSeconds ?? self.elapsedSeconds,
+            movingSeconds: movingSeconds ?? self.movingSeconds,
+            movingTimeMethod: movingTimeMethod ?? self.movingTimeMethod,
+            heartRateMethod: heartRateMethod ?? self.heartRateMethod,
+            heartRateSampleCount: heartRateSampleCount ?? self.heartRateSampleCount,
+            effortScore: effortScore ?? self.effortScore,
+            effortScoreKind: effortScoreKind ?? self.effortScoreKind,
+            heartRateRecoveryOneMinuteBPM: heartRateRecoveryOneMinuteBPM ?? self.heartRateRecoveryOneMinuteBPM
+        )
     }
 }
