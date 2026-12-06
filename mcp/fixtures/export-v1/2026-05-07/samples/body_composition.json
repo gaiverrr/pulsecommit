@@ -1,0 +1,15 @@
+{
+  "category" : "body_composition",
+  "samples" : [
+    {
+      "categoryId" : "body_composition.body_fat",
+      "endDate" : "2026-05-07T05:03:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.scale",
+      "sourceName" : "Fixture Scale",
+      "startDate" : "2026-05-07T05:03:00Z",
+      "unit" : "fraction",
+      "value" : 0.211
+    }
+  ],
+  "schema_version" : "1.0"
+}

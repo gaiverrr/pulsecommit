@@ -6,8 +6,13 @@
   "distance_meters" : 24500,
   "duration_minutes" : 60,
   "duration_seconds" : 3600,
+  "effort_score" : 5,
+  "effort_score_kind" : "estimated",
+  "elapsed_seconds" : 3600,
   "end_date" : "2026-05-06T16:00:00Z",
   "has_route" : false,
+  "heart_rate_method" : "samples_in_window",
+  "heart_rate_sample_count" : 120,
   "heart_rate_zones" : {
     "active_seconds" : 3600,
     "lower_bounds_bpm" : [
@@ -27,6 +32,8 @@
   },
   "id" : "00000000-0000-4000-8000-0000000000B2",
   "max_hr" : 168,
+  "moving_seconds" : 3300,
+  "moving_time_method" : "workout_events",
   "recorded_intervals" : [
     {
       "duration_seconds" : 1800,
@@ -42,6 +49,8 @@
     }
   ],
   "schema_version" : "1.0",
+  "source_bundle_id" : "app.pulsecommit.fixture.rideapp",
+  "source_name" : "Fixture Ride App",
   "start_date" : "2026-05-06T15:00:00Z",
   "type" : "indoor_cycling"
 }

@@ -14,6 +14,10 @@
       "stand_hours" : 0.6,
       "unit" : "mixed"
     },
+    "basal_energy" : {
+      "total" : 866,
+      "unit" : "kcal"
+    },
     "distance_walking_running" : {
       "total" : 4.3,
       "unit" : "km"
@@ -24,15 +28,60 @@
       "unit" : "count/min"
     },
     "resting_heart_rate" : {
+      "baseline_bpm" : 52.2,
+      "baseline_days" : 15,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
+      "deviation_bpm" : 0.8,
       "unit" : "bpm",
       "value" : 53
     },
     "steps" : {
       "total" : 6092,
       "unit" : "count"
+    },
+    "time_in_daylight" : {
+      "total" : 50,
+      "unit" : "min"
+    },
+    "vo2_max" : {
+      "latest_age_days" : 3,
+      "latest_measured_at" : "2026-05-10T06:40:00Z",
+      "latest_value" : 45.1,
+      "unit" : "ml/kg·min"
     }
   },
   "schema_version" : "1.0",
+  "source_totals" : {
+    "active_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 274
+        }
+      ],
+      "unit" : "kcal"
+    },
+    "basal_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 866
+        },
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.iphone",
+          "source_name" : "Fixture iPhone",
+          "total" : 85
+        }
+      ],
+      "unit" : "kcal"
+    }
+  },
   "state_of_mind" : [
 
   ],

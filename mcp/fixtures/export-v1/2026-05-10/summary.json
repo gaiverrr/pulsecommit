@@ -14,7 +14,19 @@
       "stand_hours" : 0.6,
       "unit" : "mixed"
     },
+    "basal_energy" : {
+      "total" : 866,
+      "unit" : "kcal"
+    },
     "body_mass" : {
+      "baseline_days" : 3,
+      "baseline_history_limited" : 1,
+      "baseline_kg" : 78.3,
+      "baseline_method" : "pulsecommit_median_of_previous_daily_values",
+      "baseline_minimum_days" : 3,
+      "baseline_window_days" : 28,
+      "deviation_kg" : -0.1,
+      "measured_at" : "2026-05-10T05:02:00Z",
       "unit" : "kg",
       "value" : 78.2
     },
@@ -23,12 +35,19 @@
       "unit" : "km"
     },
     "heart_rate" : {
-      "avg" : 75,
+      "avg" : 62,
       "max" : 83,
       "unit" : "count/min"
     },
     "hrv_sdnn" : {
       "avg" : 47,
+      "baseline_days" : 12,
+      "baseline_history_limited" : 1,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_ms" : 47.1,
+      "baseline_window_days" : 28,
+      "deviation_ms" : -0.1,
       "sample_count" : 3,
       "unit" : "ms"
     },
@@ -38,6 +57,13 @@
       "unit" : "breaths/min"
     },
     "resting_heart_rate" : {
+      "baseline_bpm" : 52.5,
+      "baseline_days" : 12,
+      "baseline_history_limited" : 1,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
+      "deviation_bpm" : -2.5,
       "unit" : "bpm",
       "value" : 50
     },
@@ -51,11 +77,22 @@
       "stage_rem" : 75,
       "unit" : "min"
     },
+    "sleep_heart_rate" : {
+      "avg" : 51,
+      "min" : 47,
+      "min_at" : "2026-05-09T23:35:00Z",
+      "sample_count" : 7,
+      "unit" : "bpm"
+    },
     "steps" : {
       "total" : 6458,
       "unit" : "count"
     },
     "vo2_max" : {
+      "latest_age_days" : 0,
+      "latest_history_limited" : 1,
+      "latest_measured_at" : "2026-05-10T06:40:00Z",
+      "latest_value" : 45.1,
       "unit" : "ml/kg·min",
       "value" : 45.1
     },
@@ -78,6 +115,35 @@
     }
   },
   "schema_version" : "1.0",
+  "source_totals" : {
+    "active_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 277
+        }
+      ],
+      "unit" : "kcal"
+    },
+    "basal_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 866
+        },
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.iphone",
+          "source_name" : "Fixture iPhone",
+          "total" : 82
+        }
+      ],
+      "unit" : "kcal"
+    }
+  },
   "state_of_mind" : [
 
   ],
@@ -91,10 +157,14 @@
       "avg_hr" : 118,
       "duration_minutes" : 45,
       "duration_seconds" : 2700,
+      "elapsed_seconds" : 2700,
       "end_date" : "2026-05-10T16:45:00Z",
       "has_route" : false,
+      "heart_rate_method" : "workout_statistics",
       "id" : "00000000-0000-4000-8000-0000000000C3",
       "max_hr" : 151,
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
       "start_date" : "2026-05-10T16:00:00Z",
       "type" : "traditional_strength_training"
     }

@@ -14,6 +14,10 @@
       "stand_hours" : 0.6,
       "unit" : "mixed"
     },
+    "basal_energy" : {
+      "total" : 872,
+      "unit" : "kcal"
+    },
     "distance_walking_running" : {
       "total" : 4.51,
       "unit" : "km"
@@ -25,6 +29,10 @@
     },
     "hrv_sdnn" : {
       "avg" : 45,
+      "baseline_days" : 5,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
       "sample_count" : 3,
       "unit" : "ms"
     },
@@ -34,6 +42,10 @@
       "unit" : "breaths/min"
     },
     "resting_heart_rate" : {
+      "baseline_days" : 5,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
       "unit" : "bpm",
       "value" : 55
     },
@@ -51,7 +63,14 @@
       "total" : 6312,
       "unit" : "count"
     },
+    "time_in_daylight" : {
+      "total" : 40,
+      "unit" : "min"
+    },
     "vo2_max" : {
+      "latest_age_days" : 0,
+      "latest_measured_at" : "2026-05-03T06:40:00Z",
+      "latest_value" : 44.6,
       "unit" : "ml/kg·min",
       "value" : 44.6
     },
@@ -74,6 +93,35 @@
     }
   },
   "schema_version" : "1.0",
+  "source_totals" : {
+    "active_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 294
+        },
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.jumpapp",
+          "source_name" : "Fixture Jump App",
+          "total" : 85
+        }
+      ],
+      "unit" : "kcal"
+    },
+    "basal_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 872
+        }
+      ],
+      "unit" : "kcal"
+    }
+  },
   "state_of_mind" : [
 
   ],
@@ -90,8 +138,13 @@
       "distance_meters" : 6200,
       "duration_minutes" : 38,
       "duration_seconds" : 2280,
+      "effort_score" : 6.5,
+      "effort_score_kind" : "rated",
+      "elapsed_seconds" : 2280,
       "end_date" : "2026-05-03T06:08:00Z",
       "has_route" : true,
+      "heart_rate_method" : "workout_statistics",
+      "heart_rate_recovery_one_minute_bpm" : 24,
       "id" : "00000000-0000-4000-8000-0000000000A1",
       "max_hr" : 174,
       "recorded_intervals" : [
@@ -132,6 +185,8 @@
           "start_date" : "2026-05-03T06:01:40Z"
         }
       ],
+      "source_bundle_id" : "app.pulsecommit.fixture.watch",
+      "source_name" : "Fixture Watch",
       "start_date" : "2026-05-03T05:30:00Z",
       "type" : "outdoor_run"
     }

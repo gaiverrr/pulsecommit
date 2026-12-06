@@ -14,15 +14,20 @@ final class DefaultRegistryFactoryTests: XCTestCase {
             "hrv_sdnn",
             "vo2_max",
             "active_energy",
+            "basal_energy",
             "activity_rings",
+            "time_in_daylight",
             "sleep",
             "respiratory_rate",
             "wrist_temperature",
+            "sleep_heart_rate",
             "workouts",
             "body_mass",
+            "body_composition",
             "state_of_mind",
             "nutrition"
         ])
+        XCTAssertEqual(registry.all.map(\.id), HealthReadTypes.categoryIds)
     }
 
     func test_make_passesTimezoneAndHistoryProviderToClampingCategories() async throws {
@@ -36,7 +41,8 @@ final class DefaultRegistryFactoryTests: XCTestCase {
         let weight = try XCTUnwrap(registry.category(withId: "body_mass") as? BodyMassCategory)
         let vo2 = try XCTUnwrap(registry.category(withId: "vo2_max") as? VO2MaxCategory)
 
-        XCTAssertEqual([resting.timezone, hrv.timezone, weight.timezone, vo2.timezone], [zone, zone, zone, zone])
+        let sleeping = try XCTUnwrap(registry.category(withId: "sleep_heart_rate") as? SleepHeartRateCategory)
+        XCTAssertEqual([resting.timezone, hrv.timezone, weight.timezone, vo2.timezone, sleeping.timezone], [zone, zone, zone, zone, zone])
         let restingBoundary = try await resting.historyBoundary()
         let hrvBoundary = try await hrv.historyBoundary()
         let weightBoundary = try await weight.historyBoundary()

@@ -36,8 +36,37 @@ final class MCPFixtureExportTests: XCTestCase {
     func test_everyRegistryCategoryHasSyntheticData() {
         let registry = DefaultRegistryFactory.make(store: NullStore(), timezone: MCPFixture.berlin)
         let dataset = MCPFixture.dataset()
-        for category in registry.all {
+        for category in registry.all where category.id != "sleep_heart_rate" {
             XCTAssertFalse(dataset.raw[category.id, default: []].isEmpty, category.id)
+        }
+        XCTAssertTrue(dataset.raw["sleep_heart_rate", default: []].isEmpty)
+    }
+
+    func test_fixtureCoversTheNewExportData() async throws {
+        let tree = try await MCPFixture.generate()
+        let summaries = try tree.filter { $0.key.hasSuffix("/summary.json") }
+            .mapValues { try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
+
+        let sourceTotals = summaries.values.compactMap { $0["source_totals"] as? [String: [String: Any]] }
+        XCTAssertTrue(sourceTotals.contains { ($0["active_energy"]?["sources"] as? [Any])?.count ?? 0 >= 2 })
+        XCTAssertTrue(sourceTotals.contains { ($0["basal_energy"]?["sources"] as? [Any])?.count ?? 0 >= 2 })
+        XCTAssertTrue(sourceTotals.contains { ($0["basal_energy"]?["sources"] as? [Any])?.count == 1 })
+        XCTAssertFalse(sourceTotals.contains { $0["time_in_daylight"] != nil })
+
+        let workouts = summaries.values.flatMap { $0["workouts"] as? [[String: Any]] ?? [] }
+        for workout in workouts {
+            XCTAssertEqual(workout["avg_hr"] != nil, workout["heart_rate_method"] != nil, "\(workout["id"] ?? "")")
+            XCTAssertNotNil(workout["source_name"])
+            XCTAssertNotNil(workout["elapsed_seconds"])
+        }
+        XCTAssertEqual(Set(workouts.compactMap { $0["heart_rate_method"] as? String }), ["workout_statistics", "samples_in_window"])
+        XCTAssertEqual(Set(workouts.compactMap { $0["effort_score_kind"] as? String }), ["rated", "estimated"])
+        XCTAssertTrue(workouts.contains { $0["moving_seconds"] != nil && $0["moving_time_method"] as? String == "workout_events" })
+        XCTAssertTrue(workouts.contains { $0["heart_rate_recovery_one_minute_bpm"] != nil })
+
+        let markdown = tree.filter { $0.key.hasSuffix("/summary.md") }.values.compactMap { String(data: $0, encoding: .utf8) }.joined()
+        for row in ["Per source (not additive)", "Resting energy", "Total energy", "Daylight", "28d baseline", "Sleeping HR", "Body fat", "Lean mass", "Source: Fixture Watch", "(samples in workout window)", "Effort: ", "HR recovery (1 min)", "Moving: "] {
+            XCTAssertTrue(markdown.contains(row), row)
         }
     }
 
@@ -223,6 +252,7 @@ private struct FixtureRun {
     let toDay: String?
     let generatedAt: String
     let unavailable: Set<String>
+    var historyBoundary: Date? = nil
 }
 
 private struct FixtureDataset {
@@ -240,8 +270,11 @@ private enum MCPFixture {
     static let watch = FixtureSource(name: "Fixture Watch", bundleID: "app.pulsecommit.fixture.watch")
     static let scale = FixtureSource(name: "Fixture Scale", bundleID: "app.pulsecommit.fixture.scale")
     static let foodLog = FixtureSource(name: "Fixture Food Log", bundleID: "app.pulsecommit.fixture.foodlog")
-    static let sourceNames: Set<String> = [phone.name, watch.name, scale.name, foodLog.name]
-    static let sourceBundleIDs: Set<String> = [phone.bundleID, watch.bundleID, scale.bundleID, foodLog.bundleID]
+    static let jumpApp = FixtureSource(name: "Fixture Jump App", bundleID: "app.pulsecommit.fixture.jumpapp")
+    static let rideApp = FixtureSource(name: "Fixture Ride App", bundleID: "app.pulsecommit.fixture.rideapp")
+    static let sources = [phone, watch, scale, foodLog, jumpApp, rideApp]
+    static let sourceNames = Set(sources.map(\.name))
+    static let sourceBundleIDs = Set(sources.map(\.bundleID))
     static let coordinateRange: ClosedRange<Double> = 0.01...0.03
 
     static let berlin = TimeZone(identifier: "Europe/Berlin")!
@@ -258,13 +291,26 @@ private enum MCPFixture {
         "active_energy": ["total"],
         "distance_walking_running": ["total"],
         "activity_rings": ["stand_hours", "exercise_minutes"],
+        "basal_energy": ["total"],
+        "time_in_daylight": ["total"],
         "heart_rate": ["avg", "max"],
-        "resting_heart_rate": ["value"],
-        "hrv_sdnn": ["avg", "sample_count"],
-        "vo2_max": ["value"],
+        "resting_heart_rate": [
+            "value", "baseline_bpm", "deviation_bpm", "baseline_days", "baseline_window_days",
+            "baseline_minimum_days", "baseline_method", "baseline_history_limited"
+        ],
+        "hrv_sdnn": [
+            "avg", "sample_count", "baseline_ms", "deviation_ms", "baseline_days", "baseline_window_days",
+            "baseline_minimum_days", "baseline_method", "baseline_history_limited"
+        ],
+        "vo2_max": ["value", "latest_value", "latest_measured_at", "latest_age_days", "latest_history_limited"],
+        "sleep_heart_rate": ["min", "avg", "sample_count", "min_at"],
         "respiratory_rate": ["sleep_avg", "sample_count"],
         "sleep": ["duration_minutes", "stage_deep", "stage_rem", "stage_core", "stage_awake", "sleep_start", "sleep_end"],
-        "body_mass": ["value"],
+        "body_mass": [
+            "value", "measured_at", "baseline_kg", "deviation_kg", "baseline_days", "baseline_window_days",
+            "baseline_minimum_days", "baseline_method", "baseline_history_limited"
+        ],
+        "body_composition": ["body_fat_percent", "body_fat_measured_at", "lean_mass_kg", "lean_mass_measured_at"],
         "wrist_temperature": [
             "avg_c", "baseline_c", "deviation_c", "sample_count", "baseline_nights", "baseline_window_days",
             "baseline_minimum_nights", "baseline_method", "source_name", "source_bundle_id"
@@ -277,7 +323,10 @@ private enum MCPFixture {
     static let runs: [FixtureRun] = [
         FixtureRun(timezone: berlin, fromDay: "2026-05-01", toDay: "2026-05-08", generatedAt: "2026-05-08T05:30:00Z", unavailable: []),
         FixtureRun(timezone: berlin, fromDay: "2026-05-09", toDay: "2026-05-10", generatedAt: "2026-05-10T05:30:00Z", unavailable: ["vo2_max", "state_of_mind"]),
-        FixtureRun(timezone: berlin, fromDay: "2026-05-10", toDay: "2026-05-12", generatedAt: "2026-05-11T22:10:00Z", unavailable: []),
+        FixtureRun(
+            timezone: berlin, fromDay: "2026-05-10", toDay: "2026-05-12", generatedAt: "2026-05-11T22:10:00Z", unavailable: [],
+            historyBoundary: local("2026-04-20", minutes: 0, berlin)
+        ),
         FixtureRun(timezone: newYork, fromDay: "2026-05-12", toDay: "2026-05-13", generatedAt: "2026-05-13T05:00:00Z", unavailable: []),
         FixtureRun(timezone: berlin, fromDay: "2026-05-13", toDay: "2026-05-14", generatedAt: "2026-05-14T05:30:00Z", unavailable: []),
         FixtureRun(timezone: berlin, fromDay: "2026-05-14", toDay: nil, generatedAt: "2026-05-14T16:30:00Z", unavailable: [])
@@ -318,7 +367,10 @@ private enum MCPFixture {
             let to = run.toDay.map { local($0, minutes: 0, run.timezone) } ?? generatedAt
             let registry = DefaultRegistryFactory.make(store: NullStore(), timezone: run.timezone, zoneConfiguration: zones)
             let wrapped = registry.all.map { category in
-                wrap(category, dataset: dataset, timezone: run.timezone, unavailable: run.unavailable.contains(category.id))
+                wrap(
+                    category, dataset: dataset, timezone: run.timezone,
+                    unavailable: run.unavailable.contains(category.id), boundary: run.historyBoundary
+                )
             }
             let pipeline = SnapshotPipeline(
                 registry: CategoryRegistry(categories: wrapped),
@@ -342,11 +394,52 @@ private enum MCPFixture {
         _ category: any HealthCategory,
         dataset: FixtureDataset,
         timezone: TimeZone,
-        unavailable: Bool
+        unavailable: Bool,
+        boundary: Date?
     ) -> any HealthCategory {
         let raw = dataset.raw[category.id, default: []]
         let summary: @Sendable (Date, Date) -> [any SampleDTO]
         switch category.id {
+        case "active_energy", "basal_energy":
+            let id = category.id
+            summary = { from, to in
+                let day = window(raw, from: from, to: to)
+                return deduplicatedTotals(day, from: from, to: to) + totalsBySource(day, categoryID: id, from: from, to: to)
+            }
+        case "sleep_heart_rate":
+            let stages = dataset.raw["sleep", default: []]
+            let rates = dataset.raw["heart_rate", default: []]
+            summary = { from, to in
+                let sessions = sleepSessions(stages, from: from, to: to)
+                let inSessions = sessions.flatMap { session in
+                    window(rates, from: session.sleepStart, to: session.sleepEnd).compactMap { $0 as? QuantitySampleDTO }.map {
+                        QuantitySampleDTO(
+                            categoryID: "sleep_heart_rate", startDate: $0.startDate, endDate: $0.endDate, value: $0.value,
+                            unit: $0.unit, sourceName: $0.sourceName, sourceBundleID: $0.sourceBundleID
+                        )
+                    }
+                }
+                return SleepHeartRateCategory.summarySamples(rates: inSessions, sessions: sessions, timezone: timezone)
+            }
+        case "resting_heart_rate", "hrv_sdnn", "body_mass":
+            let id = category.id
+            summary = { from, to in
+                let samples = lookbackWindow(raw, from: from, to: to, timezone: timezone, boundary: boundary)
+                guard samples.contains(where: { $0.startDate >= from }) else { return [] }
+                switch id {
+                case "resting_heart_rate":
+                    return RestingHeartRateCategory.summarySamples(samples, from: from, to: to, timezone: timezone, boundary: boundary)
+                case "hrv_sdnn":
+                    return HRVCategory.summarySamples(samples, from: from, to: to, timezone: timezone, boundary: boundary)
+                default:
+                    return BodyMassCategory.summarySamples(samples, from: from, to: to, timezone: timezone, boundary: boundary)
+                }
+            }
+        case "vo2_max":
+            summary = { from, to in
+                let samples = lookbackWindow(raw, from: from, to: to, timezone: timezone, boundary: boundary)
+                return VO2MaxCategory.summarySamples(samples, from: from, to: to, timezone: timezone, boundary: boundary)
+            }
         case "sleep":
             summary = { from, to in sleepSessions(raw, from: from, to: to) }
         case "respiratory_rate":
@@ -377,6 +470,29 @@ private enum MCPFixture {
 
     static func window(_ samples: [any SampleDTO], from: Date, to: Date) -> [any SampleDTO] {
         samples.filter { $0.startDate >= from && $0.startDate < to }
+    }
+
+    private static func lookbackWindow(
+        _ samples: [any SampleDTO], from: Date, to: Date, timezone: TimeZone, boundary: Date?
+    ) -> [QuantitySampleDTO] {
+        let lookback = DateBucketing.startOfDay(byAdding: -PersonalBaseline.windowDays, to: from, in: timezone)
+        let start = max(lookback, boundary ?? lookback)
+        return window(samples, from: start, to: to).compactMap { $0 as? QuantitySampleDTO }
+    }
+
+    private static func totalsBySource(_ samples: [any SampleDTO], categoryID: String, from: Date, to: Date) -> [any SampleDTO] {
+        let quantities = samples.compactMap { $0 as? QuantitySampleDTO }.filter { $0.categoryID == categoryID }
+        let order = quantities.reduce(into: [String]()) { order, sample in
+            if !order.contains(sample.sourceBundleID) { order.append(sample.sourceBundleID) }
+        }
+        return order.map { bundleID in
+            let group = quantities.filter { $0.sourceBundleID == bundleID }
+            return QuantitySampleDTO(
+                categoryID: SourceTotal.bySourceCategoryID(for: categoryID), startDate: from, endDate: to,
+                value: group.reduce(0.0) { $0 + $1.value }, unit: group[0].unit,
+                sourceName: group[0].sourceName, sourceBundleID: bundleID
+            )
+        }
     }
 
     private static func sleepSessions(_ raw: [any SampleDTO], from: Date, to: Date) -> [SleepSessionSample] {
@@ -472,11 +588,37 @@ private enum MCPFixture {
                 to: "active_energy"
             )
             dataset.add(
+                quantity("basal_energy", start, end, Double(120 + (n * 3 + hour) % 9), .kilocalorie(), watch),
+                to: "basal_energy"
+            )
+            dataset.add(
                 quantity(ActivityRingsCategory.standSubId, day.at(hour * 60 + 50), day.at(hour * 60 + 54 + hour % 3), Double(4 + hour % 3), .minute(), watch),
                 to: "activity_rings"
             )
             let rate = day.at(hour * 60 + 15)
             dataset.add(quantity("heart_rate", rate, rate, Double(62 + (n * 5 + hour * 3) % 25), bpm, watch), to: "heart_rate")
+        }
+        if n % 4 == 1 {
+            dataset.add(
+                quantity("active_energy", day.at(14 * 60 + 10), day.at(14 * 60 + 40), Double(80 + n), .kilocalorie(), jumpApp),
+                to: "active_energy"
+            )
+        }
+        if n % 3 == 0 {
+            dataset.add(
+                quantity("basal_energy", day.at(10 * 60 + 5), day.at(10 * 60 + 50), Double(70 + n), .kilocalorie(), phone),
+                to: "basal_energy"
+            )
+        }
+        if n % 5 != 2 {
+            dataset.add(
+                quantity("time_in_daylight", day.at(12 * 60), day.at(12 * 60 + 20 + n % 4 * 5), Double(20 + n % 4 * 5), .minute(), watch),
+                to: "time_in_daylight"
+            )
+            dataset.add(
+                quantity("time_in_daylight", day.at(15 * 60 + 30), day.at(15 * 60 + 45), 15, .minute(), watch),
+                to: "time_in_daylight"
+            )
         }
     }
 
@@ -517,6 +659,12 @@ private enum MCPFixture {
                 to: "hrv_sdnn"
             )
         }
+        if ["2026-05-02", "2026-05-05", "2026-05-10", "2026-05-14"].contains(day.key) {
+            for (k, minutes) in [30, 60, 95, 130, 180, 218, 260, 330].enumerated() {
+                let at = day.at(minutes + s)
+                dataset.add(quantity("heart_rate", at, at, Double(47 + (n + k * 3) % 9), bpm, watch), to: "heart_rate")
+            }
+        }
         let delta = (n * 7) % 9 - 4
         dataset.add(
             quantity("wrist_temperature", day.at(-45 + s), day.at(410 + s), Double(3620 + delta * 5) / 100, .degreeCelsius(), watch),
@@ -534,6 +682,20 @@ private enum MCPFixture {
         for (key, value) in [("2026-05-01", 78.4), ("2026-05-04", 78.3), ("2026-05-07", 78.1), ("2026-05-10", 78.2), ("2026-05-14", 77.9)] {
             let at = local(key, minutes: 7 * 60 + 2, berlin)
             dataset.add(quantity("body_mass", at, at, value, .gramUnit(with: .kilo), scale), to: "body_mass")
+        }
+
+        for (key, fat, lean) in [("2026-05-01", 0.214, 61.2), ("2026-05-07", 0.211, nil), ("2026-05-14", 0.208, 61.45)] {
+            let at = local(key, minutes: 7 * 60 + 3, berlin)
+            dataset.add(
+                QuantitySampleDTO(
+                    categoryID: BodyCompositionCategory.bodyFatID, startDate: at, endDate: at, value: fat,
+                    unit: BodyCompositionCategory.bodyFatSampleUnit, sourceName: scale.name, sourceBundleID: scale.bundleID
+                ),
+                to: "body_composition"
+            )
+            if let lean {
+                dataset.add(quantity(BodyCompositionCategory.leanMassID, at, at, lean, .gramUnit(with: .kilo), scale), to: "body_composition")
+            }
         }
 
         let meals: [(Int, [String: Double])] = [
@@ -591,7 +753,10 @@ private enum MCPFixture {
             id: "00000000-0000-4000-8000-0000000000A1", type: .outdoorRun,
             startDate: runStart, endDate: runStart.addingTimeInterval(2280), durationMinutes: 38,
             distanceKm: 6.2, activeEnergyKcal: 410, avgHeartRate: 152, maxHeartRate: 174, route: route,
-            durationSeconds: 2280, distanceMeters: 6200, recordedIntervals: laps
+            durationSeconds: 2280, distanceMeters: 6200, recordedIntervals: laps,
+            sourceName: watch.name, sourceBundleID: watch.bundleID, elapsedSeconds: 2280,
+            heartRateMethod: .workoutStatistics, effortScore: 6.5, effortScoreKind: .rated,
+            heartRateRecoveryOneMinuteBPM: 24
         )
 
         let rideStart = local("2026-05-06", minutes: 17 * 60, berlin)
@@ -620,7 +785,11 @@ private enum MCPFixture {
             distanceKm: 24.5, activeEnergyKcal: 560,
             avgHeartRate: (rideRates.reduce(0.0) { $0 + $1.value } / Double(rideRates.count)).rounded(),
             maxHeartRate: rideRates.map(\.value).max(), route: [],
-            heartRateZones: rideZones, durationSeconds: 3600, distanceMeters: 24500, recordedIntervals: segments
+            heartRateZones: rideZones, durationSeconds: 3600, distanceMeters: 24500, recordedIntervals: segments,
+            sourceName: rideApp.name, sourceBundleID: rideApp.bundleID, elapsedSeconds: 3600,
+            movingSeconds: 3300, movingTimeMethod: .workoutEvents,
+            heartRateMethod: .samplesInWindow, heartRateSampleCount: rideRates.count,
+            effortScore: 5, effortScoreKind: .estimated
         )
 
         let liftStart = local("2026-05-10", minutes: 18 * 60, berlin)
@@ -628,12 +797,16 @@ private enum MCPFixture {
             id: "00000000-0000-4000-8000-0000000000C3", type: .traditionalStrengthTraining,
             startDate: liftStart, endDate: liftStart.addingTimeInterval(2700), durationMinutes: 45,
             distanceKm: nil, activeEnergyKcal: 220, avgHeartRate: 118, maxHeartRate: 151, route: [],
-            durationSeconds: 2700
+            durationSeconds: 2700, sourceName: watch.name, sourceBundleID: watch.bundleID, elapsedSeconds: 2700,
+            heartRateMethod: .workoutStatistics
         )
 
         for workout in [run, ride, lift] {
             dataset.add(
-                WorkoutSampleDTO(categoryID: "workouts", sourceName: watch.name, sourceBundleID: watch.bundleID, workout: workout),
+                WorkoutSampleDTO(
+                    categoryID: "workouts", sourceName: workout.sourceName ?? watch.name,
+                    sourceBundleID: workout.sourceBundleID ?? watch.bundleID, workout: workout
+                ),
                 to: "workouts"
             )
             dataset.add(

@@ -1,0 +1,24 @@
+{
+  "category" : "body_composition",
+  "samples" : [
+    {
+      "categoryId" : "body_composition.body_fat",
+      "endDate" : "2026-05-01T05:03:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.scale",
+      "sourceName" : "Fixture Scale",
+      "startDate" : "2026-05-01T05:03:00Z",
+      "unit" : "fraction",
+      "value" : 0.214
+    },
+    {
+      "categoryId" : "body_composition.lean_mass",
+      "endDate" : "2026-05-01T05:03:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.scale",
+      "sourceName" : "Fixture Scale",
+      "startDate" : "2026-05-01T05:03:00Z",
+      "unit" : "kg",
+      "value" : 61.2
+    }
+  ],
+  "schema_version" : "1.0"
+}

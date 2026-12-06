@@ -12,12 +12,16 @@ public enum DefaultRegistryFactory {
             HRVCategory(store: store, timezone: timezone, history: history),
             VO2MaxCategory(store: store, timezone: timezone),
             ActiveEnergyCategory(store: store),
+            BasalEnergyCategory(store: store),
             ActivityRingsCategory(store: store),
+            TimeInDaylightCategory(store: store),
             SleepCategory(store: store),
             RespiratoryRateCategory(store: store),
             WristTemperatureCategory(store: store, timezone: timezone),
+            SleepHeartRateCategory(store: store, timezone: timezone),
             WorkoutsCategory(store: store, zoneConfiguration: zoneConfiguration),
             BodyMassCategory(store: store, timezone: timezone, history: history),
+            BodyCompositionCategory(store: store),
             StateOfMindCategory(store: store),
             NutritionCategory(store: store)
         ])
