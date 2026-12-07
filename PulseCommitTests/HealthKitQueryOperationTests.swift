@@ -125,6 +125,19 @@ final class HealthKitQueryOperationTests: XCTestCase {
         XCTAssertEqual(store.events, ["execute:start", "execute:end", "stop"])
     }
 
+    func test_workoutQueryCancelledAfterExecuteStopsTheQueryOnce() async {
+        let store = ScriptedQueryStore()
+        let operation = WorkoutQueryOperation(store: store, predicate: HKQuery.predicateForSamples(withStart: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 3600), options: .strictEndDate))
+        let task = Task { try await operation.value() }
+        await store.waitForEvents(2)
+        task.cancel()
+
+        await assertThrowsCancellation { try await task.value }
+        await store.waitForEvents(3)
+
+        XCTAssertEqual(store.events, ["execute:start", "execute:end", "stop"])
+    }
+
     func test_workoutQueryCancelledBeforeExecuteNeverTouchesTheStore() async {
         let store = ScriptedQueryStore()
         let operation = WorkoutQueryOperation(store: store, predicate: HKQuery.predicateForSamples(withStart: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 3600), options: .strictEndDate))
