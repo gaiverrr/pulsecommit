@@ -1,6 +1,6 @@
-# App Store Connect listing — Pulse Commit v1.0.2
+# App Store Connect listing - Pulse Commit v1.1.0
 
-App Store Connect metadata for version 1.0.2 (name and subtitle change, Webhook destination). Version 1.0 is free, with no trial, in-app purchase, or Pro tier.
+App Store Connect metadata for version 1.1.0 (workout types, new categories, more workout and baseline data). Version 1.0 is free, with no trial, in-app purchase, or Pro tier.
 
 ## App Name
 
@@ -16,12 +16,12 @@ Daily Apple Health exports for your own AI agent as JSON and Markdown, via Teleg
 
 ## What's New (1.1.0)
 
-- Every Apple Watch workout type is exported by name; Basketball no longer shows as other.
-- New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass.
+- Every workout type is exported by name. Basketball no longer shows as other.
+- New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass. On for new installs, off after an update.
 - Active and resting energy per source app or device, next to the daily total.
-- 28-day baselines for resting heart rate, HRV and weight; time of the weight measurement; VO2 max shows the latest measurement from the previous 28 days on days without a new one.
-- Workouts add the source app or device, elapsed and moving time, heart rate from readings during the workout when the workout has none, effort (iOS 18 and later) and 1-minute heart rate recovery.
-- New categories are off after the update. Turning one on asks again before the next export to each destination. Finished-workout messages stay on.
+- 28-day baselines for resting heart rate, HRV and weight; time of the weight measurement; VO2 max adds the latest measurement from the previous 28 days on days without a new one.
+- Workouts add the source app or device, elapsed time, moving time when the workout has pauses, heart rate from readings during the workout when the workout has none, effort (iOS 18 and later) and 1-minute heart rate recovery.
+- Turning a new category on asks again before the next export to each destination. Changing categories other than Workouts keeps finished-workout messages on.
 - A Home card offers to review Health access when Workouts can read more data.
 
 ## What's New (1.0.2)

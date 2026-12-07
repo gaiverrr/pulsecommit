@@ -10,12 +10,13 @@ struct ChangelogEntry: Identifiable, Equatable {
 struct ChangelogView: View {
     static let entries: [ChangelogEntry] = [
         ChangelogEntry(version: "1.1.0", items: [
-            "Every Apple Watch workout type is exported by name. Basketball no longer shows as other.",
-            "New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass. They are off after the update.",
+            "Every workout type is exported by name. Basketball no longer shows as other.",
+            "New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass. On for new installs, off after an update.",
             "Active and resting energy per source app or device, next to the daily total.",
-            "28-day baselines for resting heart rate, HRV and weight; time of the weight measurement; VO2 max shows the latest measurement from the previous 28 days.",
-            "Workouts add the source app or device, elapsed and moving time, heart rate from readings during the workout when the workout has none, effort (iOS 18 and later) and 1-minute heart rate recovery.",
-            "Changing categories other than Workouts keeps finished-workout messages on."
+            "28-day baselines for resting heart rate, HRV and weight; time of the weight measurement; VO2 max adds the latest measurement from the previous 28 days on days without a new one.",
+            "Workouts add the source app or device, elapsed time, moving time when the workout has pauses, heart rate from readings during the workout when the workout has none, effort (iOS 18 and later) and 1-minute heart rate recovery.",
+            "Turning a new category on asks again before the next export to each destination. Changing categories other than Workouts keeps finished-workout messages on.",
+            "A Home card offers to review Health access when Workouts can read more data."
         ]),
         ChangelogEntry(version: "1.0.2", items: [
             "New Webhook destination: each exported day is sent as one JSON POST to an HTTPS URL you own, with an optional token.",
