@@ -9,6 +9,14 @@ struct ChangelogEntry: Identifiable, Equatable {
 
 struct ChangelogView: View {
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.1.0", items: [
+            "Every Apple Watch workout type is exported by name. Basketball no longer shows as other.",
+            "New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass. They are off after the update.",
+            "Active and resting energy per source app or device, next to the daily total.",
+            "28-day baselines for resting heart rate, HRV and weight; time of the weight measurement; VO2 max shows the latest measurement from the previous 28 days.",
+            "Workouts add the source app or device, elapsed and moving time, heart rate from readings during the workout when the workout has none, effort (iOS 18 and later) and 1-minute heart rate recovery.",
+            "Changing categories other than Workouts keeps finished-workout messages on."
+        ]),
         ChangelogEntry(version: "1.0.2", items: [
             "New Webhook destination: each exported day is sent as one JSON POST to an HTTPS URL you own, with an optional token.",
             "Shortcuts exports can target \"Webhook only\" or \"All configured destinations\".",
