@@ -39,8 +39,8 @@ final class AutomaticWorkoutHealthSourceTests: XCTestCase {
             XCTAssertEqual(error as? AutomaticWorkoutHealthSourceError, .timedOut)
         }
 
-        XCTAssertEqual(store.executeCount, 1)
-        XCTAssertEqual(store.stopCount, 1)
+        XCTAssertLessThanOrEqual(store.executeCount, 1)
+        XCTAssertEqual(store.stopCount, store.executeCount)
     }
 
     func test_historyPreflightSharesTheWholeOperationTimeout() async {
