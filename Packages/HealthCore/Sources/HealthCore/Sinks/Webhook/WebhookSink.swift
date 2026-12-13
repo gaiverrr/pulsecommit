@@ -123,6 +123,23 @@ public final class WebhookSink: Sink {
         return WebhookDelivery(statusCode: status, idempotencyKey: payload.idempotencyKey)
     }
 
+    public func deliverWorkout(
+        _ workout: WorkoutDTO,
+        timeZoneIdentifier: String,
+        appVersion: String
+    ) async throws -> WebhookDelivery {
+        let payload = try WebhookPayload.workout(workout, timeZoneIdentifier: timeZoneIdentifier)
+        let status = try await post(
+            body: payload.body,
+            requestID: payload.idempotencyKey,
+            appVersion: appVersion,
+            requiresConsent: true,
+            timeout: 10,
+            onAttempt: nil
+        )
+        return WebhookDelivery(statusCode: status, idempotencyKey: payload.idempotencyKey)
+    }
+
     public func sendTest(appVersion: String, now: Date = Date()) async throws -> Int {
         let body = try WebhookPayload.test(appVersion: appVersion, sentAt: now)
         let requestID = "pc-test-" + UUID().uuidString.lowercased().prefix(12)
@@ -135,8 +152,8 @@ public final class WebhookSink: Sink {
         )
     }
 
-    private func makeRequest(body: Data, requestID: String, appVersion: String) -> URLRequest {
-        var request = URLRequest(url: configuration.endpoint, timeoutInterval: 30)
+    private func makeRequest(body: Data, requestID: String, appVersion: String, timeout: TimeInterval) -> URLRequest {
+        var request = URLRequest(url: configuration.endpoint, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -154,9 +171,10 @@ public final class WebhookSink: Sink {
         requestID: String,
         appVersion: String,
         requiresConsent: Bool,
+        timeout: TimeInterval = 30,
         onAttempt: AttemptHandler?
     ) async throws -> Int {
-        let request = makeRequest(body: body, requestID: requestID, appVersion: appVersion)
+        let request = makeRequest(body: body, requestID: requestID, appVersion: appVersion, timeout: timeout)
         var lastError = WebhookSinkError.invalidResponse
         var reason = "starting"
 
