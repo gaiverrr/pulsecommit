@@ -24,7 +24,6 @@ struct ShareTemporaryFiles: Sendable {
     }
 
     func write(_ data: Data, named filename: String) throws -> URL {
-        purge()
         let directory = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try makeDirectory(directory, Self.directoryAttributes)
         let url = directory.appendingPathComponent(filename, isDirectory: false)

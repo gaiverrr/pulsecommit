@@ -43,7 +43,11 @@ struct ShareDayConsentSheet: View {
                 Text("Disclosure version \(disclosure.version)")
                     .font(.pcCaptionMono)
                     .foregroundStyle(Theme.dim)
-
+            }
+            .padding(20)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 4) {
                 Button(disclosure.allowLabel, action: onAllow)
                     .buttonStyle(DSPrimaryButtonStyle())
                     .accessibilityIdentifier("shareDay.consent.allow")
@@ -53,7 +57,10 @@ struct ShareDayConsentSheet: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .buttonStyle(.plain)
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .background(Theme.bg)
         }
         .background(Theme.bg.ignoresSafeArea())
     }

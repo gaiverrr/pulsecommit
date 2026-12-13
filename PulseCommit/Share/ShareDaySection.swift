@@ -23,6 +23,7 @@ struct ShareDaySection: View {
 
     static let formatsHint = "zip · summary.md · clipboard"
     static let collapsedRowLimit = 7
+    static let cancelAnnouncement = "Sharing cancelled. Nothing was shared."
 
     static func visibleRows(_ rows: [ShareDayRow], showsAll: Bool) -> [ShareDayRow] {
         guard !showsAll, rows.count > collapsedRowLimit else { return rows }
@@ -31,7 +32,7 @@ struct ShareDaySection: View {
 
     static func showAllLabel(for rows: [ShareDayRow], showsAll: Bool) -> String? {
         guard !showsAll, rows.count > collapsedRowLimit else { return nil }
-        return "Show all \(rows.count) days"
+        return "Show \(rows.count - collapsedRowLimit) earlier days"
     }
 
     static func controlColor(isBusy: Bool) -> Color {
@@ -58,20 +59,20 @@ struct ShareDaySection: View {
                 .foregroundStyle(Theme.dim)
             PCCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(visibleRows) { row in
-                        rowView(row)
-                        if row.id != visibleRows.last?.id {
-                            Divider().overlay(Theme.divider)
-                        }
-                    }
                     if let label = Self.showAllLabel(for: rows, showsAll: showsAllRows) {
-                        Divider().overlay(Theme.divider)
                         Button(label) { showsAllRows = true }
                             .font(.pcCaptionMono)
                             .foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("shareDay.showAll")
+                        Divider().overlay(Theme.divider)
+                    }
+                    ForEach(visibleRows) { row in
+                        rowView(row)
+                        if row.id != visibleRows.last?.id {
+                            Divider().overlay(Theme.divider)
+                        }
                     }
                 }
             }
@@ -154,7 +155,10 @@ struct ShareDaySection: View {
     }
 
     private func cancelButton(for row: ShareDayRow) -> some View {
-        Button("Cancel") { model.abandon() }
+        Button("Cancel") {
+            model.abandon()
+            AccessibilityNotification.Announcement(Self.cancelAnnouncement).post()
+        }
             .font(.pcCaptionMono)
             .foregroundStyle(Theme.accent)
             .frame(minWidth: 44, minHeight: 44, alignment: .trailing)

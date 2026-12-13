@@ -54,7 +54,6 @@ struct HomeView: View {
                         sessionExpiredBanner
                     }
                     emptyStateBody
-                    shareDaySection
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -128,6 +127,7 @@ struct HomeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             setupStepsCard
+            shareDaySection
             keychainFootnote
         }
     }

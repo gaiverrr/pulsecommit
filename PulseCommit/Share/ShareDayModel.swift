@@ -162,6 +162,7 @@ final class ShareDayModel {
 
     func sectionDidAppear(owner: UUID) {
         if let activeOwner, activeOwner != owner {
+            guard file == nil else { return }
             abandon()
             return
         }
@@ -200,7 +201,8 @@ final class ShareDayModel {
                 checked = nil
             }
         } catch is CancellationError {
-            return
+            guard generation == runGeneration else { return }
+            fail(.buildFailed, target: target)
         } catch {
             guard generation == runGeneration else { return }
             fail((error as? ShareDayError) ?? .buildFailed, target: target)
@@ -218,6 +220,7 @@ final class ShareDayModel {
         generation runGeneration: UInt64
     ) async throws {
         let files = self.files
+        files.purge()
         let url: URL
         do {
             url = try await Task.detached(priority: .userInitiated) {

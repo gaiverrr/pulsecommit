@@ -78,14 +78,13 @@ final class ShareDayConsentTests: XCTestCase {
         XCTAssertTrue(disclosure.notice[1].contains("Pulse Commit cannot recall it"))
         XCTAssertTrue(disclosure.notice[2].contains("clipboard for 10 minutes"))
         XCTAssertEqual(disclosure.formats, [
-            "ZIP: summary.json, summary.md, samples/*.json, workouts, routes",
+            "ZIP: summary.json, summary.md, samples, workouts, routes",
             "summary.md",
             "Markdown text on the clipboard"
         ])
-        XCTAssertTrue(disclosure.contents.contains("Routes are GPS tracks."))
-        XCTAssertTrue(disclosure.contents.contains("this iPhone's name"))
-        XCTAssertTrue(disclosure.contents.contains("source app and device names"))
-        XCTAssertEqual(disclosure.repeats, "Asked again when you turn a category on or off, or after Reset all data.")
+        XCTAssertEqual(disclosure.contents, "Routes are GPS tracks. The summary names the apps and devices your data came from, for example \"Anna's Apple Watch\".")
+        XCTAssertEqual(disclosure.repeats, "When you turn a category on or off, or after Reset all data.")
+        XCTAssertEqual(ShareDayConsentScope.currentDisclosureVersion, "1")
         XCTAssertEqual(ShareDayDisclosure.clipboardLifetime, 600)
     }
 

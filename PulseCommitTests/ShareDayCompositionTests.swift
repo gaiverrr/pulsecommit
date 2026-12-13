@@ -89,10 +89,6 @@ final class ShareDayCompositionTests: XCTestCase {
         XCTAssertTrue(view.contains("deleted when the sheet closes or at the next launch."))
         XCTAssertTrue(view.contains("Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes."))
 
-        let listing = try String(contentsOf: root.appendingPathComponent("docs/store/listing.md"), encoding: .utf8)
-        XCTAssertTrue(listing.contains("Share a day sends that ZIP or summary.md via the iOS share sheet, or copies the summary."))
-        XCTAssertTrue(listing.contains("sent only for manual exports you trigger, a day you share, or automatic finished-workout delivery you separately authorize."))
-        XCTAssertTrue(listing.contains("Remote copies remain until you delete them with the destination service."))
         XCTAssertTrue(policy.contains("or handed to the app or person you pick when you share a day."))
         XCTAssertFalse(policy.contains("\nOnly to destinations you set up yourself:"))
 

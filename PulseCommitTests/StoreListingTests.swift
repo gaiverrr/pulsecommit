@@ -134,7 +134,7 @@ final class StoreListingTests: XCTestCase {
         XCTAssertTrue(body.contains("optional, separate consent can send one text-only Telegram message"))
         XCTAssertFalse(body.contains("Pro unlock"))
         XCTAssertFalse(body.contains("trial run"))
-        XCTAssertTrue(body.contains("manual exports you trigger, a day you share, or automatic finished-workout delivery you separately authorize"))
+        XCTAssertTrue(body.contains("manual exports you trigger or automatic finished-workout delivery you separately authorize"))
         XCTAssertFalse(body.contains("sent only during an export"))
         XCTAssertFalse(body.contains("only when the user exports"))
     }

@@ -36,12 +36,12 @@ struct ShareDayDisclosure: Equatable, Sendable {
     ]
     let categorySummary: String
     let formats = [
-        "ZIP: summary.json, summary.md, samples/*.json, workouts, routes",
+        "ZIP: summary.json, summary.md, samples, workouts, routes",
         "summary.md",
         "Markdown text on the clipboard"
     ]
-    let contents = "Routes are GPS tracks. summary.json carries this iPhone's name, and the summary lists source app and device names."
-    let repeats = "Asked again when you turn a category on or off, or after Reset all data."
+    let contents = "Routes are GPS tracks. The summary names the apps and devices your data came from, for example \"Anna's Apple Watch\"."
+    let repeats = "When you turn a category on or off, or after Reset all data."
     let version: String
 
     init(scope: ShareDayConsentScope) {

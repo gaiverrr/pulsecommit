@@ -297,6 +297,50 @@ final class ShareDayModelTests: XCTestCase {
         XCTAssertEqual(model.status, .idle)
     }
 
+    func test_cancellationThatDidNotComeFromAbandonFailsTheStatus() async {
+        acceptCurrentNotice()
+        let world = self.world!
+        let model = ShareDayModel(
+            enabledCategoryIds: { world.categories },
+            hasNotice: { world.accepted == $0 },
+            acceptNotice: { world.accepted = $0 },
+            build: { _, _ in throw CancellationError() },
+            files: ShareTemporaryFiles(root: root),
+            copy: { world.copied.append($0) }
+        )
+
+        await model.perform(.zip, for: .today, owner: home)
+
+        XCTAssertEqual(model.status, .failed(.today, ShareDayError.buildFailed.errorDescription!))
+        XCTAssertFalse(model.isBusy)
+    }
+
+    func test_newShareRemovesLeftoversBeforeItWrites() async throws {
+        acceptCurrentNotice()
+        let leftover = try ShareTemporaryFiles(root: root).write(Data("old".utf8), named: "old.zip")
+        let model = makeModel()
+
+        await model.perform(.zip, for: .today, owner: home)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: leftover.path))
+        let url = try XCTUnwrap(model.file?.url)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 1)
+    }
+
+    func test_anotherSectionAppearingKeepsAShareWhoseSheetIsOpen() async throws {
+        acceptCurrentNotice()
+        let model = makeModel()
+        await model.perform(.zip, for: .day("2026-03-09"), owner: history)
+        let file = try XCTUnwrap(model.file)
+
+        model.sectionDidAppear(owner: home)
+
+        XCTAssertEqual(model.file, file)
+        XCTAssertTrue(model.owns(history))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.url.path))
+    }
+
     func test_abandonByAnotherSectionIsIgnored() async {
         acceptCurrentNotice()
         let model = makeModel()

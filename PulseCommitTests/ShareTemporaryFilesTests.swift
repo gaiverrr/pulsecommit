@@ -88,12 +88,14 @@ final class ShareTemporaryFilesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
     }
 
-    func test_nextWritePurgesLeftoversFromAnInterruptedShare() throws {
+    func test_writeLeavesOtherShareFilesAloneAndPurgeRemovesAll() throws {
         let first = try files.write(Data("one".utf8), named: "a.zip")
         let second = try files.write(Data("two".utf8), named: "b.zip")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
-        let remaining = try FileManager.default.contentsOfDirectory(atPath: root.path)
-        XCTAssertEqual(remaining.count, 1)
+
+        files.purge()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
     }
 }

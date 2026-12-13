@@ -142,7 +142,7 @@ final class ShareDayViewTests: XCTestCase {
         let rows = (1...12).map { ShareDayRow(label: String(format: "2026-03-%02d", $0), target: .day(String(format: "2026-03-%02d", $0))) }
 
         XCTAssertEqual(ShareDaySection.visibleRows(rows, showsAll: false).map(\.label), Array(rows.suffix(7)).map(\.label))
-        XCTAssertEqual(ShareDaySection.showAllLabel(for: rows, showsAll: false), "Show all 12 days")
+        XCTAssertEqual(ShareDaySection.showAllLabel(for: rows, showsAll: false), "Show 5 earlier days")
         XCTAssertEqual(ShareDaySection.visibleRows(rows, showsAll: true), rows)
         XCTAssertNil(ShareDaySection.showAllLabel(for: rows, showsAll: true))
 
@@ -182,6 +182,48 @@ final class ShareDayViewTests: XCTestCase {
         probe.presented = false
         RunLoop.main.run(until: Date().addingTimeInterval(1.0))
         window.isHidden = true
+    }
+
+    func test_cancelIsAnnounced() {
+        XCTAssertEqual(ShareDaySection.cancelAnnouncement, "Sharing cancelled. Nothing was shared.")
+    }
+
+    func test_noticeKeepsBothButtonsOnScreenWithTheDefaultCategories() throws {
+        let suite = "ShareDayViewTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let categories = PreferencesStore(defaults: defaults).enabledCategoryIds
+        XCTAssertGreaterThan(categories.count, 10)
+        let scope = ShareDayConsentScope(enabledCategoryIds: categories)
+        for height in [667.0, 812.0] {
+            let image = try render(
+                ShareDayConsentSheet(scope: scope, onAllow: {}, onDecline: {}),
+                name: "share-notice-default-categories-375x\(Int(height))",
+                height: height
+            )
+            XCTAssertGreaterThan(accentPixels(in: image, fromY: height - 150, toY: height), 2_000, "the Allow button is not in the bottom area at \(height)pt")
+        }
+    }
+
+    private func accentPixels(in image: UIImage, fromY: CGFloat, toY: CGFloat) -> Int {
+        guard let cgImage = image.cgImage else { return 0 }
+        let scale = CGFloat(cgImage.height) / image.size.height
+        let width = cgImage.width
+        let height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return 0 }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var count = 0
+        for y in Int(fromY * scale)..<min(height, Int(toY * scale)) {
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                if pixels[i] > 130, pixels[i] < 200, pixels[i + 1] > 215, pixels[i + 2] < 120 { count += 1 }
+            }
+        }
+        return count
     }
 
     func test_shareControlIsVisiblyDisabledWhileBusy() {
