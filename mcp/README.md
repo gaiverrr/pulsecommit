@@ -6,6 +6,8 @@ Status: not yet tested end to end with a real export or any client. Not publishe
 
 Spec: [`docs/specs/2026-11-28-mcp-server.md`](../docs/specs/2026-11-28-mcp-server.md).
 
+A remote version of the same six tools, as a Cloudflare Worker with OAuth and a `day.exported` event, lives in [`mcp-remote`](../mcp-remote).
+
 ## Which source
 
 - The agent runs on a machine with a clone of your export repository: use the local source (`PULSECOMMIT_PATH`) and keep the clone current with a scheduled `git pull`.
