@@ -10,6 +10,18 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KEY = /^[\x21-\x7e]{1,200}$/;
 const WORKOUT_KEY = new RegExp(WORKOUT_KEY_PATTERN);
 const WORKOUT_REQUIRED = ['type', 'start_date', 'end_date'];
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+export const MAX_WORKOUT_DEPTH = 8;
+
+function deeperThan(value: unknown, limit: number): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  if (limit === 0) return true;
+  for (const child of Array.isArray(value) ? value : Object.values(value)) {
+    if (deeperThan(child, limit - 1)) return true;
+  }
+  return false;
+}
+
 const SCHEMA_VERSION = /^1\.\d{1,4}$/;
 
 function reply(status: number, body: Record<string, unknown>): Response {
@@ -52,9 +64,17 @@ export async function handleIngest(request: Request, env: Env): Promise<Response
     const fields = workout as Record<string, unknown>;
     if (WORKOUT_REQUIRED.some((name) => typeof fields[name] !== 'string' || fields[name] === '')) return reply(400, { error: 'invalid_workout' });
     if (typeof workoutText !== 'string') return reply(400, { error: 'invalid_workout_text' });
+    if (!ISO_INSTANT.test(fields.start_date as string) || !ISO_INSTANT.test(fields.end_date as string)) return reply(400, { error: 'invalid_workout' });
+    if (Number.isNaN(Date.parse(fields.start_date as string)) || Number.isNaN(Date.parse(fields.end_date as string))) return reply(400, { error: 'invalid_workout' });
+    if (deeperThan(fields, MAX_WORKOUT_DEPTH)) return reply(400, { error: 'invalid_workout' });
     const outcome = await stateStub(env).ingestWorkout(key, date, fields, workoutText);
-    if (outcome.tooLarge) return reply(413, { error: 'payload_too_large' });
-    return reply(200, { ok: true, duplicate: outcome.duplicate });
+    if (outcome.retryAfterSeconds !== undefined) {
+      return new Response(JSON.stringify({ error: 'too_many_workout_events' }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': String(outcome.retryAfterSeconds), 'Cache-Control': 'no-store' },
+      });
+    }
+    return reply(200, outcome.dropped ? { ok: true, duplicate: false, delivered: false } : { ok: true, duplicate: outcome.duplicate });
   }
   if (typeof key !== 'string' || !KEY.test(key)) return reply(400, { error: 'invalid_idempotency_key' });
   const { duplicate } = await stateStub(env).ingest(key, date, warmConfig(env));

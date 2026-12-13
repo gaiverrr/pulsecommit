@@ -41,6 +41,9 @@ export const MIN_TTL_MS = HOUR;
 export const MAX_TTL_MS = 30 * DAY;
 export const SECRET_OVERLAP_MS = 10 * MINUTE;
 export const VERIFICATION_TTL_MS = DAY;
+export const MAX_PENDING_DELIVERIES = 200;
+export const MAX_PENDING_BYTES = 16 * 1024 * 1024;
+export const PENDING_MAX_AGE_MS = 15 * MINUTE;
 export const MAX_SUBSCRIPTIONS = 25;
 export const MAX_SUBSCRIPTIONS_PER_CLIENT = 5;
 export const MAX_RETRIES = 3;
@@ -57,7 +60,7 @@ const WARM_CONCURRENCY = 6;
 const WARM_RESPONSE_MAX_BYTES = 16 * 1024 * 1024;
 const ATTEMPTS_PER_ALARM = 40;
 
-export type RateBucket = 'login' | 'register' | 'authorize' | 'verify_fail';
+export type RateBucket = 'login' | 'register' | 'authorize' | 'verify_fail' | 'workout';
 
 interface RateRule {
   limit: number;
@@ -81,6 +84,7 @@ export const RATE_RULES: Record<RateBucket, { subject: RateRule[]; global?: Rate
     global: { limit: 500, windowMs: DAY },
   },
   verify_fail: { subject: [{ limit: 10, windowMs: HOUR }] },
+  workout: { subject: [{ limit: 60, windowMs: HOUR }] },
 };
 
 interface SubscriptionRow extends Record<string, SqlStorageValue> {
@@ -106,6 +110,35 @@ export interface RateReservation {
   allowed: boolean;
   id?: number;
   retryAfterSeconds?: number;
+}
+
+export interface WorkoutIngest {
+  duplicate: boolean;
+  retryAfterSeconds?: number;
+  dropped?: boolean;
+}
+
+const EVENT_ENVELOPE_BYTES = 256;
+
+function fitWorkout(
+  key: string,
+  date: string,
+  workout: Record<string, unknown>,
+  workoutText: string,
+  timestamp: string,
+): { data: Record<string, unknown>; bytes: number } | undefined {
+  const build = (shape: Record<string, unknown>, text: string): { data: Record<string, unknown>; bytes: number } => {
+    const data = { date, idempotency_key: key, workout: shape, workout_text: text, received_at: timestamp };
+    return { data, bytes: Buffer.byteLength(JSON.stringify(data)) + EVENT_ENVELOPE_BYTES };
+  };
+  const full = build(workout, workoutText);
+  if (full.bytes <= MAX_EVENT_BYTES) return full;
+  const { recorded_intervals: intervals, ...rest } = workout;
+  const trimmed: Record<string, unknown> = Array.isArray(intervals) ? { ...rest, recorded_intervals_omitted: intervals.length } : { ...workout };
+  const withoutIntervals = build(trimmed, workoutText);
+  if (withoutIntervals.bytes <= MAX_EVENT_BYTES) return withoutIntervals;
+  const withoutText = build({ ...trimmed, workout_text_omitted: true }, '');
+  return withoutText.bytes <= MAX_EVENT_BYTES ? withoutText : undefined;
 }
 
 export interface CachedObject {
@@ -189,9 +222,10 @@ export class PulseState extends DurableObject<Env> {
     const now = runtime.now();
     this.warmOverride = warm;
     this.sql.exec('DELETE FROM ingest_keys WHERE received_at <= ?', now - IDEMPOTENCY_TTL_MS);
-    const seen = this.sql.exec('SELECT 1 FROM ingest_keys WHERE key = ?', key).toArray().length > 0;
+    const stored = `daily:${key}`;
+    const seen = this.sql.exec('SELECT 1 FROM ingest_keys WHERE key = ?', stored).toArray().length > 0;
     if (seen) return { duplicate: true };
-    this.sql.exec('INSERT INTO ingest_keys (key, date, received_at) VALUES (?, ?, ?)', key, date, now);
+    this.sql.exec('INSERT INTO ingest_keys (key, date, received_at) VALUES (?, ?, ?)', stored, date, now);
     this.sql.exec('INSERT OR IGNORE INTO pending_dates (date) VALUES (?)', date);
     if (this.meta('window_first') === undefined) this.setMeta('window_first', now);
     this.setMeta('window_last', now);
@@ -199,39 +233,47 @@ export class PulseState extends DurableObject<Env> {
     return { duplicate: false };
   }
 
-  async ingestWorkout(key: string, date: string, workout: Record<string, unknown>, workoutText: string): Promise<{ duplicate: boolean; tooLarge?: boolean }> {
+  async ingestWorkout(key: string, date: string, workout: Record<string, unknown>, workoutText: string): Promise<WorkoutIngest> {
     const now = runtime.now();
     this.purge(now);
-    if (this.sql.exec('SELECT 1 FROM ingest_keys WHERE key = ?', key).toArray().length > 0) return { duplicate: true };
-    const timestamp = iso(now);
-    const bodyFor = (eventId: string): string =>
-      JSON.stringify({
-        eventId,
-        name: WORKOUT_EVENT_NAME,
-        timestamp,
-        data: { date, idempotency_key: key, workout, workout_text: workoutText, received_at: timestamp },
-        cursor: null,
-      });
-    if (Buffer.byteLength(bodyFor(`evt_${'0'.repeat(32)}`)) > MAX_EVENT_BYTES) return { duplicate: false, tooLarge: true };
-    this.sql.exec('INSERT INTO ingest_keys (key, date, received_at) VALUES (?, ?, ?)', key, date, now);
+    const stored = `workout:${key}`;
+    if (this.sql.exec('SELECT 1 FROM ingest_keys WHERE key = ?', stored).toArray().length > 0) return { duplicate: true };
+    const retryAt = this.rateRetryAt('workout', 'all', now);
+    if (retryAt > 0) return { duplicate: false, retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now) / SECOND)) };
     const subscriptions = this.sql
       .exec<SubscriptionRow>('SELECT * FROM subscriptions WHERE name = ? AND expires_at > ? ORDER BY id', WORKOUT_EVENT_NAME, now)
       .toArray();
-    for (const subscription of subscriptions) {
-      const eventId = `evt_${sha256Hex(`workout|${key}|${now}|${subscription.id}`).slice(0, 32)}`;
-      this.sql.exec(
-        "INSERT OR IGNORE INTO deliveries (event_id, subscription_id, body, attempts, next_attempt_at, status, created_at, updated_at) VALUES (?, ?, ?, 0, ?, 'pending', ?, ?)",
-        eventId,
-        subscription.id,
-        bodyFor(eventId),
-        now,
-        now,
-        now,
-      );
+    const timestamp = iso(now);
+    let data: Record<string, unknown> | undefined;
+    let bytes = 0;
+    if (subscriptions.length > 0) {
+      const fitted = fitWorkout(key, date, workout, workoutText, timestamp);
+      data = fitted?.data;
+      bytes = fitted?.bytes ?? 0;
+      const pending = this.sql.exec<{ n: number; bytes: number | null }>("SELECT COUNT(*) AS n, SUM(LENGTH(body)) AS bytes FROM deliveries WHERE status = 'pending'").one();
+      if (pending.n + subscriptions.length > MAX_PENDING_DELIVERIES || (pending.bytes ?? 0) + bytes * subscriptions.length > MAX_PENDING_BYTES) {
+        return { duplicate: false, retryAfterSeconds: 60 };
+      }
     }
-    logEvent({ event: 'workout', subscriptions: subscriptions.length });
+    this.sql.exec('INSERT INTO ingest_keys (key, date, received_at) VALUES (?, ?, ?)', stored, date, now);
+    this.rateRecord('workout', 'all', now);
+    if (data) {
+      for (const subscription of subscriptions) {
+        const eventId = `evt_${sha256Hex(`workout|${key}|${now}|${subscription.id}`).slice(0, 32)}`;
+        this.sql.exec(
+          "INSERT OR IGNORE INTO deliveries (event_id, subscription_id, body, attempts, next_attempt_at, status, created_at, updated_at) VALUES (?, ?, ?, 0, ?, 'pending', ?, ?)",
+          eventId,
+          subscription.id,
+          JSON.stringify({ eventId, name: WORKOUT_EVENT_NAME, timestamp, data, cursor: null }),
+          now,
+          now,
+          now,
+        );
+      }
+    }
+    logEvent({ event: 'workout', subscriptions: subscriptions.length, result: subscriptions.length > 0 && !data ? 'too_large' : 'ok' });
     await this.scheduleAlarm();
-    return { duplicate: false };
+    return { duplicate: false, dropped: subscriptions.length > 0 && !data };
   }
 
   private rateRetryAt(bucket: RateBucket, subject: string, now: number): number {
@@ -682,6 +724,11 @@ export class PulseState extends DurableObject<Env> {
     this.sql.exec('DELETE FROM subscriptions WHERE expires_at <= ?', now);
     this.sql.exec("DELETE FROM deliveries WHERE status = 'pending' AND subscription_id NOT IN (SELECT id FROM subscriptions)");
     this.sql.exec("DELETE FROM deliveries WHERE status != 'pending' AND updated_at <= ?", now - LEDGER_TTL_MS);
+    this.sql.exec(
+      "UPDATE deliveries SET status = 'failed', body = '', next_attempt_at = NULL, last_result = 'expired', updated_at = ? WHERE status = 'pending' AND created_at <= ?",
+      now,
+      now - PENDING_MAX_AGE_MS,
+    );
     this.sql.exec('UPDATE subscriptions SET previous_secret = NULL, previous_secret_until = NULL WHERE previous_secret_until <= ?', now);
     this.sql.exec('DELETE FROM verified_callbacks WHERE verified_at <= ?', now - VERIFICATION_TTL_MS);
     this.sql.exec('DELETE FROM ingest_keys WHERE received_at <= ?', now - IDEMPOTENCY_TTL_MS);
@@ -815,6 +862,7 @@ export class PulseState extends DurableObject<Env> {
       ['SELECT MIN(verified_at) AS t FROM verified_callbacks', VERIFICATION_TTL_MS],
       ['SELECT MIN(received_at) AS t FROM ingest_keys', IDEMPOTENCY_TTL_MS],
       ["SELECT MIN(updated_at) AS t FROM deliveries WHERE status != 'pending'", LEDGER_TTL_MS],
+      ["SELECT MIN(created_at) AS t FROM deliveries WHERE status = 'pending'", PENDING_MAX_AGE_MS],
     ];
     for (const [query, ttl] of expiries) {
       const oldest = this.sql.exec<{ t: number | null }>(query).one().t;

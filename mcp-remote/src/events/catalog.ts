@@ -36,7 +36,7 @@ export const WORKOUT_KEY_PATTERN = '^pc-workout-[0-9a-f]{12}$';
 export const WORKOUT_FINISHED_EVENT = {
   name: WORKOUT_EVENT_NAME,
   description:
-    'A workout was saved to Apple Health. Carries the workout summary itself: type, times, duration, distance, energy and heart rate where recorded. It is sent before the daily export of that day exists, so use the event data and do not expect get_workout or get_day to find this workout yet.',
+    'A workout was saved to Apple Health. Carries the workout summary itself: type, times, duration, distance, energy and heart rate where recorded. It is sent before the daily export of that day exists, so use the event data and do not expect get_workout or get_day to find this workout yet. recorded_intervals_omitted replaces recorded_intervals when the event would exceed 256 KiB.',
   delivery: ['webhook'],
   inputSchema: {
     type: 'object',

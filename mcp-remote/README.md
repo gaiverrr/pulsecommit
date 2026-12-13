@@ -2,7 +2,7 @@
 
 A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends two [MCP Events](https://developers.openai.com/plugins/build/mcp-events): `day.exported` when the Pulse Commit app finishes an export, and `workout.finished` when the app reports a finished workout. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 235 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
+Status: 252 tests pass against a local Workers runtime. One instance is deployed at https://pulsecommit-mcp.pulsecommit.workers.dev with the demo source (synthetic data). On 2026-12-14 a scripted client checked these on it: OAuth registration, consent, token and refresh; all six tools; subscribe with signed verification; three ingests coalesced into one signed delivery 30 seconds after the last one; unsubscribe. Observed CPU time there was 29-44 ms for the passphrase check and 1-12 ms for tool calls, with no exceeded-limit outcome. Not checked on it: a GitHub source, real Claude or ChatGPT clients, `workout.finished`, retries and limits under load, and which plan the account is on. See [Not yet verified](#not-yet-verified).
 
 ```
 Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported, workout.finished)
@@ -130,11 +130,15 @@ If the GitHub commit for a day fails while the webhook for the same day succeeds
 
 With the "Send finished workouts" toggle on in the Webhook screen, the app posts one more envelope when a workout is saved to Apple Health: `event_type: "workout"` with `date`, `idempotency_key` (`pc-workout-` plus 12 hex characters), a `workout` object and `workout_text`. The toggle is off by default and has its own consent sheet in the app.
 
-The Worker checks the date, the key pattern, that `workout` is an object with `type`, `start_date` and `end_date`, and that `workout_text` is a string. If the event built from it would be over 256 KiB it answers `413`. A repeated key within 7 days is answered `200 {"ok":true,"duplicate":true}`.
+The Worker checks the date, the key pattern, that `workout` is an object nested at most 8 levels deep with `type` and ISO 8601 `start_date` and `end_date`, and that `workout_text` is a string. A repeated key within 7 days is answered `200 {"ok":true,"duplicate":true}`. Workout keys and daily export keys are kept apart, so a daily export cannot use up a workout key.
+
+An event is limited to 256 KiB. If a workout does not fit, the Worker drops `recorded_intervals` and adds `recorded_intervals_omitted` with their count (about 2,400 laps reach the limit). If it still does not fit, it also empties `workout_text` and sets `workout.workout_text_omitted`. If it still does not fit, the workout is answered `200 {"ok":true,"duplicate":false,"delivered":false}` and not delivered. `413` is only for a request over 1 MiB. With no subscriber the answer is always `200`.
+
+At most 60 workout events are accepted per hour, and at most 200 deliveries or 16 MiB of event bodies may be waiting at once. Beyond that `/ingest` answers `429` with `Retry-After` and does not record the key; the app retries a `429` without counting it as a failed pass.
 
 A `workout.finished` event goes to each subscriber of that event at once: no 30-second window, no grouping with days, no cache fill. Unlike `day.exported`, this event carries health values (the workout summary), and they pass through the Worker. See [Privacy](#privacy) for how long they stay.
 
-The workout event arrives before the daily export that contains the same workout. Until a later `day.exported` names that day, `get_workout`, `list_workouts` and `get_day` do not show it; the server instructions tell the model to work from the event data. To join the two later, compare `idempotency_key` with the first 12 hex characters of SHA-256 over `workouts[].id` from `summary.json`.
+The workout event arrives before the daily export that contains the same workout. The daily export files a workout under the day it started, while the event `date` is the day it ended, so the two can differ for a workout that crosses midnight. Until a later `day.exported` names the day the workout started, `get_workout`, `list_workouts` and `get_day` do not show it; the server instructions tell the model to work from the event data. To join the two later, do not compare dates: take `workouts[].id` from `summary.json` (the uppercase UUID string), compute SHA-256 over it, and compare `pc-workout-` plus the first 12 hex characters with the event's `idempotency_key`.
 
 ## Connect a client
 
@@ -201,7 +205,7 @@ What the Worker stores, where and for how long. Expired rows are deleted by a Du
 | The last finished `get_overview` result, keyed by tree SHA. This is health data. | Durable Object | 30 days after the last read, replaced by the next one |
 | Ingest idempotency key, date, receive time | Durable Object | 7 days |
 | Subscription: OAuth client id, callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days), unsubscribe, or a `410` |
-| Event body of a delivery that is pending or waiting for a retry. For `workout.finished` this is the workout summary and text, which is health data; for `day.exported` it is dates. | Durable Object | until the receiver answers `2xx`, the delivery fails for good (`413`, a `3xx`, or the third retry, at most about 11 minutes after the ingest), the receiver answers `410`, or the subscription is removed or expires |
+| Event body of a delivery that is pending or waiting for a retry. For `workout.finished` this is the workout summary and text, which is health data; for `day.exported` it is dates. | Durable Object | until the receiver answers `2xx`, the delivery fails for good (`413`, a `3xx`, or the third retry, about 11 minutes after the ingest), the receiver answers `410`, the subscription is removed or expires, or the delivery is 15 minutes old, whichever comes first. The 15-minute rule is applied on every ingest, subscribe and alarm, so it does not depend on the alarm alone. |
 | Delivery ledger: event id, subscription id, attempt count, last status, timestamps. No body. | Durable Object | 7 days |
 | Open consent forms: hash of the form handle and its cookie, client name, redirect host | Durable Object | 10 minutes |
 | Rate limit records: IP address and time for failed passphrase attempts, registrations and opened consent pages; client id and time for failed callback verifications | Durable Object | 1 hour for passphrase attempts and verifications, 1 day for registrations and consent pages |
@@ -210,6 +214,8 @@ What the Worker stores, where and for how long. Expired rows are deleted by a Du
 While exports continue, the background fill after each `/ingest` flush reads any expired day summaries again, so the 30-day rule empties the cache only when both tool calls and exports stop.
 
 The file cache and the stored overview are wiped on the next `/mcp` request after `GITHUB_REPO`, `GITHUB_REF` or `SUBDIR` changes, and when the Worker runs in demo mode.
+
+"Erased" means removed from the live database. SQLite-backed Durable Objects are documented as keeping point-in-time recovery history for up to 30 days; whether an erased body can be recovered from it was not verified, and this code has no way to restore it.
 
 What it does not store: `summary` and `summary_markdown` from `/ingest`, a workout envelope when nobody is subscribed to `workout.finished` (only its key, date and receive time are kept, for 7 days), the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and the GitHub token (it stays a Worker secret and is held in memory only). A Worker that has always run in demo mode holds no health data. A Worker switched to demo mode drops its cached files on the next `/mcp` request.
 
@@ -248,10 +254,11 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 
 - A real `day.exported` delivery reaching a ChatGPT dot or Work chat from an unpublished connector.
 - Which ChatGPT plans and regions offer MCP Events and custom plugins.
-- A real run from an iPhone: app export, `/ingest`, GitHub commit, event, agent reading the new day.
-- A real deployment: `wrangler deploy`, the secret commands above, the KV and Durable Object bindings on an account, and the free-plan subrequest limit in production.
-- OAuth against real Claude and ChatGPT clients. The flow is tested with a synthetic client only.
-- Whether the Workers runtime in production accepts PBKDF2 at exactly 100 000 iterations (the local runtime does), and whether that check and a long tool call fit the free plan's 10 ms CPU limit.
+- A real run from an iPhone: app export, `/ingest`, GitHub commit, event, agent reading the new day. The same for a finished workout from app 1.2.0.
+- Whether erased event bodies remain in Durable Object point-in-time recovery history (see Privacy).
+- On a deployment: a GitHub source (the file cache, the subrequest budget, the background fill), retries and rate limits under load, and the plan limits of the account. The deploy itself, the bindings and the demo source were checked on 2026-12-14 (see the status line).
+- OAuth against real Claude and ChatGPT clients. The flow was checked with a scripted client only, locally and on the deployment.
+- CPU limits. The deployed Worker accepted PBKDF2 at 100 000 iterations and used 29-44 ms of CPU for it, above the free plan's 10 ms figure, with no exceeded-limit outcome in that run; which plan the account is on was not checked, so the free plan is still unconfirmed. A long tool call on real data was not measured.
 
 ## Development
 
@@ -260,7 +267,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 235 tests
+npm test              # vitest inside workerd, 252 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 

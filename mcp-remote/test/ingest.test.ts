@@ -34,7 +34,7 @@ describe('POST /ingest', () => {
     expect(await response.json()).toEqual({ ok: true, duplicate: false });
     const dump = await dumpState();
     const stored = JSON.parse(dump);
-    expect(stored.ingest_keys).toEqual([{ key: 'pc-2026-05-14-0123456789ab', date: '2026-05-14', received_at: harness.clock.now }]);
+    expect(stored.ingest_keys).toEqual([{ key: 'daily:pc-2026-05-14-0123456789ab', date: '2026-05-14', received_at: harness.clock.now }]);
     expect(stored.pending_dates).toEqual([{ date: '2026-05-14' }]);
     expect(dump).not.toContain('CANARY');
     expect(dump).not.toContain('424242');
