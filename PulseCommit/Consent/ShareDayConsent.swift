@@ -27,15 +27,21 @@ struct ShareDayConsentRecord: Codable, Equatable, Sendable {
 struct ShareDayDisclosure: Equatable, Sendable {
     static let clipboardLifetime: TimeInterval = 600
 
-    let title = "Hand this day to another app?"
+    let title = "Share this day outside Pulse Commit?"
+    let allowLabel = "Allow sharing"
     let notice = [
-        "The system share sheet hands the Health categories you selected to the app or person you pick.",
-        "Pulse Commit cannot recall them after that. Whoever receives the file or text can read, keep and pass it on.",
+        "The iOS share sheet hands a file with your selected Health categories to the app or person you pick.",
+        "Pulse Commit cannot recall it after that. Whoever receives the file or text can read, keep and pass it on.",
         "Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes. Any app you paste into receives it."
     ]
     let categorySummary: String
-    let formats = "A ZIP archive with summary.json, summary.md, raw samples/*.json, workout files and route files; summary.md alone; or the summary as Markdown text."
-    let repeats = "Shown once. Pulse Commit asks again when you turn a category on or off, or after Reset all data."
+    let formats = [
+        "ZIP: summary.json, summary.md, samples/*.json, workouts, routes",
+        "summary.md",
+        "Markdown text on the clipboard"
+    ]
+    let contents = "Routes are GPS tracks. summary.json carries this iPhone's name, and the summary lists source app and device names."
+    let repeats = "Asked again when you turn a category on or off, or after Reset all data."
     let version: String
 
     init(scope: ShareDayConsentScope) {

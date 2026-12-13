@@ -34,7 +34,8 @@ struct HistoryDetailView: View {
                     ShareDaySection(
                         model: shareDay,
                         title: "SHARE A DAY",
-                        hint: "REBUILT FROM HEALTH",
+                        hint: Self.shareDayHint,
+                        caption: Self.shareDayCaption,
                         rows: shareDayRows
                     )
                 }
@@ -53,6 +54,9 @@ struct HistoryDetailView: View {
         }
         return String(entry.id.uuidString.prefix(8)).lowercased()
     }
+
+    static let shareDayHint = "BUILT NOW"
+    static let shareDayCaption = "Read from Health now with your current categories. It can differ from what this run sent."
 
     var shareDayRows: [ShareDayRow] {
         var seen = Set<String>()

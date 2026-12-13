@@ -81,32 +81,27 @@ struct HomeView: View {
         .foregroundStyle(Theme.text)
     }
 
+    static let shareDayHint = "VIA SHARE SHEET"
+
     static func shareDayRows(
-        period: HomeViewModel.Period,
         isEmptyState: Bool,
         healthPermissionRequestCompleted: Bool
     ) -> [ShareDayRow] {
-        let today = ShareDayRow(label: "Today", target: .today)
-        let yesterday = ShareDayRow(label: "Yesterday", target: .yesterday)
-        if isEmptyState {
-            return healthPermissionRequestCompleted ? [today, yesterday] : []
-        }
-        switch period {
-        case .today: return [today]
-        case .yesterday: return [yesterday]
-        case .last7Days, .last30Days, .custom: return []
-        }
+        if isEmptyState, !healthPermissionRequestCompleted { return [] }
+        return [
+            ShareDayRow(label: "Today", target: .today, detail: "since 00:00"),
+            ShareDayRow(label: "Yesterday", target: .yesterday, detail: "full day")
+        ]
     }
 
     @ViewBuilder
     private var shareDaySection: some View {
         let rows = Self.shareDayRows(
-            period: viewModel.currentPeriod,
             isEmptyState: isEmptyState,
             healthPermissionRequestCompleted: healthPermissionRequestCompleted
         )
         if let shareDay, !rows.isEmpty {
-            ShareDaySection(model: shareDay, title: "SHARE A DAY", hint: "NO DESTINATION", rows: rows)
+            ShareDaySection(model: shareDay, title: "SHARE A DAY", hint: Self.shareDayHint, rows: rows)
         }
     }
 

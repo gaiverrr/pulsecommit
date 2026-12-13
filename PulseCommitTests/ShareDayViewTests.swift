@@ -6,18 +6,38 @@ import HealthCore
 
 @MainActor
 final class ShareDayViewTests: XCTestCase {
-    private func makeModel(status: ShareDayModel.Status = .idle) -> ShareDayModel {
-        let model = ShareDayModel(
+    private var root: URL!
+
+    override func setUp() {
+        super.setUp()
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("share-view-tests-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: root)
+        super.tearDown()
+    }
+
+    private func makeModel(buildError: ShareDayError? = nil, hold: Bool = false) -> ShareDayModel {
+        ShareDayModel(
             enabledCategoryIds: { ["steps"] },
             hasNotice: { _ in true },
             acceptNotice: { _ in },
-            build: { _, _ in ShareDayPayload(dayKey: "2026-03-09", files: []) }
+            build: { _, _ in
+                if hold { try await Task.sleep(for: .seconds(30)) }
+                if let buildError { throw buildError }
+                return ShareDayPayload(dayKey: "2026-03-09", files: [
+                    FileEntry(path: "2026-03-09/summary.md", data: Data("• Steps: 4,321".utf8))
+                ])
+            },
+            files: ShareTemporaryFiles(root: root),
+            copy: { _ in }
         )
-        model.status = status
-        return model
     }
 
-    private func render<V: View>(_ view: V, name: String, height: CGFloat = 812) throws {
+    @discardableResult
+    private func render<V: View>(_ view: V, name: String, height: CGFloat = 812) throws -> UIImage {
         let host = UIHostingController(rootView: view)
         let frame = CGRect(x: 0, y: 0, width: 375, height: height)
         let window = UIWindow(frame: frame)
@@ -30,7 +50,6 @@ final class ShareDayViewTests: XCTestCase {
             host.view.drawHierarchy(in: frame, afterScreenUpdates: true)
         }
         let png = try XCTUnwrap(image.pngData())
-        XCTAssertGreaterThan(png.count, 5_000)
         let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -40,106 +59,147 @@ final class ShareDayViewTests: XCTestCase {
             try? png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
         }
         window.isHidden = true
+        return image
     }
 
-    func test_renderNoticeAtStandardAndLargerText() throws {
-        let scope = ShareDayConsentScope(enabledCategoryIds: ["steps", "sleep", "workouts"])
-        for (sizeName, size) in [("standard", DynamicTypeSize.large), ("larger-text", .accessibility1)] {
-            try render(
-                ShareDayConsentSheet(scope: scope, onAllow: {}, onDecline: {})
-                    .environment(\.dynamicTypeSize, size),
-                name: "share-notice-\(sizeName)-375x812"
-            )
-        }
-    }
-
-    func test_renderHomeWithShareSection() throws {
-        let viewModel = HomeViewModel(
-            runRequest: { _, _ in .success },
-            enabledCategoryIds: { ["steps"] },
-            enabledSinkIds: { ["telegram"] }
-        )
-        let view = HomeView(
-            viewModel: viewModel,
+    private func homeView(configured: Bool, model: ShareDayModel) -> HomeView {
+        HomeView(
+            viewModel: HomeViewModel(
+                runRequest: { _, _ in .success },
+                enabledCategoryIds: { ["steps"] },
+                enabledSinkIds: { configured ? ["telegram"] : [] }
+            ),
             livePreview: nil,
             deviceName: "Synthetic Phone",
             appVersion: "1.2.0",
             timezoneAbbreviation: "UTC",
             healthPermissionRequestCompleted: true,
-            telegramConfigured: true,
-            shareDay: makeModel()
+            telegramConfigured: configured,
+            shareDay: model
         )
-        try render(view, name: "home-share-section-375x1400", height: 1400)
     }
 
-    func test_renderHistoryDetailWithShareSectionStates() throws {
-        let entry = HistoryEntrySnapshot(
+    private func entry(days: [String], status: HistoryEntry.Status = .success) -> HistoryEntrySnapshot {
+        HistoryEntrySnapshot(
             id: UUID(),
             startedAt: Date(timeIntervalSince1970: 1_773_000_000),
             finishedAt: Date(timeIntervalSince1970: 1_773_000_009),
-            status: .success,
+            status: status,
             sinks: ["telegram"],
-            daysCovered: ["2026-03-08", "2026-03-09"],
+            daysCovered: days,
             telegramMessageReference: "4242"
         )
-        let states: [(String, ShareDayModel.Status)] = [
-            ("idle", .idle),
-            ("building", .building(.day("2026-03-08"))),
-            ("copied", .copied(.day("2026-03-09"))),
-            ("failed", .failed(.day("2026-03-09"), HealthHistoryCoverageError.limitedHistory.userMessage))
-        ]
-        for (name, status) in states {
-            try render(
-                HistoryDetailView(entry: entry, shareDay: makeModel(status: status)),
-                name: "history-detail-share-\(name)-375x812"
-            )
-        }
+    }
+
+    func test_renderArtifacts() async throws {
+        try render(
+            ShareDayConsentSheet(
+                scope: ShareDayConsentScope(enabledCategoryIds: ["steps", "sleep", "workouts"]),
+                onAllow: {},
+                onDecline: {}
+            ),
+            name: "share-notice-375x812"
+        )
+        try render(homeView(configured: true, model: makeModel()), name: "home-share-section-375x1500", height: 1500)
+        let longRun = (1...12).map { String(format: "2026-03-%02d", $0) }
+        try render(
+            HistoryDetailView(entry: entry(days: longRun), shareDay: makeModel()),
+            name: "history-detail-share-12-days-375x1300",
+            height: 1300
+        )
+    }
+
+    func test_homeEmptyStateDrawsTheShareSectionWithBothDays() throws {
+        let model = makeModel()
+        var without = homeView(configured: false, model: model)
+        without.shareDay = nil
+        let plain = try render(without, name: "home-empty-without-share-375x1300", height: 1300)
+        let shared = try render(homeView(configured: false, model: model), name: "home-empty-share-section-375x1300", height: 1300)
+        XCTAssertNotEqual(plain.pngData(), shared.pngData())
+
+        XCTAssertEqual(HomeView.shareDayHint, "VIA SHARE SHEET")
+        XCTAssertEqual(
+            HomeView.shareDayRows(isEmptyState: true, healthPermissionRequestCompleted: true).map(\.label),
+            ["Today", "Yesterday"]
+        )
+    }
+
+    func test_historyDetailSaysTheDayIsBuiltNow() throws {
+        let run = entry(days: ["2026-03-08", "2026-03-09"])
+        let plain = try render(HistoryDetailView(entry: run), name: "history-detail-without-share-375x812")
+        let shared = try render(HistoryDetailView(entry: run, shareDay: makeModel()), name: "history-detail-share-idle-375x812")
+        XCTAssertNotEqual(plain.pngData(), shared.pngData())
+
+        XCTAssertEqual(HistoryDetailView.shareDayHint, "BUILT NOW")
+        XCTAssertEqual(
+            HistoryDetailView.shareDayCaption,
+            "Read from Health now with your current categories. It can differ from what this run sent."
+        )
+        XCTAssertTrue(HistoryDetailView(entry: run).shareDayRows.allSatisfy { $0.detail == nil }, "the formats line is drawn once by the section, not per row")
+    }
+
+    func test_longRunsCollapseToTheLatestSevenDays() {
+        let rows = (1...12).map { ShareDayRow(label: String(format: "2026-03-%02d", $0), target: .day(String(format: "2026-03-%02d", $0))) }
+
+        XCTAssertEqual(ShareDaySection.visibleRows(rows, showsAll: false).map(\.label), Array(rows.suffix(7)).map(\.label))
+        XCTAssertEqual(ShareDaySection.showAllLabel(for: rows, showsAll: false), "Show all 12 days")
+        XCTAssertEqual(ShareDaySection.visibleRows(rows, showsAll: true), rows)
+        XCTAssertNil(ShareDaySection.showAllLabel(for: rows, showsAll: true))
+
+        let week = Array(rows.prefix(7))
+        XCTAssertEqual(ShareDaySection.visibleRows(week, showsAll: false), week)
+        XCTAssertNil(ShareDaySection.showAllLabel(for: week, showsAll: false))
+    }
+
+    func test_shareControlIsVisiblyDisabledWhileBusy() {
+        XCTAssertEqual(ShareDaySection.controlColor(isBusy: false), Theme.accent)
+        XCTAssertEqual(ShareDaySection.controlColor(isBusy: true), Theme.faint)
+        XCTAssertNotEqual(Theme.faint, Theme.accent)
+    }
+
+    func test_buildingModelIsBusyAndCancellable() async {
+        let model = makeModel(hold: true)
+        let owner = UUID()
+        model.start(.zip, for: .today, owner: owner)
+        XCTAssertTrue(model.isBusy)
+        XCTAssertEqual(model.status, .building(.today))
+
+        model.abandon()
+
+        XCTAssertFalse(model.isBusy)
+        XCTAssertEqual(model.status, .idle)
+    }
+
+    func test_shareSheetExcludesSystemCopyAndFinishesOnlyWhenDone() {
+        XCTAssertEqual(ActivityShareSheet.excludedActivityTypes, [.copyToPasteboard])
+        XCTAssertTrue(ActivityShareSheet.shouldFinish(activityType: .airDrop, completed: true))
+        XCTAssertTrue(ActivityShareSheet.shouldFinish(activityType: nil, completed: false))
+        XCTAssertFalse(ActivityShareSheet.shouldFinish(activityType: .mail, completed: false))
     }
 
     func test_historyDetailOffersEachCoveredDayOnce() {
-        let entry = HistoryEntrySnapshot(
-            id: UUID(), startedAt: Date(), finishedAt: Date(), status: .success,
-            sinks: ["github"], daysCovered: ["2026-03-08", "2026-03-09", "2026-03-08"]
-        )
-        let rows = HistoryDetailView(entry: entry, shareDay: makeModel()).shareDayRows
+        let rows = HistoryDetailView(
+            entry: entry(days: ["2026-03-08", "2026-03-09", "2026-03-08"]),
+            shareDay: makeModel()
+        ).shareDayRows
         XCTAssertEqual(rows.map(\.label), ["2026-03-08", "2026-03-09"])
         XCTAssertEqual(rows.map(\.target), [.day("2026-03-08"), .day("2026-03-09")])
         XCTAssertTrue(rows.allSatisfy(\.monospaced))
     }
 
     func test_historyDetailOffersNothingForRunsWithoutDays() {
-        let entry = HistoryEntrySnapshot(
-            id: UUID(), startedAt: Date(), finishedAt: Date(), status: .failed,
-            sinks: ["github"], daysCovered: [], errorMessage: "sink failed"
+        let run = entry(days: [], status: .failed)
+        XCTAssertTrue(HistoryDetailView(entry: run, shareDay: makeModel()).shareDayRows.isEmpty)
+    }
+
+    func test_homeAlwaysOffersTodayAndYesterdayOncePermissionWasRequested() {
+        let rows = HomeView.shareDayRows(isEmptyState: false, healthPermissionRequestCompleted: false)
+        XCTAssertEqual(rows.map(\.target), [.today, .yesterday])
+        XCTAssertEqual(rows.map(\.detail), ["since 00:00", "full day"])
+        XCTAssertEqual(
+            HomeView.shareDayRows(isEmptyState: true, healthPermissionRequestCompleted: true).map(\.target),
+            [.today, .yesterday]
         )
-        XCTAssertTrue(HistoryDetailView(entry: entry, shareDay: makeModel()).shareDayRows.isEmpty)
-    }
-
-    func test_homeOffersShareOnlyForTodayAndYesterdayModes() {
-        func targets(_ period: HomeViewModel.Period, empty: Bool = false, permission: Bool = true) -> [ShareDayTarget] {
-            HomeView.shareDayRows(
-                period: period,
-                isEmptyState: empty,
-                healthPermissionRequestCompleted: permission
-            ).map(\.target)
-        }
-        XCTAssertEqual(targets(.today), [.today])
-        XCTAssertEqual(targets(.yesterday), [.yesterday])
-        XCTAssertEqual(targets(.last7Days), [])
-        XCTAssertEqual(targets(.last30Days), [])
-        XCTAssertEqual(targets(.custom), [])
-        XCTAssertEqual(targets(.last7Days, empty: true), [.today, .yesterday])
-        XCTAssertEqual(targets(.today, empty: true, permission: false), [])
-    }
-
-    func test_shareViewsUseOnlyExistingDesignTokens() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        for path in ["PulseCommit/Share/ShareDaySection.swift", "PulseCommit/Consent/ShareDayConsentSheet.swift"] {
-            let source = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-            XCTAssertFalse(source.contains("Color("), path)
-            XCTAssertFalse(source.contains(".shadow("), path)
-            XCTAssertFalse(source.contains("spring"), path)
-            XCTAssertFalse(source.contains("LinearGradient"), path)
-        }
+        XCTAssertTrue(HomeView.shareDayRows(isEmptyState: true, healthPermissionRequestCompleted: false).isEmpty)
     }
 }

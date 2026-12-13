@@ -8,67 +8,68 @@ struct ShareDayConsentSheet: View {
     private var disclosure: ShareDayDisclosure { ShareDayDisclosure(scope: scope) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("$ pulse share --day")
-                        .font(.pcCaptionMono)
-                        .foregroundStyle(Theme.dim)
-                    Text(disclosure.title)
-                        .font(.pcTitle)
-                        .foregroundStyle(Theme.text)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("$ pulse share --day")
+                    .font(.pcCaptionMono)
+                    .foregroundStyle(Theme.dim)
+                Text(disclosure.title)
+                    .font(.pcTitle)
+                    .foregroundStyle(Theme.text)
+                    .accessibilityAddTraits(.isHeader)
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(disclosure.notice, id: \.self) { paragraph in
-                            Text(verbatim: paragraph)
-                                .font(.pcBodySmall)
-                                .foregroundStyle(Theme.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(disclosure.notice, id: \.self) { paragraph in
+                        Text(verbatim: paragraph)
+                            .font(.pcBodySmall)
+                            .foregroundStyle(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .accessibilityIdentifier("shareDay.consent.notice")
-
-                    PCCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            row("CATEGORIES", disclosure.categorySummary, monospaced: true)
-                            Divider().background(Theme.divider)
-                            row("FORMATS", disclosure.formats)
-                            Divider().background(Theme.divider)
-                            row("ASKED AGAIN", disclosure.repeats)
-                        }
-                    }
-
-                    Text("Disclosure version \(disclosure.version)")
-                        .font(.pcCaptionMono)
-                        .foregroundStyle(Theme.dim)
-
-                    Button("Continue", action: onAllow)
-                        .buttonStyle(DSPrimaryButtonStyle())
-                        .accessibilityIdentifier("shareDay.consent.allow")
-                    Button("Not now", action: onDecline)
-                        .font(.pcBody)
-                        .foregroundStyle(Theme.muted)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .buttonStyle(.plain)
                 }
-                .padding(20)
+                .accessibilityIdentifier("shareDay.consent.notice")
+
+                PCCard {
+                    VStack(alignment: .leading, spacing: 14) {
+                        row("CATEGORIES", [disclosure.categorySummary], monospaced: true)
+                        Divider().overlay(Theme.divider)
+                        row("FORMATS", disclosure.formats, monospaced: true)
+                        Divider().overlay(Theme.divider)
+                        row("ALSO INSIDE", [disclosure.contents])
+                        Divider().overlay(Theme.divider)
+                        row("ASKED AGAIN", [disclosure.repeats])
+                    }
+                }
+
+                Text("Disclosure version \(disclosure.version)")
+                    .font(.pcCaptionMono)
+                    .foregroundStyle(Theme.dim)
+
+                Button(disclosure.allowLabel, action: onAllow)
+                    .buttonStyle(DSPrimaryButtonStyle())
+                    .accessibilityIdentifier("shareDay.consent.allow")
+                Button("Not now", action: onDecline)
+                    .font(.pcBody)
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .buttonStyle(.plain)
             }
-            .background(Theme.bg.ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar)
+            .padding(20)
         }
+        .background(Theme.bg.ignoresSafeArea())
     }
 
-    private func row(_ title: String, _ value: String, monospaced: Bool = false) -> some View {
+    private func row(_ title: String, _ lines: [String], monospaced: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.pcLabel)
                 .tracking(1.2)
                 .foregroundStyle(Theme.muted)
-            Text(value)
-                .font(monospaced ? .pcMonoDetail : .pcBodySmall)
-                .foregroundStyle(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .font(monospaced ? .pcMonoDetail : .pcBodySmall)
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

@@ -129,7 +129,6 @@ struct HistoryContainerView: View {
     @State private var totalFailures: Int = 0
     @State private var sinceLabel: String = "—"
     @State private var path: [HistoryNavigation] = []
-    @State private var shareDay: ShareDayModel?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -144,7 +143,7 @@ struct HistoryContainerView: View {
                 switch destination {
                 case .detail(let id):
                     if let snapshot = entries.first(where: { $0.id == id }) {
-                        HistoryDetailView(entry: snapshot, shareDay: shareDay)
+                        HistoryDetailView(entry: snapshot, shareDay: container.shareDay)
                     } else {
                         Text("Entry not found")
                             .foregroundStyle(Theme.muted)
@@ -152,12 +151,7 @@ struct HistoryContainerView: View {
                 }
             }
         }
-        .onAppear {
-            if shareDay == nil {
-                shareDay = ShareDayModel(container: container)
-            }
-            reload()
-        }
+        .onAppear { reload() }
     }
 
     private func reload() {

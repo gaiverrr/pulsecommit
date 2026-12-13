@@ -4,58 +4,127 @@ import UIKit
 struct ShareDayRow: Identifiable, Equatable {
     let label: String
     let target: ShareDayTarget
+    var detail: String? = nil
     var monospaced: Bool = false
 
     var id: String { label }
 }
 
 struct ShareDaySection: View {
-    @Bindable var model: ShareDayModel
+    let model: ShareDayModel
     let title: String
     let hint: String
+    var caption: String? = nil
     let rows: [ShareDayRow]
 
+    @State private var owner = UUID()
+    @State private var showsAllRows = false
+    @State private var presentedFileID: UUID?
+
     static let formatsHint = "zip · summary.md · clipboard"
+    static let collapsedRowLimit = 7
+
+    static func visibleRows(_ rows: [ShareDayRow], showsAll: Bool) -> [ShareDayRow] {
+        guard !showsAll, rows.count > collapsedRowLimit else { return rows }
+        return Array(rows.suffix(collapsedRowLimit))
+    }
+
+    static func showAllLabel(for rows: [ShareDayRow], showsAll: Bool) -> String? {
+        guard !showsAll, rows.count > collapsedRowLimit else { return nil }
+        return "Show all \(rows.count) days"
+    }
+
+    static func controlColor(isBusy: Bool) -> Color {
+        isBusy ? Theme.faint : Theme.accent
+    }
+
+    private var visibleRows: [ShareDayRow] {
+        Self.visibleRows(rows, showsAll: showsAllRows)
+    }
+
+    private var ownsModel: Bool { model.owns(owner) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             PCSectionHeader(title: title, hint: hint)
+            if let caption {
+                Text(caption)
+                    .font(.pcCaption)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(Self.formatsHint)
+                .font(.pcCaptionMono)
+                .foregroundStyle(Theme.dim)
             PCCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    ForEach(visibleRows) { row in
                         rowView(row)
-                        if index < rows.count - 1 {
+                        if row.id != visibleRows.last?.id {
                             Divider().overlay(Theme.divider)
                         }
+                    }
+                    if let label = Self.showAllLabel(for: rows, showsAll: showsAllRows) {
+                        Divider().overlay(Theme.divider)
+                        Button(label) { showsAllRows = true }
+                            .font(.pcCaptionMono)
+                            .foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("shareDay.showAll")
                     }
                 }
             }
         }
-        .sheet(item: Binding(
-            get: { model.presentation },
-            set: { newValue in
-                guard newValue == nil else { return }
-                switch model.presentation {
-                case .notice: model.declineNotice()
-                case .file: model.finishFileShare()
-                case nil: break
-                }
-            }
-        )) { presentation in
-            switch presentation {
-            case .notice(let notice):
-                ShareDayConsentSheet(
-                    scope: notice.scope,
-                    onAllow: { Task { await model.allowNotice() } },
-                    onDecline: { model.declineNotice() }
-                )
-                .presentationDetents([.large])
-            case .file(let file):
-                ActivityShareSheet(url: file.url) { model.finishFileShare() }
-                    .presentationDetents([.medium, .large])
-                    .ignoresSafeArea()
-            }
+        .onAppear { model.sectionDidAppear(owner: owner) }
+        .onDisappear { model.abandon(ifOwnedBy: owner) }
+        .onChange(of: model.status) { _, status in
+            guard ownsModel, let text = status.announcement(label: label(for:)) else { return }
+            AccessibilityNotification.Announcement(text).post()
         }
+        .sheet(
+            item: Binding(
+                get: { model.notice.flatMap { $0.owner == owner ? $0 : nil } },
+                set: { newValue in
+                    if newValue == nil, let id = model.notice?.id { model.declineNotice(id: id) }
+                }
+            ),
+            onDismiss: { model.noticeSheetDidDismiss() }
+        ) { notice in
+            ShareDayConsentSheet(
+                scope: notice.scope,
+                onAllow: { model.allowNotice() },
+                onDecline: { model.declineNotice(id: notice.id) }
+            )
+        }
+        .sheet(
+            item: Binding(
+                get: { model.file.flatMap { $0.owner == owner ? $0 : nil } },
+                set: { newValue in
+                    if newValue == nil, let id = model.file?.id { model.finishFileShare(id: id) }
+                }
+            ),
+            onDismiss: {
+                if let id = presentedFileID { model.finishFileShare(id: id) }
+                presentedFileID = nil
+            }
+        ) { file in
+            ActivityShareSheet(url: file.url) { model.finishFileShare(id: file.id) }
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+                .onAppear {
+                    presentedFileID = file.id
+                    model.fileSheetDidAppear(id: file.id)
+                }
+        }
+    }
+
+    private func label(for target: ShareDayTarget) -> String {
+        rows.first { $0.target == target }?.label ?? "this day"
+    }
+
+    private func isBuilding(_ row: ShareDayRow) -> Bool {
+        ownsModel && model.status == .building(row.target)
     }
 
     private func rowView(_ row: ShareDayRow) -> some View {
@@ -65,38 +134,53 @@ struct ShareDaySection: View {
                     Text(row.label)
                         .font(row.monospaced ? .pcMonoDetail : .pcBody)
                         .foregroundStyle(Theme.text)
-                    Text(Self.formatsHint)
-                        .font(.pcCaptionMono)
-                        .foregroundStyle(Theme.dim)
+                    if let detail = row.detail {
+                        Text(detail)
+                            .font(.pcCaptionMono)
+                            .foregroundStyle(Theme.dim)
+                    }
                 }
                 Spacer()
-                menu(for: row)
+                if isBuilding(row) {
+                    cancelButton(for: row)
+                } else {
+                    menu(for: row)
+                }
             }
-            statusLine(for: row)
+            if ownsModel {
+                statusLine(for: row)
+            }
         }
+    }
+
+    private func cancelButton(for row: ShareDayRow) -> some View {
+        Button("Cancel") { model.abandon() }
+            .font(.pcCaptionMono)
+            .foregroundStyle(Theme.accent)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel sharing \(row.label)")
+            .accessibilityIdentifier("shareDay.cancel")
     }
 
     private func menu(for row: ShareDayRow) -> some View {
         Menu {
             ForEach(ShareDayAction.allCases) { action in
                 Button {
-                    Task { await model.perform(action, for: row.target) }
+                    model.start(action, for: row.target, owner: owner)
                 } label: {
                     Label(action.title, systemImage: action.systemImage)
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 11))
-                Text("Share")
-                    .font(.pcCaptionMono)
-            }
-            .foregroundStyle(Theme.accent)
-            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-            .contentShape(Rectangle())
+            Label("Share", systemImage: "square.and.arrow.up")
+                .font(.pcCaptionMono)
+                .foregroundStyle(Self.controlColor(isBusy: model.isBusy))
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(Rectangle())
         }
-        .disabled(model.isBuilding)
+        .disabled(model.isBusy)
         .accessibilityLabel("Share \(row.label)")
         .accessibilityIdentifier("shareDay.menu")
     }
@@ -105,16 +189,21 @@ struct ShareDaySection: View {
     private func statusLine(for row: ShareDayRow) -> some View {
         switch model.status {
         case .building(let target) where target == row.target:
-            Text("> reading Health for \(row.label)…")
-                .font(.pcCaptionMono)
-                .foregroundStyle(Theme.muted)
+            HStack(spacing: 8) {
+                PCStatusDot(color: Theme.accent, pulsing: true)
+                Text("> reading Health for \(row.label)…")
+                    .font(.pcCaptionMono)
+                    .foregroundStyle(Theme.muted)
+            }
         case .copied(let target) where target == row.target:
             Text("> copied · clipboard clears in 10 min")
                 .font(.pcCaptionMono)
                 .foregroundStyle(Theme.success)
                 .task {
-                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-                    model.clearStatus(ifCopied: row.target)
+                    do {
+                        try await Task.sleep(for: .seconds(2.5))
+                        model.clearStatus(ifCopied: row.target)
+                    } catch {}
                 }
         case .failed(let target, let message) where target == row.target:
             Text(message)
@@ -126,19 +215,4 @@ struct ShareDaySection: View {
             EmptyView()
         }
     }
-}
-
-struct ActivityShareSheet: UIViewControllerRepresentable {
-    let url: URL
-    let onComplete: () -> Void
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.completionWithItemsHandler = { activityType, completed, _, _ in
-            if completed || activityType == nil { onComplete() }
-        }
-        return controller
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

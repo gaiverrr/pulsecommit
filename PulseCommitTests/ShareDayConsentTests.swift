@@ -72,9 +72,38 @@ final class ShareDayConsentTests: XCTestCase {
     func test_disclosureStatesHandOffRecallAndClipboardLifetime() {
         let disclosure = ShareDayDisclosure(scope: ShareDayConsentScope(enabledCategoryIds: ["workouts", "steps"]))
         XCTAssertEqual(disclosure.categorySummary, "steps, workouts")
-        XCTAssertEqual(disclosure.notice[0], "The system share sheet hands the Health categories you selected to the app or person you pick.")
-        XCTAssertTrue(disclosure.notice[1].contains("Pulse Commit cannot recall them"))
+        XCTAssertEqual(disclosure.title, "Share this day outside Pulse Commit?")
+        XCTAssertEqual(disclosure.allowLabel, "Allow sharing")
+        XCTAssertEqual(disclosure.notice[0], "The iOS share sheet hands a file with your selected Health categories to the app or person you pick.")
+        XCTAssertTrue(disclosure.notice[1].contains("Pulse Commit cannot recall it"))
         XCTAssertTrue(disclosure.notice[2].contains("clipboard for 10 minutes"))
+        XCTAssertEqual(disclosure.formats, [
+            "ZIP: summary.json, summary.md, samples/*.json, workouts, routes",
+            "summary.md",
+            "Markdown text on the clipboard"
+        ])
+        XCTAssertTrue(disclosure.contents.contains("Routes are GPS tracks."))
+        XCTAssertTrue(disclosure.contents.contains("this iPhone's name"))
+        XCTAssertTrue(disclosure.contents.contains("source app and device names"))
+        XCTAssertEqual(disclosure.repeats, "Asked again when you turn a category on or off, or after Reset all data.")
         XCTAssertEqual(ShareDayDisclosure.clipboardLifetime, 600)
+    }
+
+    func test_resetNotifiesTheBoundShareInvalidation() throws {
+        let (preferences, store) = try makeStores()
+        final class Counter: @unchecked Sendable { var count = 0 }
+        let counter = Counter()
+        store.bindShareDayInvalidation { counter.count += 1 }
+
+        store.acceptShareDay(ShareDayConsentScope(enabledCategoryIds: ["steps", "sleep"]))
+        store.invalidate(.telegram)
+        XCTAssertEqual(counter.count, 0)
+
+        preferences.enabledCategoryIds = ["steps"]
+        XCTAssertEqual(counter.count, 1)
+        preferences.enabledCategoryIds = ["steps"]
+        XCTAssertEqual(counter.count, 1)
+        store.reset()
+        XCTAssertEqual(counter.count, 2)
     }
 }

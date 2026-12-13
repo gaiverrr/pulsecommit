@@ -17,8 +17,7 @@ struct HomeContainerView: View {
     @State private var recentCommits: [HomeView.RecentCommitRow] = []
     @State private var recentCommitsBranchHint: String?
     @State private var latestEntry: HistoryEntrySnapshot?
-    @State private var shareDay: ShareDayModel?
-    @State private var entryShareDay: ShareDayModel?
+    @State private var purgedShareLeftovers = false
 
     var body: some View {
         Group {
@@ -83,7 +82,7 @@ struct HomeContainerView: View {
                         viewModel.currentPeriod = period
                         container.preferences.selectedPeriod = period.storageKey
                     },
-                    shareDay: shareDay
+                    shareDay: container.shareDay
                 )
                 .sheet(item: Binding(
                     get: { viewModel.pendingConsentScope },
@@ -102,7 +101,7 @@ struct HomeContainerView: View {
                 }
                 .sheet(item: $latestEntry) { entry in
                     NavigationStack {
-                        HistoryDetailView(entry: entry, shareDay: entryShareDay)
+                        HistoryDetailView(entry: entry, shareDay: container.shareDay)
                             .navigationTitle("Run details")
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar {
@@ -126,10 +125,9 @@ struct HomeContainerView: View {
             if viewModel == nil {
                 viewModel = HomeViewModel(container: container)
             }
-            if shareDay == nil {
-                ShareDayModel.purgeLeftoverFiles()
-                shareDay = ShareDayModel(container: container)
-                entryShareDay = ShareDayModel(container: container)
+            if !purgedShareLeftovers {
+                purgedShareLeftovers = true
+                if !container.shareDay.isBusy { ShareTemporaryFiles().purge() }
             }
             if livePreview == nil {
                 livePreview = HomeLivePreviewModel(registry: container.registry)
