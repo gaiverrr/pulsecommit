@@ -61,6 +61,7 @@ function providerFor(origin: string): OAuthProvider<Env> {
         logEvent({ event: 'oauth_error', code, status });
       },
     });
+    if (providers.size >= 8) providers.clear();
     providers.set(origin, provider);
   }
   return provider;

@@ -118,7 +118,7 @@ describe('authorization code flow', () => {
     });
     expect(exchanged.status).toBe(200);
     const tokens = (await exchanged.json()) as Record<string, string>;
-    expect(tokens.token_type.toLowerCase()).toBe('bearer');
+    expect(String(tokens.token_type).toLowerCase()).toBe('bearer');
     expect(tokens.resource).toBe(MCP_URL);
 
     const listed = await rpc(tokens.access_token as string, 'tools/list');
@@ -134,27 +134,20 @@ describe('authorization code flow', () => {
     expect(page.html).toContain('&#60;img');
   });
 
-  test('a request without PKCE is refused for a public client', async () => {
+  test('a public client must use PKCE with S256', async () => {
     const client = await registerClient();
-    const url = new URL(authorizeUrl(client.client_id, 'x'));
-    url.searchParams.delete('code_challenge');
-    url.searchParams.delete('code_challenge_method');
-    const page = await openConsent(url.href);
-    if (page.response.status === 200) {
-      const approved = await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE });
-      const location = approved.headers.get('Location');
-      const code = location ? new URL(location).searchParams.get('code') : null;
-      const exchanged = await tokenRequest({
-        grant_type: 'authorization_code',
-        code: code ?? '',
-        client_id: client.client_id,
-        redirect_uri: REDIRECT_URI,
-        resource: MCP_URL,
-      });
-      expect(exchanged.status).toBe(400);
-    } else {
-      expect([302, 400]).toContain(page.response.status);
-      expect(page.response.headers.get('Location') ?? 'error=').toContain('error=');
+    const missing = new URL(authorizeUrl(client.client_id, 'x'));
+    missing.searchParams.delete('code_challenge');
+    missing.searchParams.delete('code_challenge_method');
+    const { challenge } = await pkce();
+    for (const url of [missing.href, authorizeUrl(client.client_id, challenge, { code_challenge_method: 'plain' })]) {
+      const page = await openConsent(url);
+      expect(page.response.status).toBe(302);
+      expect(page.handle).toBe('');
+      const redirect = new URL(page.response.headers.get('Location') as string);
+      expect(redirect.searchParams.get('error')).toBe('invalid_request');
+      expect(redirect.searchParams.get('code')).toBeNull();
+      expect(redirect.searchParams.get('iss')).toBe(ORIGIN);
     }
   });
 
