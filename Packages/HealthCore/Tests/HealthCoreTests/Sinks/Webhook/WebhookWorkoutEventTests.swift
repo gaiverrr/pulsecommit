@@ -14,15 +14,29 @@ final class WebhookWorkoutEventTests: XCTestCase {
 
     private func makeSink(
         sleeps: SleepLog = SleepLog(),
+        minimumInterval: TimeInterval = 0,
+        cancelSleeps: Bool = false,
         authorize: @escaping @Sendable () async -> Bool = { true }
     ) throws -> WebhookSink {
         WebhookSink(
             configuration: try WebhookConfiguration(endpoint: endpoint, token: "s3cret-token"),
             session: WebhookMockTransport.makeSession(),
-            minimumInterval: 0,
-            sleep: { sleeps.append($0) },
+            minimumInterval: minimumInterval,
+            sleep: {
+                sleeps.append($0)
+                if cancelSleeps { throw CancellationError() }
+            },
             authorizePayload: authorize
         )
+    }
+
+    private func workoutError(_ sink: WebhookSink) async -> Error? {
+        do {
+            _ = try await sink.deliverWorkout(makeWorkout(), timeZoneIdentifier: "UTC", appVersion: "1.2.0")
+            return nil
+        } catch {
+            return error
+        }
     }
 
     private func makeWorkout(
@@ -283,5 +297,90 @@ final class WebhookWorkoutEventTests: XCTestCase {
             XCTAssertEqual(error as? HealthExportAuthorizationError, .consentRequired)
         }
         XCTAssertTrue(WebhookMockTransport.captured.isEmpty)
+    }
+
+    func test_cancelDuringBackoffReportsTheDefiniteAnswerAlreadyReceived() async throws {
+        WebhookMockTransport.reset([.response(.init(statusCode: 503)), .response(.init(statusCode: 200))])
+        let sleeps = SleepLog()
+
+        let error = await workoutError(try makeSink(sleeps: sleeps, cancelSleeps: true))
+
+        XCTAssertEqual(error as? WebhookSinkError, .httpStatus(503))
+        XCTAssertEqual(WebhookMockTransport.captured.count, 1)
+        XCTAssertEqual(sleeps.values.count, 1)
+    }
+
+    func test_cancelWhileWaitingForTheFirstAttemptReportsNotSent() async throws {
+        WebhookMockTransport.reset([.response(.init(statusCode: 200)), .response(.init(statusCode: 200))])
+        let sink = try makeSink(minimumInterval: 60, cancelSleeps: true)
+        let first = await workoutError(sink)
+        XCTAssertNil(first)
+
+        let second = await workoutError(sink)
+
+        XCTAssertEqual(second as? WebhookSinkError, .notSent)
+        XCTAssertEqual(WebhookMockTransport.captured.count, 1)
+    }
+
+    func test_unreachableEndpointStopsRetriesInsideThePass() async throws {
+        for code in [URLError.Code.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .serverCertificateUntrusted] {
+            WebhookMockTransport.reset([.failure(code), .response(.init(statusCode: 200))])
+            let sleeps = SleepLog()
+
+            let error = await workoutError(try makeSink(sleeps: sleeps))
+
+            XCTAssertEqual(error as? WebhookSinkError, .transportFailure(code: code.rawValue), "\(code)")
+            XCTAssertEqual(WebhookMockTransport.captured.count, 1, "\(code)")
+            XCTAssertEqual(sleeps.values, [], "\(code)")
+            XCTAssertTrue(WebhookSinkError.transportFailure(code: code.rawValue).isUnreachable)
+        }
+        XCTAssertFalse(WebhookSinkError.transportFailure(code: URLError.Code.timedOut.rawValue).isUnreachable)
+        XCTAssertFalse(WebhookSinkError.httpStatus(503).isUnreachable)
+    }
+
+    func test_firstAmbiguousFailureIsReportedInPreferenceToLaterDefiniteOnes() async throws {
+        WebhookMockTransport.reset([.failure(.timedOut), .failure(.notConnectedToInternet), .response(.init(statusCode: 200))])
+        let offlineAfterTimeout = await workoutError(try makeSink())
+        XCTAssertEqual(offlineAfterTimeout as? WebhookSinkError, .transportFailure(code: URLError.Code.timedOut.rawValue))
+        XCTAssertEqual(WebhookMockTransport.captured.count, 2)
+
+        WebhookMockTransport.reset([
+            .response(.init(statusCode: 503)), .failure(.networkConnectionLost), .response(.init(statusCode: 503))
+        ])
+        let serverErrorAfterLostConnection = await workoutError(try makeSink())
+        XCTAssertEqual(
+            serverErrorAfterLostConnection as? WebhookSinkError,
+            .transportFailure(code: URLError.Code.networkConnectionLost.rawValue)
+        )
+        XCTAssertEqual(WebhookMockTransport.captured.count, 3)
+
+        WebhookMockTransport.reset([.failure(.timedOut), .response(.init(statusCode: 200))])
+        let cancelledAfterTimeout = await workoutError(try makeSink(cancelSleeps: true))
+        XCTAssertEqual(cancelledAfterTimeout as? WebhookSinkError, .transportFailure(code: URLError.Code.timedOut.rawValue))
+    }
+
+    func test_dailyExportKeepsRetryingUnreachableEndpointAndReportsCancellation() async throws {
+        WebhookMockTransport.reset([
+            .failure(.notConnectedToInternet), .failure(.notConnectedToInternet), .response(.init(statusCode: 200))
+        ])
+        let snapshot = DailySnapshot(
+            date: SampleFixtures.iso("2026-05-14T00:00:00Z"),
+            timezone: "UTC",
+            generatedAt: SampleFixtures.iso("2026-05-14T22:30:12Z"),
+            deviceName: "Synthetic iPhone",
+            appVersion: "1.2.0"
+        )
+        let files = [FileEntry(path: "2026-05-14/summary.json", data: Data("{\"schema_version\":\"1.0\"}".utf8))]
+        let delivery = try await makeSink().deliverDaily(snapshot: snapshot, files: files, onAttempt: nil)
+        XCTAssertEqual(delivery.statusCode, 200)
+        XCTAssertEqual(WebhookMockTransport.captured.count, 3)
+
+        WebhookMockTransport.reset([.response(.init(statusCode: 503)), .response(.init(statusCode: 200))])
+        do {
+            _ = try await makeSink(cancelSleeps: true).deliverDaily(snapshot: snapshot, files: files, onAttempt: nil)
+            XCTFail("expected cancellation")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
     }
 }
