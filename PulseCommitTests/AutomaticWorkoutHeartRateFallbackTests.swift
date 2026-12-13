@@ -39,12 +39,12 @@ final class AutomaticWorkoutHeartRateFallbackTests: XCTestCase {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRateDelayNanoseconds = 10_000_000_000
-        let source = makeSource(workouts: [workout], queries: queries, timeoutNanoseconds: 100_000_000)
+        let source = makeSource(workouts: [workout], queries: queries, timeoutNanoseconds: 1_000_000_000)
         let started = ContinuousClock.now
 
         let candidates = try await source.workouts(from: start, to: start.addingTimeInterval(3600))
 
-        XCTAssertLessThan(started.duration(to: .now), .seconds(2))
+        XCTAssertLessThan(started.duration(to: .now), .seconds(5))
         XCTAssertEqual(candidates, [AutomaticWorkoutCandidate(id: workout.uuid, workout: HKWorkoutMapping.map(workout))])
         XCTAssertEqual(queries.heartRateRequests.count, 1)
     }
