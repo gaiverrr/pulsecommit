@@ -21,7 +21,7 @@ struct ShareDayPayload: Equatable, Sendable {
     func zipData() async throws -> Data {
         let files = self.files
         return try await Task.detached(priority: .userInitiated) {
-            try SnapshotZipBuilder().build(files: files)
+            try SnapshotZipBuilder().build(files: files, inMemory: true)
         }.value
     }
 }
@@ -45,16 +45,18 @@ enum ShareDayError: Error, Equatable, LocalizedError {
             return "No Health categories are enabled. Turn on at least one in Categories."
         case .unknownCategories(let ids):
             return "Unknown categories: \(ids.joined(separator: ", ")). Turn them off in Categories and try again."
-        case .coverage(let error):
-            return error.userMessage
+        case .coverage(.limitedHistory):
+            return "Health history does not cover this day for an enabled category. Nothing was shared. Allow Full History in Health settings or turn that category off."
+        case .coverage(.checkFailed):
+            return "Health history access couldn't be verified. Nothing was shared. Try again, or allow Full History in Health settings."
         case .healthUnreadable:
             return "HealthKit could not read any enabled category for this day. If you denied access, check Settings → Privacy & Security → Health → Pulse Commit; otherwise try again."
         case .buildFailed:
             return "This day could not be built from Health. Nothing was shared. Try again."
         case .invalidDay:
-            return "This day cannot be rebuilt from Health."
+            return "This date is not a past or current day in this time zone. Nothing was shared."
         case .categoriesChanged:
-            return "Categories or the share notice changed while the day was being built. Nothing was shared. Try again."
+            return "Categories changed since you tapped Share. Nothing was shared. Try again."
         case .writeFailed:
             return "The temporary file could not be written. Nothing was shared."
         }
@@ -119,14 +121,19 @@ struct ShareDayBuilder: Sendable {
 
         let (from, to) = try window(for: target, now: clock())
         try await validateHistory(from: from, to: to, enabledCategoryIds: enabledCategoryIds)
+        try Task.checkCancellation()
 
         let days: [SnapshotPipelineDay]
         do {
             days = try await pipeline.run(from: from, to: to, enabledCategoryIds: enabledCategoryIds)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            try Task.checkCancellation()
             throw ShareDayError.buildFailed
         }
 
+        try Task.checkCancellation()
         guard await isProtectedDataAvailable() else { throw ShareDayError.deviceLocked }
         try await validateHistory(from: from, to: to, enabledCategoryIds: enabledCategoryIds)
 

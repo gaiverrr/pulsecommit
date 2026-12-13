@@ -132,6 +132,7 @@ final class HealthExportConsentStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let clock: @Sendable () -> Date
     private let lock = NSLock()
+    private var shareDayInvalidation: (@Sendable () -> Void)?
 
     init(defaults: UserDefaults = .standard, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.defaults = defaults
@@ -174,6 +175,12 @@ final class HealthExportConsentStore: @unchecked Sendable {
             }
             defaults.removeObject(forKey: Self.shareDayStorageKey)
         }
+        let handler = lock.withLock { shareDayInvalidation }
+        handler?()
+    }
+
+    func bindShareDayInvalidation(_ handler: @escaping @Sendable () -> Void) {
+        lock.withLock { shareDayInvalidation = handler }
     }
 
     static let shareDayStorageKey = "healthExportConsent.shareDay"

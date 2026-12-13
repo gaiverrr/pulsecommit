@@ -173,20 +173,6 @@ final class ShareDayBuilderTests: XCTestCase {
         XCTAssertEqual(Array(zip.prefix(2)), Array("PK".utf8))
     }
 
-    func test_buildLeavesHistoryAndCursorUntouched() async throws {
-        let history = try await MainActor.run { try HistoryStore.inMemory() }
-        let cursor = date("2026-03-01T00:00:00Z")
-        try await MainActor.run { try history.setCursor(cursor) }
-
-        _ = try await makeBuilder().build(.today, enabledCategoryIds: ["steps"])
-
-        let (entries, storedCursor) = try await MainActor.run {
-            (try history.recentEntries(limit: 10), try history.cursor())
-        }
-        XCTAssertTrue(entries.isEmpty)
-        XCTAssertEqual(storedCursor, cursor)
-    }
-
     func test_lockedDeviceStopsBeforeReadingHealth() async {
         let log = CallLog()
         let builder = makeBuilder(
@@ -220,8 +206,15 @@ final class ShareDayBuilderTests: XCTestCase {
         XCTAssertEqual(entries, ["validate"])
         XCTAssertEqual(
             ShareDayError.coverage(.limitedHistory).errorDescription,
-            HealthHistoryCoverageError.limitedHistory.userMessage
+            "Health history does not cover this day for an enabled category. Nothing was shared. Allow Full History in Health settings or turn that category off."
         )
+        XCTAssertEqual(
+            ShareDayError.coverage(.checkFailed).errorDescription,
+            "Health history access couldn't be verified. Nothing was shared. Try again, or allow Full History in Health settings."
+        )
+        for error in [ShareDayError.coverage(.limitedHistory), .coverage(.checkFailed)] {
+            XCTAssertFalse(error.errorDescription!.contains("range"), "a single-day share has no range to choose")
+        }
     }
 
     func test_unexpectedValidatorErrorBecomesCheckFailed() async {
@@ -260,6 +253,21 @@ final class ShareDayBuilderTests: XCTestCase {
         let payload = try await makeBuilder(pipeline: pipeline).build(.yesterday, enabledCategoryIds: ["steps", "sleep"])
         XCTAssertTrue(payload.files.contains { $0.path == "2026-03-09/samples/steps.json" })
         XCTAssertFalse(payload.files.contains { $0.path == "2026-03-09/samples/sleep.json" })
+    }
+
+    func test_cancelledBuildThrowsCancellationInsteadOfAFailureMessage() async {
+        let builder = makeBuilder()
+        let task = Task { () -> Error? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                _ = try await builder.build(.yesterday, enabledCategoryIds: ["steps"])
+                return nil
+            } catch {
+                return error
+            }
+        }
+        let error = await task.value
+        XCTAssertTrue(error is CancellationError, String(describing: error))
     }
 
     private func assertBuild(

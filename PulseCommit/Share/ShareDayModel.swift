@@ -2,100 +2,40 @@ import Foundation
 import HealthCore
 import Observation
 import UIKit
-import UniformTypeIdentifiers
-
-enum ShareDayAction: String, CaseIterable, Identifiable, Sendable {
-    case zip
-    case summaryFile
-    case copyMarkdown
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .zip: return "Share ZIP"
-        case .summaryFile: return "Share summary.md"
-        case .copyMarkdown: return "Copy as Markdown"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .zip: return "doc.zipper"
-        case .summaryFile: return "doc.text"
-        case .copyMarkdown: return "doc.on.doc"
-        }
-    }
-}
-
-struct ShareDayPendingNotice: Identifiable, Equatable {
-    let scope: ShareDayConsentScope
-    let action: ShareDayAction
-    let target: ShareDayTarget
-
-    var id: String { scope.id }
-}
-
-struct ShareDayFile: Identifiable, Equatable {
-    let id = UUID()
-    let url: URL
-}
-
-enum ShareDayPresentation: Identifiable, Equatable {
-    case notice(ShareDayPendingNotice)
-    case file(ShareDayFile)
-
-    var id: String {
-        switch self {
-        case .notice(let notice): return "notice:\(notice.id)"
-        case .file(let file): return "file:\(file.id.uuidString)"
-        }
-    }
-}
-
-enum ShareDayPasteboard {
-    static func options(now: Date) -> [UIPasteboard.OptionsKey: Any] {
-        [
-            .localOnly: true,
-            .expirationDate: now.addingTimeInterval(ShareDayDisclosure.clipboardLifetime)
-        ]
-    }
-
-    @MainActor static func copy(_ markdown: String) {
-        UIPasteboard.general.setItems(
-            [[UTType.utf8PlainText.identifier: markdown]],
-            options: options(now: Date())
-        )
-    }
-}
 
 @MainActor
 @Observable
 final class ShareDayModel {
-    enum Status: Equatable {
-        case idle
-        case building(ShareDayTarget)
-        case copied(ShareDayTarget)
-        case failed(ShareDayTarget, String)
-    }
+    typealias Status = ShareDayStatus
 
-    var status: Status = .idle
-    var presentation: ShareDayPresentation?
+    private(set) var status: Status = .idle
+    private(set) var notice: ShareDayPendingNotice?
+    private(set) var file: ShareDayFile?
 
     private let enabledCategoryIds: @MainActor () -> Set<String>
     private let hasNotice: @MainActor (ShareDayConsentScope) -> Bool
     private let acceptNotice: @MainActor (ShareDayConsentScope) -> Void
     private let build: @MainActor (ShareDayTarget, Set<String>) async throws -> ShareDayPayload
+    private let makeZip: @MainActor (ShareDayPayload) async throws -> Data
     private let isProtectedDataAvailable: @MainActor () -> Bool
     private let files: ShareTemporaryFiles
     private let copy: @MainActor (String) -> Void
-    private var activeFile: ShareDayFile?
+
+    private var buildTask: Task<Void, Never>?
+    private var generation: UInt64 = 0
+    private var activeOwner: UUID?
+    private var noticeSheetVisible = false
+    private var fileAwaitingNoticeDismissal: ShareDayFile?
+    private var writtenFile: ShareDayFile?
+    private var checked: (scope: ShareDayConsentScope, categoryIDs: Set<String>)?
+    private var failureTarget: ShareDayTarget?
 
     init(
         enabledCategoryIds: @escaping @MainActor () -> Set<String>,
         hasNotice: @escaping @MainActor (ShareDayConsentScope) -> Bool,
         acceptNotice: @escaping @MainActor (ShareDayConsentScope) -> Void,
         build: @escaping @MainActor (ShareDayTarget, Set<String>) async throws -> ShareDayPayload,
+        makeZip: @escaping @MainActor (ShareDayPayload) async throws -> Data = { try await $0.zipData() },
         isProtectedDataAvailable: @escaping @MainActor () -> Bool = { true },
         files: ShareTemporaryFiles = ShareTemporaryFiles(),
         copy: @escaping @MainActor (String) -> Void = { ShareDayPasteboard.copy($0) }
@@ -104,25 +44,10 @@ final class ShareDayModel {
         self.hasNotice = hasNotice
         self.acceptNotice = acceptNotice
         self.build = build
+        self.makeZip = makeZip
         self.isProtectedDataAvailable = isProtectedDataAvailable
         self.files = files
         self.copy = copy
-    }
-
-    convenience init(container: AppContainer) {
-        self.init(
-            enabledCategoryIds: { container.preferences.enabledCategoryIds },
-            hasNotice: { container.consentStore.hasCurrentShareDayConsent(for: $0) },
-            acceptNotice: { container.consentStore.acceptShareDay($0) },
-            build: { target, categoryIDs in
-                try await container.shareDayBuilder().build(target, enabledCategoryIds: categoryIDs)
-            },
-            isProtectedDataAvailable: { UIApplication.shared.isProtectedDataAvailable }
-        )
-    }
-
-    static func purgeLeftoverFiles() {
-        ShareTemporaryFiles().purge()
     }
 
     var isBuilding: Bool {
@@ -130,9 +55,18 @@ final class ShareDayModel {
         return false
     }
 
-    func perform(_ action: ShareDayAction, for target: ShareDayTarget) async {
-        guard !isBuilding, presentation == nil else { return }
+    var isBusy: Bool {
+        isBuilding || notice != nil || file != nil || fileAwaitingNoticeDismissal != nil
+    }
+
+    func owns(_ owner: UUID) -> Bool {
+        activeOwner == owner
+    }
+
+    func start(_ action: ShareDayAction, for target: ShareDayTarget, owner: UUID) {
+        guard !isBusy else { return }
         let categoryIDs = enabledCategoryIds()
+        activeOwner = owner
         guard !categoryIDs.isEmpty else {
             fail(.noCategories, target: target)
             return
@@ -140,83 +74,242 @@ final class ShareDayModel {
         let scope = ShareDayConsentScope(enabledCategoryIds: categoryIDs)
         guard hasNotice(scope) else {
             status = .idle
-            presentation = .notice(ShareDayPendingNotice(scope: scope, action: action, target: target))
+            noticeSheetVisible = true
+            notice = ShareDayPendingNotice(scope: scope, action: action, target: target, owner: owner)
             return
         }
 
+        generation &+= 1
+        let runGeneration = generation
         status = .building(target)
-        do {
-            let payload = try await build(target, categoryIDs)
-            switch action {
-            case .zip:
-                let data = try await payload.zipData()
-                try recheck(scope: scope, categoryIDs: categoryIDs)
-                try present(data, named: payload.zipFilename)
-            case .summaryFile:
-                guard let data = payload.summaryMarkdownData else { throw ShareDayError.buildFailed }
-                try recheck(scope: scope, categoryIDs: categoryIDs)
-                try present(data, named: payload.summaryFilename)
-            case .copyMarkdown:
-                guard let data = payload.summaryMarkdownData else { throw ShareDayError.buildFailed }
-                try recheck(scope: scope, categoryIDs: categoryIDs)
-                copy(String(decoding: data, as: UTF8.self))
-                status = .copied(target)
-            }
-        } catch let error as ShareDayError {
-            fail(error, target: target)
-        } catch {
-            fail(.buildFailed, target: target)
+        buildTask = Task { [weak self] in
+            await self?.run(action, target: target, owner: owner, scope: scope, categoryIDs: categoryIDs, generation: runGeneration)
         }
     }
 
-    func allowNotice() async {
-        guard case .notice(let notice) = presentation else { return }
-        presentation = nil
-        guard enabledCategoryIds() == Set(notice.scope.enabledCategoryIds) else {
-            fail(.categoriesChanged, target: notice.target)
+    func perform(_ action: ShareDayAction, for target: ShareDayTarget, owner: UUID) async {
+        start(action, for: target, owner: owner)
+        await buildTask?.value
+    }
+
+    func allowNotice() {
+        guard let pending = notice else { return }
+        notice = nil
+        guard enabledCategoryIds() == Set(pending.scope.enabledCategoryIds) else {
+            fail(.categoriesChanged, target: pending.target)
             return
         }
-        acceptNotice(notice.scope)
-        await perform(notice.action, for: notice.target)
+        acceptNotice(pending.scope)
+        start(pending.action, for: pending.target, owner: pending.owner)
     }
 
-    func declineNotice() {
-        guard case .notice = presentation else { return }
-        presentation = nil
+    func allowNoticeAndWait() async {
+        allowNotice()
+        await buildTask?.value
     }
 
-    func finishFileShare() {
-        if case .file = presentation { presentation = nil }
-        guard let file = activeFile else { return }
-        activeFile = nil
-        files.remove(file.url)
+    func declineNotice(id: String) {
+        guard notice?.id == id else { return }
+        notice = nil
+        if !isBuilding { activeOwner = nil }
+    }
+
+    func noticeSheetDidDismiss() {
+        noticeSheetVisible = false
+        guard let pending = fileAwaitingNoticeDismissal else { return }
+        fileAwaitingNoticeDismissal = nil
+        show(pending)
+    }
+
+    func fileSheetDidAppear(id: UUID) {
+        guard file?.id == id else { return }
+        do {
+            try recheckBeforeHandOff()
+        } catch {
+            failAfterAbandon(error)
+        }
+    }
+
+    func finishFileShare(id: UUID) {
+        guard file?.id == id || writtenFile?.id == id else { return }
+        file = nil
+        fileAwaitingNoticeDismissal = nil
+        removeWrittenFile()
+        activeOwner = nil
+        checked = nil
+    }
+
+    func abandon() {
+        generation &+= 1
+        buildTask?.cancel()
+        buildTask = nil
+        notice = nil
+        noticeSheetVisible = false
+        file = nil
+        fileAwaitingNoticeDismissal = nil
+        removeWrittenFile()
+        files.purge()
+        status = .idle
+        activeOwner = nil
+        checked = nil
+        failureTarget = nil
+    }
+
+    func abandon(ifOwnedBy owner: UUID) {
+        guard activeOwner == owner else { return }
+        abandon()
+    }
+
+    func sectionDidAppear(owner: UUID) {
+        if let activeOwner, activeOwner != owner {
+            abandon()
+            return
+        }
+        if case .failed = status { status = .idle }
     }
 
     func clearStatus(ifCopied target: ShareDayTarget) {
         if status == .copied(target) { status = .idle }
     }
 
-    private func recheck(scope: ShareDayConsentScope, categoryIDs: Set<String>) throws {
-        guard enabledCategoryIds() == categoryIDs, hasNotice(scope) else {
+    private func run(
+        _ action: ShareDayAction,
+        target: ShareDayTarget,
+        owner: UUID,
+        scope: ShareDayConsentScope,
+        categoryIDs: Set<String>,
+        generation runGeneration: UInt64
+    ) async {
+        do {
+            let payload = try await build(target, categoryIDs)
+            try ensureCurrent(runGeneration)
+            switch action {
+            case .zip:
+                let data = try await makeZip(payload)
+                try ensureCurrent(runGeneration)
+                try await handOver(data, named: payload.zipFilename, target: target, owner: owner, scope: scope, categoryIDs: categoryIDs, generation: runGeneration)
+            case .summaryFile:
+                guard let data = payload.summaryMarkdownData else { throw ShareDayError.buildFailed }
+                try await handOver(data, named: payload.summaryFilename, target: target, owner: owner, scope: scope, categoryIDs: categoryIDs, generation: runGeneration)
+            case .copyMarkdown:
+                guard let data = payload.summaryMarkdownData else { throw ShareDayError.buildFailed }
+                checked = (scope, categoryIDs)
+                try recheckBeforeHandOff()
+                copy(String(decoding: data, as: UTF8.self))
+                status = .copied(target)
+                checked = nil
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard generation == runGeneration else { return }
+            fail((error as? ShareDayError) ?? .buildFailed, target: target)
+        }
+        if generation == runGeneration { buildTask = nil }
+    }
+
+    private func handOver(
+        _ data: Data,
+        named filename: String,
+        target: ShareDayTarget,
+        owner: UUID,
+        scope: ShareDayConsentScope,
+        categoryIDs: Set<String>,
+        generation runGeneration: UInt64
+    ) async throws {
+        let files = self.files
+        let url: URL
+        do {
+            url = try await Task.detached(priority: .userInitiated) {
+                try files.write(data, named: filename)
+            }.value
+        } catch {
+            try ensureCurrent(runGeneration)
+            throw ShareDayError.writeFailed
+        }
+        guard generation == runGeneration, !Task.isCancelled else {
+            files.remove(url)
+            throw CancellationError()
+        }
+        let written = ShareDayFile(url: url, owner: owner)
+        writtenFile = written
+        checked = (scope, categoryIDs)
+        failureTarget = target
+        do {
+            try recheckBeforeHandOff()
+        } catch {
+            removeWrittenFile()
+            throw error
+        }
+        status = .idle
+        if noticeSheetVisible {
+            fileAwaitingNoticeDismissal = written
+        } else {
+            show(written)
+        }
+    }
+
+    private func show(_ pending: ShareDayFile) {
+        do {
+            try recheckBeforeHandOff()
+            file = pending
+        } catch {
+            failAfterAbandon(error)
+        }
+    }
+
+    private func failAfterAbandon(_ error: Error) {
+        let target = failureTarget
+        let owner = activeOwner
+        abandon()
+        guard let target else { return }
+        activeOwner = owner
+        fail((error as? ShareDayError) ?? .buildFailed, target: target)
+    }
+
+    private func ensureCurrent(_ runGeneration: UInt64) throws {
+        guard generation == runGeneration, !Task.isCancelled else { throw CancellationError() }
+    }
+
+    private func recheckBeforeHandOff() throws {
+        guard let checked,
+              enabledCategoryIds() == checked.categoryIDs,
+              hasNotice(checked.scope) else {
             throw ShareDayError.categoriesChanged
         }
         guard isProtectedDataAvailable() else { throw ShareDayError.deviceLocked }
     }
 
-    private func present(_ data: Data, named filename: String) throws {
-        let url: URL
-        do {
-            url = try files.write(data, named: filename)
-        } catch {
-            throw ShareDayError.writeFailed
-        }
-        let file = ShareDayFile(url: url)
-        activeFile = file
-        status = .idle
-        presentation = .file(file)
+    private func removeWrittenFile() {
+        guard let written = writtenFile else { return }
+        writtenFile = nil
+        files.remove(written.url)
     }
 
     private func fail(_ error: ShareDayError, target: ShareDayTarget) {
         status = .failed(target, error.errorDescription ?? "Nothing was shared.")
+    }
+}
+
+extension ShareDayModel {
+    static func make(container: AppContainer) -> ShareDayModel {
+        let model = ShareDayModel(
+            enabledCategoryIds: { [weak container] in container?.preferences.enabledCategoryIds ?? [] },
+            hasNotice: { [weak container] in container?.consentStore.hasCurrentShareDayConsent(for: $0) ?? false },
+            acceptNotice: { [weak container] in container?.consentStore.acceptShareDay($0) },
+            build: { [weak container] target, categoryIDs in
+                guard let container else { throw ShareDayError.buildFailed }
+                return try await container.shareDayBuilder().build(target, enabledCategoryIds: categoryIDs)
+            },
+            isProtectedDataAvailable: { UIApplication.shared.isProtectedDataAvailable }
+        )
+        container.consentStore.bindShareDayInvalidation { [weak model] in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { model?.abandon() }
+            } else {
+                Task { @MainActor in model?.abandon() }
+            }
+        }
+        return model
     }
 }

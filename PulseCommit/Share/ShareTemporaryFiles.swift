@@ -1,26 +1,37 @@
 import Foundation
 
 struct ShareTemporaryFiles: Sendable {
-    let root: URL
+    typealias DirectoryMaker = @Sendable (URL, [FileAttributeKey: Any]) throws -> Void
+    typealias FileWriter = @Sendable (Data, URL, Data.WritingOptions) throws -> Void
 
-    init(root: URL = FileManager.default.temporaryDirectory.appendingPathComponent("share-day", isDirectory: true)) {
+    static let directoryAttributes: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.complete]
+    static let writingOptions: Data.WritingOptions = [.atomic, .completeFileProtection]
+
+    let root: URL
+    private let makeDirectory: DirectoryMaker
+    private let writeFile: FileWriter
+
+    init(
+        root: URL = FileManager.default.temporaryDirectory.appendingPathComponent("share-day", isDirectory: true),
+        makeDirectory: @escaping DirectoryMaker = {
+            try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true, attributes: $1)
+        },
+        writeFile: @escaping FileWriter = { try $0.write(to: $1, options: $2) }
+    ) {
         self.root = root
+        self.makeDirectory = makeDirectory
+        self.writeFile = writeFile
     }
 
     func write(_ data: Data, named filename: String) throws -> URL {
         purge()
-        let fileManager = FileManager.default
         let directory = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try fileManager.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.complete]
-        )
+        try makeDirectory(directory, Self.directoryAttributes)
         let url = directory.appendingPathComponent(filename, isDirectory: false)
         do {
-            try data.write(to: url, options: [.atomic, .completeFileProtection])
+            try writeFile(data, url, Self.writingOptions)
         } catch {
-            try? fileManager.removeItem(at: directory)
+            try? FileManager.default.removeItem(at: directory)
             throw error
         }
         return url

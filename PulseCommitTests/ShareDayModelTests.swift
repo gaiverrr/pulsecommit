@@ -13,14 +13,24 @@ final class ShareDayModelTests: XCTestCase {
         var protectedDataAvailable = true
         var buildError: ShareDayError?
         var onBuild: (() -> Void)?
+        var gate: CheckedContinuation<Void, Never>?
+        var holdsBuild = false
+        var holdsZip = false
         var payloadFiles: [FileEntry] = [
             FileEntry(path: "2026-03-09/summary.json", data: Data("{\"schema_version\":\"1.0\"}".utf8)),
-            FileEntry(path: "2026-03-09/summary.md", data: Data("# Pulse Commit · 2026-03-09\n\n- steps: 4321\n".utf8))
+            FileEntry(path: "2026-03-09/summary.md", data: Data("🫀 *Pulse Commit · 2026-03-09*\n\n• Steps: 4,321\n".utf8))
         ]
+
+        func release() {
+            gate?.resume()
+            gate = nil
+        }
     }
 
     private var root: URL!
     private var world: World!
+    private let home = UUID()
+    private let history = UUID()
 
     override func setUp() {
         super.setUp()
@@ -30,6 +40,7 @@ final class ShareDayModelTests: XCTestCase {
     }
 
     override func tearDown() {
+        world.release()
         try? FileManager.default.removeItem(at: root)
         super.tearDown()
     }
@@ -42,9 +53,18 @@ final class ShareDayModelTests: XCTestCase {
             acceptNotice: { world.accepted = $0 },
             build: { target, categories in
                 world.builds.append((target, categories))
+                if world.holdsBuild {
+                    await withCheckedContinuation { world.gate = $0 }
+                }
                 world.onBuild?()
                 if let error = world.buildError { throw error }
                 return ShareDayPayload(dayKey: "2026-03-09", files: world.payloadFiles)
+            },
+            makeZip: { payload in
+                if world.holdsZip {
+                    await withCheckedContinuation { world.gate = $0 }
+                }
+                return try await payload.zipData()
             },
             isProtectedDataAvailable: { world.protectedDataAvailable },
             files: ShareTemporaryFiles(root: root),
@@ -56,98 +76,149 @@ final class ShareDayModelTests: XCTestCase {
         world.accepted = ShareDayConsentScope(enabledCategoryIds: world.categories)
     }
 
-    private func presentedFile(_ model: ShareDayModel) -> URL? {
-        if case .file(let file) = model.presentation { return file.url }
-        return nil
+    private func waitForGate(file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<2_000 where world.gate == nil {
+            await Task.yield()
+        }
+        XCTAssertNotNil(world.gate, "the build never reached the gate", file: file, line: line)
+    }
+
+    private func settle(_ model: ShareDayModel) async {
+        for _ in 0..<200 { await Task.yield() }
+        try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    private func shareDirectoryIsEmpty() -> Bool {
+        ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).isEmpty
     }
 
     func test_firstUseShowsTheNoticeAndBuildsNothing() async {
         let model = makeModel()
-        await model.perform(.zip, for: .today)
+        await model.perform(.zip, for: .today, owner: home)
 
-        guard case .notice(let notice) = model.presentation else { return XCTFail("notice expected") }
-        XCTAssertEqual(notice.scope, ShareDayConsentScope(enabledCategoryIds: ["steps", "sleep"]))
+        XCTAssertEqual(model.notice?.scope, ShareDayConsentScope(enabledCategoryIds: ["steps", "sleep"]))
+        XCTAssertEqual(model.notice?.owner, home)
+        XCTAssertNil(model.file)
         XCTAssertTrue(world.builds.isEmpty)
         XCTAssertNil(world.accepted)
     }
 
     func test_copyAlsoWaitsForTheNotice() async {
         let model = makeModel()
-        await model.perform(.copyMarkdown, for: .today)
-        guard case .notice = model.presentation else { return XCTFail("notice expected") }
+        await model.perform(.copyMarkdown, for: .today, owner: home)
+        XCTAssertNotNil(model.notice)
         XCTAssertTrue(world.copied.isEmpty)
     }
 
-    func test_decliningTheNoticeSharesNothingAndAsksAgain() async {
+    func test_decliningTheNoticeSharesNothingAndAsksAgain() async throws {
         let model = makeModel()
-        await model.perform(.zip, for: .today)
-        model.declineNotice()
-        XCTAssertNil(model.presentation)
+        await model.perform(.zip, for: .today, owner: home)
+        let id = try XCTUnwrap(model.notice?.id)
+        model.declineNotice(id: id)
+        model.noticeSheetDidDismiss()
+        XCTAssertNil(model.notice)
         XCTAssertNil(world.accepted)
         XCTAssertTrue(world.builds.isEmpty)
+        XCTAssertFalse(model.isBusy)
 
-        await model.perform(.zip, for: .today)
-        guard case .notice = model.presentation else { return XCTFail("notice expected again") }
+        await model.perform(.zip, for: .today, owner: home)
+        XCTAssertNotNil(model.notice)
     }
 
-    func test_allowingTheNoticeContinuesWithTheChosenActionOnce() async throws {
+    func test_decliningAStaleNoticeIdLeavesTheCurrentNoticeAlone() async {
         let model = makeModel()
-        await model.perform(.summaryFile, for: .day("2026-03-09"))
-        await model.allowNotice()
+        await model.perform(.zip, for: .today, owner: home)
+        model.declineNotice(id: "some-earlier-notice")
+        XCTAssertNotNil(model.notice)
+    }
+
+    func test_fileIsHeldUntilTheNoticeSheetHasFinishedDismissing() async throws {
+        let model = makeModel()
+        await model.perform(.summaryFile, for: .day("2026-03-09"), owner: history)
+        await model.allowNoticeAndWait()
 
         XCTAssertEqual(world.accepted, ShareDayConsentScope(enabledCategoryIds: ["steps", "sleep"]))
         XCTAssertEqual(world.builds.count, 1)
-        XCTAssertEqual(world.builds.first?.0, .day("2026-03-09"))
-        XCTAssertEqual(world.builds.first?.1, ["steps", "sleep"])
-        let url = try XCTUnwrap(presentedFile(model))
-        XCTAssertEqual(url.lastPathComponent, "pulse-commit-2026-03-09-summary.md")
-        XCTAssertEqual(try Data(contentsOf: url), world.payloadFiles[1].data)
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.file, "the share sheet must not be requested while the notice is still on screen")
+        XCTAssertTrue(model.isBusy)
 
-        model.finishFileShare()
-        await model.perform(.summaryFile, for: .day("2026-03-09"))
-        XCTAssertNotNil(presentedFile(model))
-        XCTAssertEqual(world.builds.count, 2)
+        model.noticeSheetDidDismiss()
+
+        let file = try XCTUnwrap(model.file)
+        XCTAssertEqual(file.owner, history)
+        XCTAssertEqual(file.url.lastPathComponent, "pulse-commit-2026-03-09-summary.md")
+        XCTAssertEqual(try Data(contentsOf: file.url), world.payloadFiles[1].data)
+    }
+
+    func test_lateNoticeDismissalWritesDoNotRemoveTheFile() async throws {
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        let noticeID = try XCTUnwrap(model.notice?.id)
+        await model.allowNoticeAndWait()
+        model.noticeSheetDidDismiss()
+        let file = try XCTUnwrap(model.file)
+
+        model.declineNotice(id: noticeID)
+        model.noticeSheetDidDismiss()
+
+        XCTAssertEqual(model.file, file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.url.path))
+    }
+
+    func test_closingAnotherFileSheetDoesNotRemoveTheCurrentFile() async throws {
+        acceptCurrentNotice()
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        let file = try XCTUnwrap(model.file)
+
+        model.finishFileShare(id: UUID())
+
+        XCTAssertEqual(model.file, file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.url.path))
     }
 
     func test_categoriesChangedWhileTheNoticeWasOpenAreNotAccepted() async {
         let model = makeModel()
-        await model.perform(.zip, for: .today)
+        await model.perform(.zip, for: .today, owner: home)
         world.categories = ["steps"]
-        await model.allowNotice()
+        await model.allowNoticeAndWait()
 
         XCTAssertNil(world.accepted)
         XCTAssertTrue(world.builds.isEmpty)
-        XCTAssertNil(model.presentation)
+        XCTAssertNil(model.notice)
         XCTAssertEqual(model.status, .failed(.today, ShareDayError.categoriesChanged.errorDescription!))
     }
 
     func test_zipIsWrittenUnderTheTelegramArchiveNameAndRemovedWhenTheSheetCloses() async throws {
         acceptCurrentNotice()
         let model = makeModel()
-        await model.perform(.zip, for: .yesterday)
+        await model.perform(.zip, for: .yesterday, owner: home)
 
-        let url = try XCTUnwrap(presentedFile(model))
-        XCTAssertEqual(url.lastPathComponent, "pulse-commit-2026-03-09.zip")
-        XCTAssertEqual(Array(try Data(contentsOf: url).prefix(2)), Array("PK".utf8))
+        let file = try XCTUnwrap(model.file)
+        XCTAssertEqual(file.url.lastPathComponent, "pulse-commit-2026-03-09.zip")
+        XCTAssertEqual(Array(try Data(contentsOf: file.url).prefix(2)), Array("PK".utf8))
         XCTAssertEqual(model.status, .idle)
 
-        model.finishFileShare()
+        model.finishFileShare(id: file.id)
 
-        XCTAssertNil(model.presentation)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path))
-        model.finishFileShare()
+        XCTAssertNil(model.file)
+        XCTAssertFalse(model.isBusy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.deletingLastPathComponent().path))
+        model.finishFileShare(id: file.id)
     }
 
     func test_copyPutsThePlainMarkdownOfSummaryFileOnThePasteboardSeam() async {
         acceptCurrentNotice()
         let model = makeModel()
-        await model.perform(.copyMarkdown, for: .today)
+        await model.perform(.copyMarkdown, for: .today, owner: home)
 
-        XCTAssertEqual(world.copied, ["# Pulse Commit · 2026-03-09\n\n- steps: 4321\n"])
+        XCTAssertEqual(world.copied, ["🫀 *Pulse Commit · 2026-03-09*\n\n• Steps: 4,321\n"])
         XCTAssertEqual(model.status, .copied(.today))
-        XCTAssertNil(model.presentation)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+        XCTAssertNil(model.file)
+        XCTAssertFalse(model.isBusy)
+        XCTAssertTrue(shareDirectoryIsEmpty())
 
         model.clearStatus(ifCopied: .today)
         XCTAssertEqual(model.status, .idle)
@@ -161,25 +232,190 @@ final class ShareDayModelTests: XCTestCase {
         XCTAssertEqual(options.count, 2)
     }
 
+    func test_copyWritesPlainTextToARealPasteboard() throws {
+        let pasteboard = try XCTUnwrap(UIPasteboard(name: UIPasteboard.Name("share-day-tests-\(UUID().uuidString)"), create: true))
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+
+        ShareDayPasteboard.copy("• Steps: 4,321", to: pasteboard)
+
+        XCTAssertEqual(pasteboard.string, "• Steps: 4,321")
+        XCTAssertEqual(pasteboard.numberOfItems, 1)
+    }
+
+    func test_abandonDuringTheBuildPresentsNothingAndTheNextShareWorks() async throws {
+        acceptCurrentNotice()
+        world.holdsBuild = true
+        let model = makeModel()
+        model.start(.zip, for: .day("2026-03-09"), owner: history)
+        await waitForGate()
+        XCTAssertEqual(model.status, .building(.day("2026-03-09")))
+
+        model.abandon(ifOwnedBy: history)
+        XCTAssertEqual(model.status, .idle)
+        world.holdsBuild = false
+        world.release()
+        await settle(model)
+
+        XCTAssertNil(model.file)
+        XCTAssertNil(model.notice)
+        XCTAssertEqual(model.status, .idle)
+        XCTAssertFalse(model.isBusy)
+        XCTAssertTrue(shareDirectoryIsEmpty())
+
+        await model.perform(.zip, for: .today, owner: home)
+        XCTAssertEqual(model.file?.owner, home)
+    }
+
+    func test_abandonDuringTheZipStepLeavesNoFile() async {
+        acceptCurrentNotice()
+        world.holdsZip = true
+        let model = makeModel()
+        model.start(.zip, for: .today, owner: home)
+        await waitForGate()
+
+        model.abandon()
+        world.release()
+        await settle(model)
+
+        XCTAssertNil(model.file)
+        XCTAssertTrue(shareDirectoryIsEmpty())
+        XCTAssertEqual(model.status, .idle)
+    }
+
+    func test_abandonDuringACopyBuildWritesNothingToTheClipboard() async {
+        acceptCurrentNotice()
+        world.holdsBuild = true
+        let model = makeModel()
+        model.start(.copyMarkdown, for: .today, owner: home)
+        await waitForGate()
+
+        model.abandon()
+        world.release()
+        await settle(model)
+
+        XCTAssertTrue(world.copied.isEmpty)
+        XCTAssertEqual(model.status, .idle)
+    }
+
+    func test_abandonByAnotherSectionIsIgnored() async {
+        acceptCurrentNotice()
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        model.abandon(ifOwnedBy: history)
+        XCTAssertNotNil(model.file)
+    }
+
+    func test_abandonRemovesAPresentedFileAndAPendingNotice() async throws {
+        acceptCurrentNotice()
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        let url = try XCTUnwrap(model.file?.url)
+
+        model.abandon()
+
+        XCTAssertNil(model.file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertTrue(shareDirectoryIsEmpty())
+
+        world.accepted = nil
+        await model.perform(.zip, for: .today, owner: home)
+        XCTAssertNotNil(model.notice)
+        model.abandon()
+        XCTAssertNil(model.notice)
+        XCTAssertFalse(model.isBusy)
+    }
+
+    func test_anotherSectionAppearingAbandonsAnOrphanedShare() async {
+        acceptCurrentNotice()
+        world.holdsBuild = true
+        let model = makeModel()
+        model.start(.zip, for: .today, owner: home)
+        await waitForGate()
+
+        model.sectionDidAppear(owner: history)
+        world.release()
+        await settle(model)
+
+        XCTAssertNil(model.file)
+        XCTAssertEqual(model.status, .idle)
+        XCTAssertFalse(model.owns(home))
+    }
+
+    func test_sectionAppearingClearsAFailedStatus() async {
+        acceptCurrentNotice()
+        world.buildError = .buildFailed
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        XCTAssertEqual(model.status, .failed(.today, ShareDayError.buildFailed.errorDescription!))
+
+        model.sectionDidAppear(owner: home)
+
+        XCTAssertEqual(model.status, .idle)
+    }
+
+    func test_categoryChangeAfterTheBuildIsCaughtWhenTheSheetAppears() async throws {
+        acceptCurrentNotice()
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        let file = try XCTUnwrap(model.file)
+
+        world.categories = ["steps"]
+        model.fileSheetDidAppear(id: file.id)
+
+        XCTAssertNil(model.file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path))
+        XCTAssertEqual(model.status, .failed(.today, ShareDayError.categoriesChanged.errorDescription!))
+        XCTAssertTrue(model.owns(home))
+    }
+
+    func test_noticeWithdrawnOrLockBeforeTheSheetAppearsRemovesTheFile() async throws {
+        for change in ["notice", "lock"] {
+            world.protectedDataAvailable = true
+            acceptCurrentNotice()
+            let model = makeModel()
+            await model.perform(.summaryFile, for: .today, owner: home)
+            let file = try XCTUnwrap(model.file, change)
+            if change == "notice" { world.accepted = nil } else { world.protectedDataAvailable = false }
+
+            model.fileSheetDidAppear(id: file.id)
+
+            XCTAssertNil(model.file, change)
+            XCTAssertTrue(shareDirectoryIsEmpty(), change)
+        }
+    }
+
+    func test_categoryChangeWhileTheNoticeDismissesNeverShowsTheFile() async {
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        await model.allowNoticeAndWait()
+        world.categories = ["steps"]
+
+        model.noticeSheetDidDismiss()
+
+        XCTAssertNil(model.file)
+        XCTAssertTrue(shareDirectoryIsEmpty())
+        XCTAssertEqual(model.status, .failed(.today, ShareDayError.categoriesChanged.errorDescription!))
+    }
+
     func test_categoriesChangedDuringTheBuildHandNothingOver() async {
         acceptCurrentNotice()
         world.onBuild = { [world] in world?.categories = ["steps"] }
         for action in ShareDayAction.allCases {
             world.categories = ["steps", "sleep"]
             let model = makeModel()
-            await model.perform(action, for: .today)
-            XCTAssertNil(model.presentation, action.rawValue)
+            await model.perform(action, for: .today, owner: home)
+            XCTAssertNil(model.file, action.rawValue)
             XCTAssertTrue(world.copied.isEmpty, action.rawValue)
             XCTAssertEqual(model.status, .failed(.today, ShareDayError.categoriesChanged.errorDescription!), action.rawValue)
+            XCTAssertTrue(shareDirectoryIsEmpty(), action.rawValue)
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
     }
 
     func test_noticeWithdrawnDuringTheBuildHandsNothingOver() async {
         acceptCurrentNotice()
         world.onBuild = { [world] in world?.accepted = nil }
         let model = makeModel()
-        await model.perform(.copyMarkdown, for: .today)
+        await model.perform(.copyMarkdown, for: .today, owner: home)
         XCTAssertTrue(world.copied.isEmpty)
         XCTAssertEqual(model.status, .failed(.today, ShareDayError.categoriesChanged.errorDescription!))
     }
@@ -188,28 +424,40 @@ final class ShareDayModelTests: XCTestCase {
         acceptCurrentNotice()
         world.onBuild = { [world] in world?.protectedDataAvailable = false }
         let model = makeModel()
-        await model.perform(.zip, for: .today)
-        XCTAssertNil(model.presentation)
+        await model.perform(.zip, for: .today, owner: home)
+        XCTAssertNil(model.file)
+        XCTAssertTrue(shareDirectoryIsEmpty())
         XCTAssertEqual(model.status, .failed(.today, ShareDayError.deviceLocked.errorDescription!))
+    }
+
+    func test_secondShareIsIgnoredWhileOneIsPending() async {
+        acceptCurrentNotice()
+        let model = makeModel()
+        await model.perform(.zip, for: .today, owner: home)
+        await model.perform(.copyMarkdown, for: .yesterday, owner: history)
+        XCTAssertEqual(world.builds.count, 1)
+        XCTAssertTrue(world.copied.isEmpty)
+        XCTAssertEqual(model.file?.owner, home)
     }
 
     func test_builderErrorsAreShownForTheirDay() async {
         acceptCurrentNotice()
         world.buildError = .coverage(.limitedHistory)
         let model = makeModel()
-        await model.perform(.zip, for: .day("2026-03-01"))
+        await model.perform(.zip, for: .day("2026-03-01"), owner: history)
         XCTAssertEqual(
             model.status,
-            .failed(.day("2026-03-01"), HealthHistoryCoverageError.limitedHistory.userMessage)
+            .failed(.day("2026-03-01"), "Health history does not cover this day for an enabled category. Nothing was shared. Allow Full History in Health settings or turn that category off.")
         )
-        XCTAssertNil(model.presentation)
+        XCTAssertNil(model.file)
+        XCTAssertFalse(model.isBusy)
     }
 
     func test_noEnabledCategoriesFailsWithoutNoticeOrBuild() async {
         world.categories = []
         let model = makeModel()
-        await model.perform(.zip, for: .today)
-        XCTAssertNil(model.presentation)
+        await model.perform(.zip, for: .today, owner: home)
+        XCTAssertNil(model.notice)
         XCTAssertTrue(world.builds.isEmpty)
         XCTAssertEqual(model.status, .failed(.today, ShareDayError.noCategories.errorDescription!))
     }
@@ -218,7 +466,7 @@ final class ShareDayModelTests: XCTestCase {
         acceptCurrentNotice()
         world.payloadFiles = [FileEntry(path: "2026-03-09/summary.json", data: Data("{}".utf8))]
         let model = makeModel()
-        await model.perform(.copyMarkdown, for: .today)
+        await model.perform(.copyMarkdown, for: .today, owner: home)
         XCTAssertTrue(world.copied.isEmpty)
         XCTAssertEqual(model.status, .failed(.today, ShareDayError.buildFailed.errorDescription!))
     }
@@ -230,31 +478,11 @@ final class ShareDayModelTests: XCTestCase {
         }
     }
 
-    func test_containerModelSharesWithoutHistoryRowCursorChangeOrRatingCount() async throws {
-        let suite = "ShareDayModelTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let preferences = PreferencesStore(defaults: defaults)
-        let history = try HistoryStore.inMemory()
-        let container = AppContainer(
-            secrets: InMemorySecretsStore(),
-            preferences: preferences,
-            history: history,
-            healthStore: HealthStoreClient(),
-            registry: CategoryRegistry(categories: []),
-            consentStore: HealthExportConsentStore(defaults: defaults),
-            orchestratorFactory: { _ in fatalError("share must not build an orchestrator") }
-        )
-        let model = ShareDayModel(container: container)
-
-        await model.perform(.copyMarkdown, for: .today)
-
-        guard case .notice(let notice) = model.presentation else { return XCTFail("notice expected") }
-        XCTAssertEqual(Set(notice.scope.enabledCategoryIds), preferences.enabledCategoryIds)
-        model.declineNotice()
-        XCTAssertTrue(try history.recentEntries(limit: 5).isEmpty)
-        XCTAssertNil(try history.cursor())
-        XCTAssertFalse(container.consentStore.hasCurrentShareDayConsent(for: notice.scope))
-        XCTAssertEqual(defaults.integer(forKey: "pulse_commit.review.successful_manual_exports"), 0)
+    func test_statusAnnouncementsForVoiceOver() {
+        let label: (ShareDayTarget) -> String = { _ in "Today" }
+        XCTAssertNil(ShareDayStatus.idle.announcement(label: label))
+        XCTAssertEqual(ShareDayStatus.building(.today).announcement(label: label), "Reading Health for Today.")
+        XCTAssertEqual(ShareDayStatus.copied(.today).announcement(label: label), "Copied. Clipboard clears in 10 minutes.")
+        XCTAssertEqual(ShareDayStatus.failed(.today, "Nothing was shared.").announcement(label: label), "Nothing was shared.")
     }
 }

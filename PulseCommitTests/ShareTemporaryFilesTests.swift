@@ -30,24 +30,42 @@ final class ShareTemporaryFilesTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), Data("synthetic".utf8))
     }
 
-    func test_writeRequestsCompleteFileProtection() throws {
-        let url = try files.write(Data("synthetic".utf8), named: "summary.md")
-        let protection = try FileManager.default.attributesOfItem(atPath: url.path)[.protectionKey] as? FileProtectionType
-        #if targetEnvironment(simulator)
-        if let protection {
-            XCTAssertEqual(protection, .complete)
+    func test_writeAsksForCompleteFileProtectionOnTheDirectoryAndTheFile() throws {
+        final class Recorder: @unchecked Sendable {
+            var directories: [(URL, [FileAttributeKey: Any])] = []
+            var writes: [(URL, Data.WritingOptions)] = []
         }
-        #else
-        XCTAssertEqual(protection, .complete)
-        #endif
-        let source = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("PulseCommit/Share/ShareTemporaryFiles.swift"),
-            encoding: .utf8
+        let recorder = Recorder()
+        let recording = ShareTemporaryFiles(
+            root: root,
+            makeDirectory: { url, attributes in
+                recorder.directories.append((url, attributes))
+                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: attributes)
+            },
+            writeFile: { data, url, options in
+                recorder.writes.append((url, options))
+                try data.write(to: url, options: options)
+            }
         )
-        XCTAssertTrue(source.contains("options: [.atomic, .completeFileProtection]"))
-        XCTAssertTrue(source.contains("attributes: [.protectionKey: FileProtectionType.complete]"))
+
+        let url = try recording.write(Data("synthetic".utf8), named: "summary.md")
+
+        XCTAssertEqual(recorder.directories.count, 1)
+        XCTAssertEqual(recorder.directories.first?.0, url.deletingLastPathComponent())
+        XCTAssertEqual(recorder.directories.first?.1[.protectionKey] as? FileProtectionType, .complete)
+        XCTAssertEqual(recorder.writes.count, 1)
+        XCTAssertEqual(recorder.writes.first?.0, url)
+        let options = try XCTUnwrap(recorder.writes.first?.1)
+        XCTAssertTrue(options.contains(.completeFileProtection))
+        XCTAssertTrue(options.contains(.atomic))
+        XCTAssertEqual(try Data(contentsOf: url), Data("synthetic".utf8))
+    }
+
+    func test_failedWriteLeavesNoDirectoryBehind() {
+        let failing = ShareTemporaryFiles(root: root, writeFile: { _, _, _ in throw CocoaError(.fileWriteOutOfSpace) })
+        XCTAssertThrowsError(try failing.write(Data("synthetic".utf8), named: "summary.md"))
+        let remaining = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        XCTAssertTrue(remaining.isEmpty)
     }
 
     func test_removeDeletesTheFileAndItsDirectory() throws {
