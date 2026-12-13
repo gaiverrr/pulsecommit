@@ -70,26 +70,21 @@ final class ShareDayContainerTests: XCTestCase {
     }
 
     private func makeModel(for container: AppContainer, copied: @escaping @MainActor (String) -> Void = { _ in }) -> ShareDayModel {
-        let builder = ShareDayBuilder(
-            pipeline: SnapshotPipeline(
-                registry: container.registry,
-                timezone: .current,
-                deviceName: "Synthetic Phone",
-                appVersion: "1.2.0"
-            )
-        )
-        let model = ShareDayModel(
-            enabledCategoryIds: { container.preferences.enabledCategoryIds },
-            hasNotice: { container.consentStore.hasCurrentShareDayConsent(for: $0) },
-            acceptNotice: { container.consentStore.acceptShareDay($0) },
-            build: { target, ids in try await builder.build(target, enabledCategoryIds: ids) },
+        ShareDayModel.make(
+            container: container,
+            builder: { container in
+                ShareDayBuilder(
+                    pipeline: SnapshotPipeline(
+                        registry: container.registry,
+                        timezone: .current,
+                        deviceName: "Synthetic Phone",
+                        appVersion: "1.2.0"
+                    )
+                )
+            },
             files: ShareTemporaryFiles(root: root),
             copy: copied
         )
-        container.consentStore.bindShareDayInvalidation { [weak model] in
-            MainActor.assumeIsolated { model?.abandon() }
-        }
-        return model
     }
 
     func test_completedSharesAddNoHistoryRowCursorOrRatingCountAndBuildNoOrchestrator() async throws {

@@ -292,16 +292,24 @@ final class ShareDayModel {
 }
 
 extension ShareDayModel {
-    static func make(container: AppContainer) -> ShareDayModel {
+    static func make(
+        container: AppContainer,
+        builder: (@MainActor (AppContainer) -> ShareDayBuilder)? = nil,
+        files: ShareTemporaryFiles = ShareTemporaryFiles(),
+        copy: @escaping @MainActor (String) -> Void = { ShareDayPasteboard.copy($0) }
+    ) -> ShareDayModel {
         let model = ShareDayModel(
             enabledCategoryIds: { [weak container] in container?.preferences.enabledCategoryIds ?? [] },
             hasNotice: { [weak container] in container?.consentStore.hasCurrentShareDayConsent(for: $0) ?? false },
             acceptNotice: { [weak container] in container?.consentStore.acceptShareDay($0) },
             build: { [weak container] target, categoryIDs in
                 guard let container else { throw ShareDayError.buildFailed }
-                return try await container.shareDayBuilder().build(target, enabledCategoryIds: categoryIDs)
+                let dayBuilder = builder?(container) ?? container.shareDayBuilder()
+                return try await dayBuilder.build(target, enabledCategoryIds: categoryIDs)
             },
-            isProtectedDataAvailable: { UIApplication.shared.isProtectedDataAvailable }
+            isProtectedDataAvailable: { UIApplication.shared.isProtectedDataAvailable },
+            files: files,
+            copy: copy
         )
         container.consentStore.bindShareDayInvalidation { [weak model] in
             if Thread.isMainThread {

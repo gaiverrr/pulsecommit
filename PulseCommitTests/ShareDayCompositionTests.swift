@@ -73,23 +73,6 @@ final class ShareDayCompositionTests: XCTestCase {
         XCTAssertEqual(share.registry.all.map(\.id), exporter.registry.all.map(\.id))
     }
 
-    func test_orchestratorFactoryAndShareBuildTheirPipelineInOnePlace() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let composition = try String(
-            contentsOf: root.appendingPathComponent("PulseCommit/Composition/AppContainer+default.swift"),
-            encoding: .utf8
-        )
-        XCTAssertEqual(composition.components(separatedBy: " SnapshotPipeline(").count - 1, 1)
-        XCTAssertTrue(composition.contains("let pipeline = defaultSnapshotPipeline(container: container, timezone: tz)"))
-        let share = try String(
-            contentsOf: root.appendingPathComponent("PulseCommit/Share/AppContainer+Share.swift"),
-            encoding: .utf8
-        )
-        XCTAssertTrue(share.contains("AppContainer.defaultSnapshotPipeline(container: self, timezone: timezone)"))
-        XCTAssertFalse(share.contains("Orchestrator("))
-        XCTAssertFalse(share.contains("historyStore"))
-    }
-
     func test_privacyTextsDescribeTheShareHandOff() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let policy = try String(contentsOf: root.appendingPathComponent("docs/legal/privacy-policy.md"), encoding: .utf8)

@@ -151,6 +151,39 @@ final class ShareDayViewTests: XCTestCase {
         XCTAssertNil(ShareDaySection.showAllLabel(for: week, showsAll: false))
     }
 
+    func test_presentingASheetDoesNotFireOnDisappearOfThePresentingSection() throws {
+        final class Probe: ObservableObject {
+            @Published var presented = false
+            var disappeared = 0
+            var sheetAppeared = 0
+        }
+        struct Host: View {
+            @ObservedObject var probe: Probe
+            var body: some View {
+                VStack { Text("section") }
+                    .onDisappear { probe.disappeared += 1 }
+                    .sheet(isPresented: $probe.presented) {
+                        Text("sheet").onAppear { probe.sheetAppeared += 1 }
+                    }
+            }
+        }
+        let probe = Probe()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Host(probe: probe))
+        window.makeKeyAndVisible()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+
+        probe.presented = true
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+
+        XCTAssertEqual(probe.sheetAppeared, 1, "the sheet was not presented, so this test proves nothing")
+        XCTAssertEqual(probe.disappeared, 0)
+        probe.presented = false
+        RunLoop.main.run(until: Date().addingTimeInterval(1.0))
+        window.isHidden = true
+    }
+
     func test_shareControlIsVisiblyDisabledWhileBusy() {
         XCTAssertEqual(ShareDaySection.controlColor(isBusy: false), Theme.accent)
         XCTAssertEqual(ShareDaySection.controlColor(isBusy: true), Theme.faint)
