@@ -29,6 +29,23 @@ describe('public routes', () => {
   });
 });
 
+describe('PUBLIC_URL', () => {
+  test('a request that arrives at another origin is refused, except the status routes', async () => {
+    for (const path of ['/mcp', '/authorize', '/token', '/register', '/ingest', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource']) {
+      const response = await app(new Request(`https://other-host.example.net${path}`));
+      expect(response.status).toBe(500);
+      expect(await response.text()).toContain('PUBLIC_URL');
+    }
+    expect((await app(new Request('https://other-host.example.net/healthz'))).status).toBe(200);
+    expect((await app(new Request('https://other-host.example.net/'))).status).toBe(200);
+  });
+
+  test('without PUBLIC_URL the request origin is used', async () => {
+    const response = await app(new Request('https://other-host.example.net/.well-known/oauth-protected-resource'), { PUBLIC_URL: undefined });
+    expect(((await response.json()) as { resource: string }).resource).toBe('https://other-host.example.net/mcp');
+  });
+});
+
 describe('discovery', () => {
   test('/mcp without a token is 401 with a resource_metadata challenge', async () => {
     for (const method of ['GET', 'POST']) {

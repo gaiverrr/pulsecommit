@@ -2,7 +2,7 @@
 
 A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends a `day.exported` [MCP Event](https://developers.openai.com/plugins/build/mcp-events) when the Pulse Commit app finishes an export. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 139 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
+Status: 143 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
 
 ```
 Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported)
@@ -196,6 +196,8 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 - The passphrase hash uses PBKDF2-SHA256 with 100 000 iterations, the ceiling Cloudflare documents for PBKDF2 in the Workers runtime. That is below current general guidance for PBKDF2, which is why `--generate` produces a 32-character random passphrase and why failed attempts are rate limited.
 - Callback addresses are checked as written in the URL. A Worker cannot resolve a hostname and pin the connection to the checked address, so a hostname that resolves to a private address is not caught by this check. Requests leave from Cloudflare's network over the public internet, not from a private network of yours, and the `global_fetch_strictly_public` flag stops requests to this account's own zones from skipping the public route.
 - Client ID Metadata Documents are off. Clients register through `/register`.
+- The free plan allows 10 ms of CPU time per invocation. Checking the passphrase (PBKDF2) and parsing a long date range both use CPU, and neither has been measured on a deployed Worker. If Cloudflare ends an invocation for CPU time, the request fails with a Cloudflare error page; a paid plan raises the limit.
+- `PUBLIC_URL` must equal the origin clients connect to. A request that arrives at another origin gets `500` with a message naming `PUBLIC_URL` (the `/` and `/healthz` routes excepted). For `wrangler dev`, pass `--var PUBLIC_URL:http://localhost:8787`.
 - `/mcp` request bodies are limited to 1 MiB. Tool results are limited to 40 000 characters, as in the stdio server.
 
 ## Not yet verified
@@ -205,7 +207,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 - A real run from an iPhone: app export, `/ingest`, GitHub commit, event, agent reading the new day.
 - A real deployment: `wrangler deploy`, the secret commands above, the KV and Durable Object bindings on an account, and the free-plan subrequest limit in production.
 - OAuth against real Claude and ChatGPT clients. The flow is tested with a synthetic client only.
-- Whether the Workers runtime in production accepts PBKDF2 at exactly 100 000 iterations (the local runtime does).
+- Whether the Workers runtime in production accepts PBKDF2 at exactly 100 000 iterations (the local runtime does), and whether that check and a long tool call fit the free plan's 10 ms CPU limit.
 
 ## Development
 
@@ -214,7 +216,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 139 tests
+npm test              # vitest inside workerd, 143 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 

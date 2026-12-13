@@ -92,6 +92,26 @@ describe('tools over HTTP on the demo source', () => {
     expect(JSON.parse(called.body.result.content[0].text).source).toBe('demo');
   });
 
+  test('GET and DELETE on /mcp are 405 with a valid token', async () => {
+    const token = await obtainToken();
+    for (const method of ['GET', 'DELETE']) {
+      const response = await app(new Request(MCP_URL, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' } }));
+      expect(response.status).toBe(405);
+    }
+  });
+
+  test('a request body over 1 MiB is refused with 413', async () => {
+    const token = await obtainToken();
+    const response = await app(
+      new Request(MCP_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'events/list', params: { pad: 'x'.repeat(1024 * 1024) } }),
+      }),
+    );
+    expect(response.status).toBe(413);
+  });
+
   test('a half-configured GitHub source is an error, not a silent demo', async () => {
     const token = await obtainToken();
     const call = await rpc(token, 'tools/list', undefined, { overrides: { GITHUB_REPO: 'octo/health' } });

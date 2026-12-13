@@ -80,6 +80,11 @@ export default {
     let status = 500;
     try {
       const origin = publicOrigin(env, request);
+      if (route !== '/' && route !== '/healthz' && new URL(request.url).origin !== origin) {
+        logEvent({ event: 'config_error', code: 'public_url_mismatch' });
+        status = 500;
+        return text('PUBLIC_URL does not match the address this request arrived at. Set PUBLIC_URL to the public origin of the Worker.\n', 500);
+      }
       const response =
         request.method === 'GET' && new URL(request.url).pathname === RESOURCE_METADATA_PATH
           ? Response.json(
