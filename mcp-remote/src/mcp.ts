@@ -4,7 +4,7 @@ import { GitHubSource, isValidGitHubRef, isValidGitHubRepo } from '../../mcp/src
 import type { ExportSource } from '../../mcp/src/sources/source.js';
 import { readRequestLimited } from './body.js';
 import { type Env, OWNER, SERVER_VERSION, stateStub } from './env.js';
-import { DAY_EXPORTED_EVENT, ERROR_INVALID_PARAMS, ERROR_METHOD_NOT_FOUND, type RpcOutcome } from './events/catalog.js';
+import { ERROR_INVALID_PARAMS, ERROR_METHOD_NOT_FOUND, EVENTS, type RpcOutcome } from './events/catalog.js';
 import { DEMO_FILES } from './generated/demo-data.js';
 import { ownerConfigured } from './passphrase.js';
 import { logEvent, runtime } from './runtime.js';
@@ -20,7 +20,7 @@ const VERSION_META_KEY = 'io.modelcontextprotocol/protocolVersion';
 const ERROR_INVALID_REQUEST = -32600;
 const ERROR_HEADER_MISMATCH = -32020;
 
-export const REMOTE_INSTRUCTIONS = `${INSTRUCTIONS} A day.exported event carries exported dates only, never health values. When one arrives, or when a task starts without an event payload, call get_overview and read latest.date to find the newest exported day, then read it with get_day. If a tool answers read_budget_exhausted, repeat the same call as its hint says.`;
+export const REMOTE_INSTRUCTIONS = `${INSTRUCTIONS} A day.exported event carries exported dates only, never health values. When one arrives, or when a task starts without an event payload, call get_overview and read latest.date to find the newest exported day, then read it with get_day. A workout.finished event carries the workout summary itself and arrives before that day is exported to the repository: work from the event data, and do not expect get_workout, list_workouts or get_day to show that workout until a later day.exported event names the day the workout started (the event date is the day it ended). If workout.recorded_intervals_omitted is present, the laps were left out because the event was too large. If a tool answers read_budget_exhausted, repeat the same call as its hint says.`;
 const DEMO_INSTRUCTIONS = `${REMOTE_INSTRUCTIONS} This deployment serves synthetic demo data that belongs to no real person; say so when reporting values.`;
 
 export class ConfigurationError extends Error {
@@ -130,7 +130,7 @@ async function dispatchEvents(env: Env, principal: string, method: string, param
       if (cursor !== undefined && cursor !== null) {
         return { ok: false, error: { code: ERROR_INVALID_PARAMS, message: 'Unknown cursor' } };
       }
-      return { ok: true, result: { events: [DAY_EXPORTED_EVENT] } };
+      return { ok: true, result: { events: [...EVENTS] } };
     }
     case 'events/subscribe':
       return stateStub(env).subscribe(principal, params);

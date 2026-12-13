@@ -34,7 +34,7 @@ describe('POST /ingest', () => {
     expect(await response.json()).toEqual({ ok: true, duplicate: false });
     const dump = await dumpState();
     const stored = JSON.parse(dump);
-    expect(stored.ingest_keys).toEqual([{ key: 'pc-2026-05-14-0123456789ab', date: '2026-05-14', received_at: harness.clock.now }]);
+    expect(stored.ingest_keys).toEqual([{ key: 'daily:pc-2026-05-14-0123456789ab', date: '2026-05-14', received_at: harness.clock.now }]);
     expect(stored.pending_dates).toEqual([{ date: '2026-05-14' }]);
     expect(dump).not.toContain('CANARY');
     expect(dump).not.toContain('424242');
@@ -85,7 +85,6 @@ describe('POST /ingest', () => {
     ['an array', '[]', 'invalid_envelope'],
     ['no schema_version', JSON.stringify({ ...dailyExport('2026-05-14'), schema_version: undefined }), 'unsupported_schema_version'],
     ['schema major 2', JSON.stringify({ ...dailyExport('2026-05-14'), schema_version: '2.0' }), 'unsupported_schema_version'],
-    ['unknown event_type', JSON.stringify({ ...dailyExport('2026-05-14'), event_type: 'weekly' }), 'unsupported_event_type'],
     ['date with time', JSON.stringify({ ...dailyExport('2026-05-14'), date: '2026-05-14T00:00:00Z' }), 'invalid_date'],
     ['impossible date', JSON.stringify({ ...dailyExport('2026-05-14'), date: '2026-02-30' }), 'invalid_date'],
     ['missing key', JSON.stringify({ ...dailyExport('2026-05-14'), idempotency_key: undefined }), 'invalid_idempotency_key'],

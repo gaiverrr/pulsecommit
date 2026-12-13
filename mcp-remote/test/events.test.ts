@@ -66,7 +66,7 @@ describe('events/list', () => {
     expect(listed.headers.get('content-type')).toContain('application/json');
     expect(listed.body.id).toBe(1);
     const events = listed.body.result.events;
-    expect(events).toHaveLength(1);
+    expect(events).toHaveLength(2);
     expect(events[0].name).toBe('day.exported');
     expect(events[0].delivery).toEqual(['webhook']);
     expect(events[0].inputSchema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
@@ -78,8 +78,8 @@ describe('events/list', () => {
 
   test('accepts cursor null, rejects an unknown cursor, and needs a token', async () => {
     const token = await obtainToken();
-    expect((await rpc(token, 'events/list', { cursor: null })).body.result.events).toHaveLength(1);
-    expect((await rpc(token, 'events/list')).body.result.events).toHaveLength(1);
+    expect((await rpc(token, 'events/list', { cursor: null })).body.result.events).toHaveLength(2);
+    expect((await rpc(token, 'events/list')).body.result.events).toHaveLength(2);
     expect((await rpc(token, 'events/list', { cursor: 'page-2' })).body.error.code).toBe(-32602);
     expect((await rpc(token, 'events/poll', {})).body.error.code).toBe(-32601);
     expect((await rpc('bad-token', 'events/list', {})).status).toBe(401);
@@ -121,7 +121,7 @@ describe('events requests follow the JSON-RPC and 2026-07-28 rules', () => {
     const token = await obtainToken();
     const listed = await rpc(token, 'events/list', { _meta: meta }, { headers: modern('events/list') });
     expect(listed.body.result.resultType).toBe('complete');
-    expect(listed.body.result.events).toHaveLength(1);
+    expect(listed.body.result.events).toHaveLength(2);
     const subscribed = await rpc(token, 'events/subscribe', { ...subscribeParams(), _meta: meta }, { headers: modern('events/subscribe') });
     expect(subscribed.body.result).toMatchObject({ resultType: 'complete', cursor: null, truncated: false });
     expect(seen.verifications).toHaveLength(1);
