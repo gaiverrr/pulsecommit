@@ -15,6 +15,16 @@ public enum GitHubAPI {
         return makeRequest(url: url, method: "GET", token: token, body: nil)
     }
 
+    public static func getTreeRequest(owner: String, repo: String, token: String, sha: String) -> URLRequest {
+        let url = repoURL(owner: owner, repo: repo).appendingPathComponent("git/trees/\(sha)")
+        return makeRequest(url: url, method: "GET", token: token, body: nil)
+    }
+
+    public static func getBlobRequest(owner: String, repo: String, token: String, sha: String) -> URLRequest {
+        let url = repoURL(owner: owner, repo: repo).appendingPathComponent("git/blobs/\(sha)")
+        return makeRequest(url: url, method: "GET", token: token, body: nil)
+    }
+
     public static func createBlobRequest(owner: String, repo: String, token: String, content: Data) throws -> URLRequest {
         let url = repoURL(owner: owner, repo: repo).appendingPathComponent("git/blobs")
         let body = GitHubCreateBlobRequest(content: content.base64EncodedString())

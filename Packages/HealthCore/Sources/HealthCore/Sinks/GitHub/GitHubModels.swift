@@ -150,3 +150,20 @@ public struct GitHubUpdateRefRequest: Codable, Equatable, Sendable {
         self.force = force
     }
 }
+
+public struct GitHubGetTreeItem: Codable, Equatable, Sendable {
+    public let path: String
+    public let type: String
+    public let sha: String
+}
+
+public struct GitHubGetTreeResponse: Codable, Equatable, Sendable {
+    public let sha: String
+    public let tree: [GitHubGetTreeItem]
+    public let truncated: Bool?
+}
+
+public struct GitHubGetBlobResponse: Codable, Equatable, Sendable {
+    public let content: String
+    public let encoding: String
+}

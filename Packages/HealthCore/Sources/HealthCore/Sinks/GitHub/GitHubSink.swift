@@ -26,7 +26,26 @@ extension GitHubSinkError: LocalizedError {
     }
 }
 
-public actor GitHubSink: GitRepoSink {
+public enum AgentFilesError: Error, Equatable, Sendable {
+    case readFailed(statusCode: Int)
+    case listingTruncated
+    case undecodableBlob
+}
+
+extension AgentFilesError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .readFailed(let statusCode):
+            return "Agent files: GitHub HTTP \(statusCode) while reading index.json, daily.csv or README.md. Nothing was committed."
+        case .listingTruncated:
+            return "Agent files: GitHub cut the listing of the export folder short. Nothing was committed."
+        case .undecodableBlob:
+            return "Agent files: GitHub returned a file this app cannot decode. Nothing was committed."
+        }
+    }
+}
+
+public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
     public nonisolated let id: String
     public nonisolated var repositoryPath: String { credentialProvider.repositoryPath }
     public nonisolated var branch: String { credentialProvider.branch }
@@ -45,12 +64,20 @@ public actor GitHubSink: GitRepoSink {
     // advanced the ref) and never persisted across process launches.
     private var lastPushedSha: String?
 
+    private let agentFiles: AgentFilesBuilder?
+    // Merged index.json / daily.csv state as of the commit this sink pushed
+    // last. Valid only while the next parent is that same commit, so days
+    // 2..N of a run add no read requests and a 422 forces a fresh read.
+    private var agentFilesCarry: (commitSha: String, state: AgentFilesState)?
+    private var notices: [String] = []
+
     public init(
         id: String = "github",
         credentialProvider: GitHubCredentialProvider,
         // No default: forces every call site to choose a session; production
         // must pass EphemeralAPISession so tokens never touch the shared URLCache.
         session: URLSession,
+        agentFiles: Bool = false,
         authorizePayload: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.id = id
@@ -58,6 +85,12 @@ public actor GitHubSink: GitRepoSink {
         self.session = session
         self.decoder = JSONDecoder()
         self.authorizePayload = authorizePayload
+        self.agentFiles = agentFiles ? AgentFilesBuilder() : nil
+    }
+
+    public func drainNotices() -> [String] {
+        defer { notices = [] }
+        return notices
     }
 
     // Initial attempt + up to 3 retries on 422 "Update is not a fast forward."
@@ -119,6 +152,7 @@ public actor GitHubSink: GitRepoSink {
                     branch: branch,
                     token: token,
                     files: prefixed,
+                    snapshot: snapshot,
                     message: message,
                     bootstrapIfEmpty: attempt == 0,
                     cachedParentSha: lastPushedSha
@@ -149,6 +183,7 @@ public actor GitHubSink: GitRepoSink {
         branch: String,
         token: String,
         files: [FileEntry],
+        snapshot: DailySnapshot,
         message: String,
         bootstrapIfEmpty: Bool,
         cachedParentSha: String?
@@ -179,18 +214,92 @@ public actor GitHubSink: GitRepoSink {
             parentSha = ref.object.sha
         }
         let parent = try await getCommit(owner: owner, repo: repo, token: token, sha: parentSha)
+        var allFiles = files
+        var agentOutput: AgentFilesBuilder.Output?
+        var agentNotices: [String] = []
+        if let agentFiles {
+            let state: AgentFilesState
+            if let carry = agentFilesCarry, carry.commitSha == parentSha {
+                state = carry.state
+            } else {
+                let existing = try await readAgentFiles(owner: owner, repo: repo, token: token, treeSha: parent.tree.sha)
+                (state, agentNotices) = AgentFilesState.load(existing)
+            }
+            let output = try agentFiles.build(snapshot: snapshot, state: state)
+            allFiles += applySubdir(output.files)
+            agentOutput = output
+        }
         let commit = try await attemptCommit(
             owner: owner,
             repo: repo,
             token: token,
             parentSha: parentSha,
             baseTreeSha: parent.tree.sha,
-            files: files,
+            files: allFiles,
             message: message
         )
         _ = try await updateRef(owner: owner, repo: repo, branch: branch, token: token, sha: commit.sha)
         lastPushedSha = commit.sha
+        if let agentOutput {
+            agentFilesCarry = (commit.sha, agentOutput.state)
+            notices += agentNotices
+        }
         return .success(reference: commit.sha, url: commit.htmlURL.flatMap(URL.init(string:)))
+    }
+
+    private func readAgentFiles(owner: String, repo: String, token: String, treeSha: String) async throws -> AgentFilesExisting {
+        do {
+            var items = try await listTree(owner: owner, repo: repo, token: token, sha: treeSha)
+            for part in subdirParts {
+                guard let next = items.first(where: { $0.path == part && $0.type == "tree" }) else {
+                    return AgentFilesExisting()
+                }
+                items = try await listTree(owner: owner, repo: repo, token: token, sha: next.sha)
+            }
+            var existing = AgentFilesExisting(dayFolders: items.filter { $0.type == "tree" }.map(\.path))
+            for item in items where item.type == "blob" {
+                switch item.path {
+                case AgentFileName.index:
+                    existing.index = try await readBlob(owner: owner, repo: repo, token: token, sha: item.sha)
+                case AgentFileName.dailyCSV:
+                    existing.dailyCSV = try await readBlob(owner: owner, repo: repo, token: token, sha: item.sha)
+                case AgentFileName.readme:
+                    existing.readme = try await readBlob(owner: owner, repo: repo, token: token, sha: item.sha)
+                default:
+                    continue
+                }
+            }
+            return existing
+        } catch let GitHubSinkError.httpError(statusCode, _) {
+            throw AgentFilesError.readFailed(statusCode: statusCode)
+        }
+    }
+
+    private func listTree(owner: String, repo: String, token: String, sha: String) async throws -> [GitHubGetTreeItem] {
+        let request = GitHubAPI.getTreeRequest(owner: owner, repo: repo, token: token, sha: sha)
+        let response = try await send(request, expecting: GitHubGetTreeResponse.self)
+        if response.truncated == true { throw AgentFilesError.listingTruncated }
+        return response.tree
+    }
+
+    private func readBlob(owner: String, repo: String, token: String, sha: String) async throws -> Data {
+        let request = GitHubAPI.getBlobRequest(owner: owner, repo: repo, token: token, sha: sha)
+        let response = try await send(request, expecting: GitHubGetBlobResponse.self)
+        switch response.encoding {
+        case "base64":
+            guard let data = Data(base64Encoded: response.content, options: .ignoreUnknownCharacters) else {
+                throw AgentFilesError.undecodableBlob
+            }
+            return data
+        case "utf-8":
+            return Data(response.content.utf8)
+        default:
+            throw AgentFilesError.undecodableBlob
+        }
+    }
+
+    private var subdirParts: [String] {
+        credentialProvider.subdir.split(separator: "/").map(String.init)
     }
 
     private func attemptCommit(

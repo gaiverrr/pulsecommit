@@ -85,3 +85,7 @@ extension Sink {
         try await deliver(snapshot: snapshot, files: files)
     }
 }
+
+public protocol SinkNoticeReporting: Sink {
+    func drainNotices() async -> [String]
+}
