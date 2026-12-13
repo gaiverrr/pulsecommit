@@ -9,6 +9,8 @@
 #   docs/store/                        App Store Connect metadata
 #   marketing/video/src/               hero animation copy
 #   mcp/README.md                      MCP server docs
+#   mcp-remote/README.md               remote MCP server docs
+#   mcp-remote/src/                    consent page and tool error copy
 #   docs/guides/                       agent setup guides
 #
 # Exits 0 if clean, 1 if any forbidden word is found.
@@ -42,6 +44,8 @@ PATHS=(
   docs/store
   marketing/video/src
   mcp/README.md
+  mcp-remote/README.md
+  mcp-remote/src
   docs/guides
 )
 

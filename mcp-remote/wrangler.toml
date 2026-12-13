@@ -1,0 +1,28 @@
+# Placeholders only. Replace PUBLIC_URL and the KV namespace id before deploying; see README.md.
+name = "pulsecommit-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+workers_dev = true
+
+[build]
+command = "node scripts/bundle-demo.mjs"
+
+[vars]
+PUBLIC_URL = "https://pulsecommit-mcp.example.workers.dev"
+# GITHUB_REPO = "owner/health-export"
+# GITHUB_REF = "main"
+# SUBDIR = "export"
+# SUBREQUEST_BUDGET = "40"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[[durable_objects.bindings]]
+name = "STATE"
+class_name = "PulseState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PulseState"]

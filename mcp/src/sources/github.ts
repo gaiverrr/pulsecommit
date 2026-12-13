@@ -138,6 +138,10 @@ export class GitHubSource implements ExportSource {
     return `${this.repo}@${this.ref}${root === '' ? '' : `/${root}`}`;
   }
 
+  async revision(): Promise<string> {
+    return (await this.snapshot()).rootSha;
+  }
+
   async listDays(): Promise<string[]> {
     const snapshot = await this.snapshot();
     if (this.index && this.index.rootSha === snapshot.rootSha) return this.index.days;
@@ -418,10 +422,11 @@ export class GitHubSource implements ExportSource {
             ...extraHeaders,
           },
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof ToolError) throw error;
         throw new SourceError('Cannot reach api.github.com.', 'Check the network connection, then try again.');
       }
-      if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400 && response.status !== 304)) {
+      if ((response.type as string) === 'opaqueredirect' || (response.status >= 300 && response.status < 400 && response.status !== 304)) {
         throw new SourceError(
           `GitHub reports that ${this.repo} moved or was renamed.`,
           'Update PULSECOMMIT_GITHUB_REPO to the new owner/repo. The server does not follow redirects.',
