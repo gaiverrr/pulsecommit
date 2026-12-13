@@ -82,11 +82,20 @@ final class ShareDayCompositionTests: XCTestCase {
         XCTAssertTrue(policy.contains("The app or person you pick there receives the selected Health categories and can read, keep and pass them on."))
         XCTAssertTrue(policy.contains("Pulse Commit cannot recall them"))
         XCTAssertTrue(policy.contains("marked local-only so it does not sync to your other devices, with a 10 minute expiry"))
-        XCTAssertTrue(policy.contains("use iOS complete file protection and are deleted when the sheet closes"))
+        XCTAssertTrue(policy.contains("The file handed to the share sheet uses iOS complete file protection and is deleted when the sheet closes."))
         XCTAssertTrue(policy.contains("Sharing a day adds no History entry."))
 
         let view = try String(contentsOf: root.appendingPathComponent("PulseCommit/UI/Settings/PrivacyView.swift"), encoding: .utf8)
         XCTAssertTrue(view.contains("Sharing a day is your hand-off."))
         XCTAssertTrue(view.contains("Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes."))
+
+        let listing = try String(contentsOf: root.appendingPathComponent("docs/store/listing.md"), encoding: .utf8)
+        XCTAssertTrue(listing.contains("Share a day hands that ZIP or summary.md to the app or person you pick in the iOS share sheet, or copies the summary."))
+        XCTAssertTrue(listing.contains("automatic finished-workout delivery you separately authorize, or a day you share."))
+        XCTAssertTrue(policy.contains("or handed to the app or person you pick when you share a day."))
+        XCTAssertFalse(policy.contains("\nOnly to destinations you set up yourself:"))
+
+        let home = try String(contentsOf: root.appendingPathComponent("PulseCommit/UI/Home/HomeView.swift"), encoding: .utf8)
+        XCTAssertTrue(home.contains("Health data leaves this iPhone only during an export or when you share a day;"))
     }
 }

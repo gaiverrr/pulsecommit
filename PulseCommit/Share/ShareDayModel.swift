@@ -121,6 +121,10 @@ final class ShareDayModel {
         )
     }
 
+    static func purgeLeftoverFiles() {
+        ShareTemporaryFiles().purge()
+    }
+
     var isBuilding: Bool {
         if case .building = status { return true }
         return false

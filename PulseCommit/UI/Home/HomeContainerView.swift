@@ -127,6 +127,7 @@ struct HomeContainerView: View {
                 viewModel = HomeViewModel(container: container)
             }
             if shareDay == nil {
+                ShareDayModel.purgeLeftoverFiles()
                 shareDay = ShareDayModel(container: container)
                 entryShareDay = ShareDayModel(container: container)
             }
