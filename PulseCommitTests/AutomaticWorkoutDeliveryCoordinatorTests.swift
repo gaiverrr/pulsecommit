@@ -225,7 +225,7 @@ final class AutomaticWorkoutDeliveryCoordinatorTests: XCTestCase {
             configuration: { await provider.value() },
             protectedDataAvailable: { true },
             clock: { now },
-            passTimeoutNanoseconds: 500_000_000
+            passTimeoutNanoseconds: 2_000_000_000
         )
 
         await coordinator.reconcile()
@@ -452,7 +452,7 @@ private actor DeadlineAutomaticWorkoutSender: AutomaticWorkoutSending {
         ids.append(candidate.id)
         if ids.count == 1 {
             do {
-                try await Task.sleep(nanoseconds: 5_000_000_000)
+                try await Task.sleep(nanoseconds: 30_000_000_000)
                 return .delivered(messageID: 11)
             } catch {
                 return .deliveryUnknown

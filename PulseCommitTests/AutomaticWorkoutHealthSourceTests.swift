@@ -66,6 +66,8 @@ final class AutomaticWorkoutHealthSourceTests: XCTestCase {
         let releasedBeforeReturn = await provider.wasReleased()
         XCTAssertFalse(releasedBeforeReturn, "the call must return while the preflight is still blocked")
         await provider.waitUntilStarted()
+        let entered = await provider.wasStarted()
+        XCTAssertTrue(entered, "the preflight must have been entered")
         XCTAssertEqual(store.executeCount, 0)
         watchdog.cancel()
         await provider.release()
@@ -90,15 +92,18 @@ private actor GatedWorkoutHistoryProvider: HealthHistoryDateProviding {
     }
 
     func waitUntilStarted() async {
-        if started { return }
+        if started || released { return }
         await withCheckedContinuation { startWaiters.append($0) }
     }
 
     func release() {
         released = true
-        releaseWaiters.forEach { $0.resume() }
+        (startWaiters + releaseWaiters).forEach { $0.resume() }
+        startWaiters.removeAll()
         releaseWaiters.removeAll()
     }
+
+    func wasStarted() -> Bool { started }
 
     func wasReleased() -> Bool { released }
 }

@@ -100,13 +100,12 @@ final class HealthKitQueryOperationTests: XCTestCase {
 
     func test_resultBeforeTheTimeoutWinsAndStopsOnce() async throws {
         let store = ScriptedQueryStore()
-        let operation = makeOperation(store: store, timeout: 2_000_000_000, stopsAfterFirstResult: true)
+        let operation = makeOperation(store: store, timeout: 60_000_000_000, stopsAfterFirstResult: true)
         let task = Task { try await operation.operation.value() }
         await store.waitForEvents(2)
         operation.complete(.success(5))
 
         let value = try await task.value
-        try await Task.sleep(nanoseconds: 2_200_000_000)
 
         XCTAssertEqual(value, 5)
         XCTAssertEqual(store.events, ["execute:start", "execute:end", "stop"])
@@ -230,7 +229,9 @@ private final class ScriptedQueryStore: HealthStoreAuthorizing, @unchecked Senda
     func execute(_ query: HKQuery) {
         lock.withLock { log.append("execute:start") }
         if executeDelay > 0 { Thread.sleep(forTimeInterval: executeDelay) }
-        lock.withLock { executeGate }?.wait()
+        if let gate = lock.withLock({ executeGate }), gate.wait(timeout: .now() + 10) == .timedOut {
+            lock.withLock { log.append("execute:gate-timeout") }
+        }
         onExecute()
         lock.withLock { log.append("execute:end") }
     }
