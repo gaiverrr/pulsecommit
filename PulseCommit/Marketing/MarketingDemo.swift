@@ -73,6 +73,7 @@ enum MarketingDemo {
             registry: registry,
             consentStore: consentStore,
             automaticWorkoutConsentStore: AutomaticWorkoutConsentStore(defaults: defaults),
+            automaticWorkoutWebhookConsentStore: AutomaticWorkoutWebhookConsentStore(defaults: defaults),
             orchestratorFactory: { container in
                 Orchestrator(
                     windowResolver: ExportWindowResolver(timezone: .current),

@@ -1,4 +1,5 @@
 import XCTest
+import HealthCore
 import HealthKit
 @testable import PulseCommit
 
@@ -28,6 +29,180 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         controller.refreshRegistration()
         XCTAssertEqual(store.stopCount, 1)
         XCTAssertEqual(store.disableCount, 1)
+    }
+
+    func test_webhookOnlyOptInRegistersAndObserverStopsOnlyWhenBothAreOff() {
+        let preferences = makePreferences(enabled: false)
+        let store = RecordingObserverHealthStore()
+        let controller = AutomaticWorkoutObserverController(
+            store: store,
+            preferences: preferences,
+            reconcileAction: {}
+        )
+
+        preferences.automaticWorkoutWebhookEnabled = true
+        controller.registerSynchronouslyIfOptedIn()
+        XCTAssertEqual(store.executeCount, 1)
+        XCTAssertEqual(store.enableCount, 1)
+
+        preferences.automaticWorkoutTelegramEnabled = true
+        preferences.automaticWorkoutWebhookEnabled = false
+        controller.refreshRegistration()
+        XCTAssertEqual(store.stopCount, 0)
+
+        preferences.automaticWorkoutTelegramEnabled = false
+        controller.refreshRegistration()
+        XCTAssertEqual(store.stopCount, 1)
+        XCTAssertEqual(store.disableCount, 1)
+    }
+
+    private func makeCoordinator(
+        sender: any AutomaticWorkoutSending,
+        attempts: InMemoryAutomaticWorkoutAttemptStore,
+        candidate: AutomaticWorkoutCandidate,
+        now: Date,
+        passTimeoutNanoseconds: UInt64
+    ) -> AutomaticWorkoutDeliveryCoordinator {
+        AutomaticWorkoutDeliveryCoordinator(
+            source: CountingWorkoutSource(candidates: [candidate]),
+            sender: sender,
+            attempts: attempts,
+            configuration: {
+                AutomaticWorkoutDeliveryConfiguration(
+                    scopeID: "scope",
+                    activationDate: now.addingTimeInterval(-3_600),
+                    timeZoneIdentifier: "UTC"
+                )
+            },
+            protectedDataAvailable: { true },
+            clock: { now },
+            passTimeoutNanoseconds: passTimeoutNanoseconds
+        )
+    }
+
+    private func makeCandidate(now: Date) -> AutomaticWorkoutCandidate {
+        AutomaticWorkoutCandidate(
+            id: UUID(),
+            workout: WorkoutDTO(
+                id: "00000000-0000-0000-0000-000000000041",
+                type: .walking,
+                startDate: now.addingTimeInterval(-1_860),
+                endDate: now.addingTimeInterval(-60),
+                durationMinutes: 30,
+                distanceKm: nil,
+                activeEnergyKcal: nil,
+                avgHeartRate: nil,
+                maxHeartRate: nil,
+                route: [],
+                durationSeconds: 1_800
+            )
+        )
+    }
+
+    func test_hangingDestinationDoesNotBlockTheOtherAndCompletionIsCalledOnceAtTheDeadline() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for hangingFirst in [true, false] {
+            let preferences = makePreferences(enabled: true)
+            let capture = ObserverHandlerCapture()
+            let backgroundTasks = RecordingBackgroundTaskManager()
+            let candidate = makeCandidate(now: now)
+            let hangingSender = HangingWorkoutSender()
+            let fastAttempts = InMemoryAutomaticWorkoutAttemptStore()
+            let hanging = makeCoordinator(
+                sender: hangingSender,
+                attempts: InMemoryAutomaticWorkoutAttemptStore(),
+                candidate: candidate,
+                now: now,
+                passTimeoutNanoseconds: 30_000_000_000
+            )
+            let fast = makeCoordinator(
+                sender: ScriptedWorkoutSender(results: [.delivered(messageID: 200)]),
+                attempts: fastAttempts,
+                candidate: candidate,
+                now: now,
+                passTimeoutNanoseconds: 30_000_000_000
+            )
+            let coordinators = hangingFirst ? [hanging, fast] : [fast, hanging]
+            let controller = AutomaticWorkoutObserverController(
+                store: RecordingObserverHealthStore(),
+                preferences: preferences,
+                reconcileAction: { await AutomaticWorkoutObserverController.reconcileAll(coordinators) },
+                observerFactory: capture.factory,
+                backgroundTasks: backgroundTasks,
+                protectedDataAvailable: { true },
+                callbackTimeoutNanoseconds: 1_000_000_000
+            )
+            controller.registerSynchronouslyIfOptedIn()
+            let completions = LockedCounter()
+
+            capture.fire(error: nil) { completions.increment() }
+            await hangingSender.waitUntilStarted()
+            for _ in 0..<50 {
+                if await fastAttempts.record(for: candidate.id)?.state == .delivered(messageID: 200) { break }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            let fastRecord = await fastAttempts.record(for: candidate.id)
+            XCTAssertEqual(fastRecord?.state, .delivered(messageID: 200), "hangingFirst \(hangingFirst)")
+            XCTAssertEqual(completions.value, 0, "completion waits for the hanging destination until the deadline")
+
+            for _ in 0..<300 where completions.value == 0 {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+            XCTAssertEqual(completions.value, 1, "hangingFirst \(hangingFirst)")
+            XCTAssertEqual(backgroundTasks.beginCount, 1)
+            XCTAssertEqual(backgroundTasks.endCount, 1)
+            let cancelled = await hangingSender.finished()
+            XCTAssertTrue(cancelled, "the deadline cancels the hanging send")
+        }
+    }
+
+    func test_observerCallbackDuringLifecyclePassCompletesOnlyAfterThatPassEnds() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let preferences = makePreferences(enabled: true)
+        let capture = ObserverHandlerCapture()
+        let backgroundTasks = RecordingBackgroundTaskManager()
+        let sender = HangingWorkoutSender()
+        let coordinator = makeCoordinator(
+            sender: sender,
+            attempts: InMemoryAutomaticWorkoutAttemptStore(),
+            candidate: makeCandidate(now: now),
+            now: now,
+            passTimeoutNanoseconds: 10_000_000_000
+        )
+        let controller = AutomaticWorkoutObserverController(
+            store: RecordingObserverHealthStore(),
+            preferences: preferences,
+            reconcileAction: { await AutomaticWorkoutObserverController.reconcileAll([coordinator]) },
+            observerFactory: capture.factory,
+            backgroundTasks: backgroundTasks,
+            protectedDataAvailable: { true },
+            callbackTimeoutNanoseconds: 5_000_000_000
+        )
+        controller.registerSynchronouslyIfOptedIn()
+        let completions = LockedCounter()
+        let sendFinishedAtCompletion = LockedCounter()
+
+        controller.reconcile()
+        await sender.waitUntilStarted()
+        capture.fire(error: nil) {
+            completions.increment()
+            Task { if await sender.finished() { sendFinishedAtCompletion.increment() } }
+        }
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(completions.value, 0, "the active pass is still sending")
+        await sender.release()
+
+        for _ in 0..<300 where completions.value == 0 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(completions.value, 1)
+        XCTAssertEqual(sendFinishedAtCompletion.value, 1)
+        XCTAssertEqual(backgroundTasks.beginCount, 1)
+        XCTAssertEqual(backgroundTasks.endCount, 1)
+        let starts = await sender.startCount()
+        XCTAssertEqual(starts, 1)
     }
 
     func test_observerErrorCompletesOnceWithoutStartingReconciliation() async {
@@ -77,7 +252,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         backgroundTasks.expire()
         await fulfillment(of: [completion], timeout: 1)
         await gate.release()
-        await Task.yield()
+        await gate.waitUntilFinished()
 
         XCTAssertEqual(backgroundTasks.beginCount, 1)
         XCTAssertEqual(backgroundTasks.endCount, 1)
@@ -105,7 +280,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         capture.fire(error: nil) { completion.fulfill() }
         await fulfillment(of: [completion], timeout: 0.5)
         await gate.release()
-        await Task.yield()
+        await gate.waitUntilFinished()
 
         XCTAssertEqual(backgroundTasks.beginCount, 1)
         XCTAssertEqual(backgroundTasks.endCount, 0)
@@ -133,7 +308,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         capture.fire(error: nil) { completion.fulfill() }
         await fulfillment(of: [completion], timeout: 0.5)
         await gate.release()
-        await Task.yield()
+        await gate.waitUntilFinished()
 
         let deadlineCancelled = await gate.wasCancelled()
         XCTAssertTrue(deadlineCancelled)
@@ -248,6 +423,7 @@ private final class LockedCounter: @unchecked Sendable {
 private actor SuspendedObserverReconciliation {
     private var started = false
     private var cancelled = false
+    private var finished = false
     private var startWaiter: CheckedContinuation<Void, Never>?
     private var releaseWaiter: CheckedContinuation<Void, Never>?
 
@@ -257,6 +433,13 @@ private actor SuspendedObserverReconciliation {
         startWaiter = nil
         await withCheckedContinuation { releaseWaiter = $0 }
         cancelled = Task.isCancelled
+        finished = true
+    }
+
+    func waitUntilFinished() async {
+        for _ in 0..<200 where !finished {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
     }
 
     func waitUntilStarted() async {
