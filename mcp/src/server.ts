@@ -29,6 +29,8 @@ export interface ServerOptions {
   serverVersion: string;
   maxResultChars: number;
   logger?: Logger;
+  instructions?: string;
+  sourceNote?: string;
 }
 
 const dateArg = z.string().max(32);
@@ -39,9 +41,10 @@ export function createServer(options: ServerOptions): McpServer {
     source: options.source,
     serverVersion: options.serverVersion,
     maxResultChars: options.maxResultChars,
+    sourceNote: options.sourceNote,
   };
   const annotations = { ...READ_ONLY_ANNOTATIONS, openWorldHint: options.source.openWorld };
-  const server = new McpServer({ name: SERVER_NAME, version: options.serverVersion }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: SERVER_NAME, version: options.serverVersion }, { instructions: options.instructions ?? INSTRUCTIONS });
 
   async function run(tool: string, fix: string, handler: () => Promise<unknown>): Promise<CallToolResult> {
     const started = performance.now();

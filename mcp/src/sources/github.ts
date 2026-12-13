@@ -418,7 +418,8 @@ export class GitHubSource implements ExportSource {
             ...extraHeaders,
           },
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof ToolError) throw error;
         throw new SourceError('Cannot reach api.github.com.', 'Check the network connection, then try again.');
       }
       if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400 && response.status !== 304)) {

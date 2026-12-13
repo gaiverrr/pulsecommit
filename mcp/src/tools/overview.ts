@@ -84,6 +84,7 @@ export async function getOverview(ctx: ToolContext): Promise<unknown> {
 
   return {
     source: ctx.source.kind,
+    ...(ctx.sourceNote === undefined ? {} : { source_note: ctx.sourceNote }),
     server_version: ctx.serverVersion,
     supported_schema: SUPPORTED_SCHEMA,
     schema_versions: [...versions].sort(),
