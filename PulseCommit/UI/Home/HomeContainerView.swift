@@ -17,6 +17,8 @@ struct HomeContainerView: View {
     @State private var recentCommits: [HomeView.RecentCommitRow] = []
     @State private var recentCommitsBranchHint: String?
     @State private var latestEntry: HistoryEntrySnapshot?
+    @State private var shareDay: ShareDayModel?
+    @State private var entryShareDay: ShareDayModel?
 
     var body: some View {
         Group {
@@ -80,7 +82,8 @@ struct HomeContainerView: View {
                     onSelectPeriod: { period in
                         viewModel.currentPeriod = period
                         container.preferences.selectedPeriod = period.storageKey
-                    }
+                    },
+                    shareDay: shareDay
                 )
                 .sheet(item: Binding(
                     get: { viewModel.pendingConsentScope },
@@ -99,7 +102,7 @@ struct HomeContainerView: View {
                 }
                 .sheet(item: $latestEntry) { entry in
                     NavigationStack {
-                        HistoryDetailView(entry: entry)
+                        HistoryDetailView(entry: entry, shareDay: entryShareDay)
                             .navigationTitle("Run details")
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar {
@@ -122,6 +125,10 @@ struct HomeContainerView: View {
         .onAppear {
             if viewModel == nil {
                 viewModel = HomeViewModel(container: container)
+            }
+            if shareDay == nil {
+                shareDay = ShareDayModel(container: container)
+                entryShareDay = ShareDayModel(container: container)
             }
             if livePreview == nil {
                 livePreview = HomeLivePreviewModel(registry: container.registry)

@@ -27,6 +27,7 @@ struct HomeView: View {
     // HomeContainerView persists this to PreferencesStore and updates the
     // viewModel.currentPeriod. The Menu does NOT dispatch an export.
     var onSelectPeriod: (HomeViewModel.Period) -> Void = { _ in }
+    var shareDay: ShareDayModel? = nil
 
     static let moreHealthDataTitle = "More Health data available"
     static let moreHealthDataBody = "This version can read more workout data for the Workouts category."
@@ -53,6 +54,7 @@ struct HomeView: View {
                         sessionExpiredBanner
                     }
                     emptyStateBody
+                    shareDaySection
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -68,6 +70,7 @@ struct HomeView: View {
                     bigButton
                     recentCommitsCard
                     liveStatsCard
+                    shareDaySection
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -76,6 +79,35 @@ struct HomeView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .foregroundStyle(Theme.text)
+    }
+
+    static func shareDayRows(
+        period: HomeViewModel.Period,
+        isEmptyState: Bool,
+        healthPermissionRequestCompleted: Bool
+    ) -> [ShareDayRow] {
+        let today = ShareDayRow(label: "Today", target: .today)
+        let yesterday = ShareDayRow(label: "Yesterday", target: .yesterday)
+        if isEmptyState {
+            return healthPermissionRequestCompleted ? [today, yesterday] : []
+        }
+        switch period {
+        case .today: return [today]
+        case .yesterday: return [yesterday]
+        case .last7Days, .last30Days, .custom: return []
+        }
+    }
+
+    @ViewBuilder
+    private var shareDaySection: some View {
+        let rows = Self.shareDayRows(
+            period: viewModel.currentPeriod,
+            isEmptyState: isEmptyState,
+            healthPermissionRequestCompleted: healthPermissionRequestCompleted
+        )
+        if let shareDay, !rows.isEmpty {
+            ShareDaySection(model: shareDay, title: "SHARE A DAY", hint: "NO DESTINATION", rows: rows)
+        }
     }
 
     private var emptyStateBody: some View {
