@@ -173,9 +173,10 @@ Outcome of a pass, and what the next pass does (passes run when Health wakes the
 | 408, 429 or 5xx as the last answer | after 15 minutes | no |
 | Timeout, lost connection, pass cancelled with the request in flight | after 5 minutes | yes |
 | Redirect or another 4xx | after 15 minutes | yes |
-| Consent or endpoint changed before the request | next pass | no |
+| Consent or endpoint found changed by the sender before the request | next pass | no |
+| Configuration changed or iPhone locked between the claim and the hand-off to the sender | next pass | yes (shared with Telegram, as in 1.1.0) |
 
-- After 3 counted attempts the workout is not sent and the card says so. A workout older than 72 hours is not sent either.
+- After 3 counted attempts the workout is not sent and the card says so. A workout that ended more than 72 hours ago is not sent either, and the card says that too.
 - The webhook does not use "delivery unknown" for timeouts: the idempotency key makes a resend safe for a receiver that deduplicates. Telegram keeps its rule (an uncertain result is never resent automatically). "Delivery unknown" remains for a webhook request only when the app was stopped while the request was in flight; the Webhook screen then offers a manual retry with a duplicate warning. An acknowledged manual retry is allowed even at the attempt limit.
 
 Receiver notes:

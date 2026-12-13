@@ -589,10 +589,14 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         let workoutID = UUID()
         let limit = AutomaticWorkoutDeliveryCoordinator.maximumConfirmedAttempts
 
-        func status(_ state: AutomaticWorkoutAttemptState, attempts: Int) async -> AutomaticWorkoutCardState {
+        func status(
+            _ state: AutomaticWorkoutAttemptState,
+            attempts: Int,
+            endedAgo: TimeInterval = 600
+        ) async -> AutomaticWorkoutCardState {
             _ = await fixture.container.automaticWorkoutWebhookAttempts.save(AutomaticWorkoutAttemptRecord(
                 workoutID: workoutID,
-                workoutEndDate: now,
+                workoutEndDate: Date().addingTimeInterval(-endedAgo),
                 scopeID: configuration.scopeID,
                 attemptCount: attempts,
                 updatedAt: now,
@@ -611,6 +615,10 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(due, .blocked("Not delivered yet. Next try on the next background check"))
         let dueWithoutTime = await status(.rejected(retryAfter: nil), attempts: 2)
         XCTAssertEqual(dueWithoutTime, .blocked("Not delivered yet. Next try on the next background check"))
+        let expired = await status(.rejected(retryAfter: nil), attempts: 0, endedAgo: 73 * 3_600)
+        XCTAssertEqual(expired, .blocked("Not delivered within 72 hours. This workout will not be sent"))
+        let almostExpired = await status(.rejected(retryAfter: nil), attempts: 0, endedAgo: 71 * 3_600)
+        XCTAssertEqual(almostExpired, .blocked("Not delivered yet. Next try on the next background check"))
         let sending = await status(.sending, attempts: 1)
         XCTAssertEqual(sending, .blocked("Sending now"))
         let unknown = await status(.deliveryUnknown, attempts: limit)

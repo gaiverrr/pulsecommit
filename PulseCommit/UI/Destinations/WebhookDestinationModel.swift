@@ -269,6 +269,8 @@ final class WebhookDestinationModel: ObservableObject {
             case .rejected(let retryAfter):
                 if AutomaticWorkoutCardState.isExhausted(record) {
                     workoutEventsState = .blocked(AutomaticWorkoutCardState.exhaustedMessage)
+                } else if record.workoutEndDate < Date().addingTimeInterval(-AutomaticWorkoutDeliveryCoordinator.catchUpInterval) {
+                    workoutEventsState = .blocked("Not delivered within 72 hours. This workout will not be sent")
                 } else if let retryAfter, retryAfter > Date() {
                     workoutEventsState = .blocked("Not delivered yet. Next try after \(retryAfter.formatted(date: .omitted, time: .shortened))")
                 } else {
