@@ -4,14 +4,21 @@ public struct SummaryJSONSerializer: Sendable {
     public init() {}
 
     public func serialize(_ snapshot: DailySnapshot) throws -> Data {
-        let payload = SummaryPayload(snapshot: snapshot)
+        try Self.makeEncoder().encode(SummaryPayload(snapshot: snapshot))
+    }
+
+    public func serializeLatest(_ snapshot: DailySnapshot, path: String) throws -> Data {
+        try Self.makeEncoder().encode(LatestPayload(snapshot: snapshot, path: path))
+    }
+
+    private static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
             try container.encode(SummaryJSONSerializer.iso8601.string(from: date))
         }
-        return try encoder.encode(payload)
+        return encoder
     }
 
     static let iso8601: ISO8601DateFormatter = {
@@ -27,6 +34,28 @@ public struct SummaryJSONSerializer: Sendable {
         f.timeZone = TimeZone(identifier: timezone) ?? .gmt
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: date)
+    }
+}
+
+private struct LatestPayload: Encodable {
+    let snapshot: DailySnapshot
+    let path: String
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion = "schema_version"
+        case date
+        case path
+        case generatedAt = "generated_at"
+        case summary
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(snapshot.schemaVersion, forKey: .schemaVersion)
+        try c.encode(SummaryJSONSerializer.dayKey(for: snapshot.date, timezone: snapshot.timezone), forKey: .date)
+        try c.encode(path, forKey: .path)
+        try c.encode(snapshot.generatedAt, forKey: .generatedAt)
+        try c.encode(SummaryPayload(snapshot: snapshot), forKey: .summary)
     }
 }
 
