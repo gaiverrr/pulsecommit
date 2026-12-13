@@ -215,7 +215,7 @@ While exports continue, the background fill after each `/ingest` flush reads any
 
 The file cache and the stored overview are wiped on the next `/mcp` request after `GITHUB_REPO`, `GITHUB_REF` or `SUBDIR` changes, and when the Worker runs in demo mode.
 
-"Erased" means removed from the live database. SQLite-backed Durable Objects are documented as keeping point-in-time recovery history for up to 30 days; whether an erased body can be recovered from it was not verified, and this code has no way to restore it.
+"Erased" means removed from the live database. Erased bodies may remain in the Durable Object's point-in-time recovery history for up to 30 days. This is unverified platform behaviour: neither the retention nor whether a body can be recovered from it was checked, and this code has no way to restore it.
 
 What it does not store: `summary` and `summary_markdown` from `/ingest`, a workout envelope when nobody is subscribed to `workout.finished` (only its key, date and receive time are kept, for 7 days), the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and the GitHub token (it stays a Worker secret and is held in memory only). A Worker that has always run in demo mode holds no health data. A Worker switched to demo mode drops its cached files on the next `/mcp` request.
 
