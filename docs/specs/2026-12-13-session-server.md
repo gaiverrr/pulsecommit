@@ -22,7 +22,7 @@ Decisions in one place:
 
 1. Foreground only. The listener starts when the user taps Start and stops when the app enters the background. No background mode is added.
 2. Discovery: Bonjour service type `_pulsecommit._tcp`. No IP address is ever typed.
-3. Transport: TLS 1.2 with a pre-shared key, one cipher suite, `TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256` (0xCCAC). Network.framework on macOS and Node 20 and 22 completed this handshake in both directions of the test matrix [T]. The same test on an iPhone is the first implementation issue and gates the rest [U].
+3. Transport: TLS 1.2 with a pre-shared key, one cipher suite, `TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256` (0xCCAC). A Network.framework listener on macOS and a Node 20 and a Node 22 client completed this handshake [T]; that is the direction the design uses, phone as server. The same test on an iPhone is the first implementation issue and gates the rest [U].
 4. Pairing: a 20-character one-time code (100 bits) typed once into `pulsecommit-mcp pair`. The code protects one handshake, over which the phone issues a random 32-byte long-term key. A 6-digit code is not used, because TLS-PSK with a low-entropy key can be guessed offline (section 6.3).
 5. Protocol: length-prefixed JSON frames, 5 operations, mapped one to one onto `ExportSource`.
 6. Same bytes as an export: the phone builds a day with `SnapshotPipeline.run` and `SnapshotFileSetBuilder`, the code path that produces the files for the GitHub sink [F]. It does not go through `Orchestrator.execute`, so no History row is written and the cursor does not move.
@@ -88,7 +88,7 @@ Consequences:
 
 - `UIApplication.isIdleTimerDisabled`: "A Boolean value that controls whether the idle timer is disabled for the app." Apple adds: "You should set this property only if necessary and should be sure to reset it to `false` when the need no longer exists", and "The only apps that should disable the idle timer are mapping apps, games, or programs where the app needs to continue displaying content when user interaction is minimal." [F]
 - Without it the phone auto-locks after the user's Auto-Lock interval, the app is suspended and the session ends [I].
-- Decision [D, owner may override]: `isIdleTimerDisabled = true` only while the server state is `running` and the session screen is visible, and `false` in every other state. The screen says so in plain words. A session screen that must stay visible fits "continue displaying content when user interaction is minimal" [I].
+- Decision [D, owner may override]: `isIdleTimerDisabled = true` only while the server state is `running` or `pairing` and the session screen is visible, and `false` in every other state. The screen says so in plain words. A session screen that must stay visible fits "continue displaying content when user interaction is minimal" [I].
 
 ### 3.5 Background task grace
 
@@ -104,7 +104,7 @@ Consequences:
 | State | Listener | Idle timer | Enter when |
 |---|---|---|---|
 | `unpaired` | off | system default | no pairing in Keychain |
-| `pairing` | on, pairing key only | disabled | user taps Pair a computer; ends on success, cancel, 5 failed handshakes or after 300 s |
+| `pairing` | on, pairing key only | disabled (the code must stay readable for up to 300 s) | user taps Pair a computer; ends on success, cancel, 5 failed handshakes or after 300 s |
 | `stopped` | off | system default | paired, user has not started or has tapped Stop |
 | `starting` | being created | system default | user taps Start, or the app returns to the foreground with auto-restart pending |
 | `running` | on, long-term key | disabled | listener reports `.ready` |
@@ -166,7 +166,7 @@ All strings pass the forbidden-word list. Numbers and technical values use SF Mo
 
 The screen also has **Unpair**, which deletes the key and the consent record and stops the server.
 
-A locked phone shows nothing of this, so the lock message is only seen after unlocking. The computer side reports the lock through the fallback warning (section 10.3).
+A locked phone shows nothing of this, so the lock message is only seen after unlocking. The computer usually cannot tell a lock from a backgrounded app: in both cases the listener is gone and the fallback warning (section 10.3) says the phone was not found. It can name the lock only when a request was in flight at that moment.
 
 ---
 
@@ -204,7 +204,7 @@ A password-authenticated key exchange (SPAKE2 or similar) would allow a 6-digit 
 
 ### 6.4 Key storage
 
-- Phone: Keychain through `KeychainSecretsStore`, keys `session.pairing_id` and `session.key`. That store uses `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` [F], so the key is not in backups and does not move to a new phone. The install-time name suffix lives in UserDefaults; it is not a secret.
+- Phone: Keychain through `KeychainSecretsStore`, keys `session.pairing_id` and `session.key`. That store uses `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` [F], so the key does not migrate to another device [I, from the attribute's name and Apple's description of the ThisDeviceOnly classes; not re-read for this spec]. The install-time name suffix lives in UserDefaults; it is not a secret.
 - Computer: one file, `session.json`, in `$XDG_CONFIG_HOME/pulsecommit-mcp/` (default `~/.config/pulsecommit-mcp/`; `%APPDATA%\pulsecommit-mcp\` on Windows), directory mode 0700, file mode 0600 [D]. Contents: `version`, `pairing_id`, `key`, `instance` (the Bonjour instance name), `paired_at`. `PULSECOMMIT_SESSION_FILE` overrides the path. The server refuses a file whose mode allows group or other access on POSIX systems.
 - This amends section 2.9 of the MCP spec, which says the server persists nothing and takes secrets from the environment only [F]. The amendment [D]: the `pair` subcommand writes this one file; the serving process never writes to disk; the key is never a tool argument, a flag or a log line. Reason for a file over an environment variable: the key is issued by the phone during pairing, and a stdio server has no way to hand a value back into its client's configuration.
 - Unpair on the phone deletes both Keychain items. `pulsecommit-mcp unpair` deletes the file. Either side alone is enough to end access: the other side's key no longer matches anything.
@@ -245,7 +245,7 @@ Also [T]: a wrong key fails on both sides (`bad record mac`, `-9846`); an unknow
 What the test does not show:
 
 - Anything about iOS. Same framework, different platform. The first implementation issue repeats the 0xCCAC row with the listener on an iPhone and Node 20 and 22 on a Mac over Wi-Fi [U].
-- That 0xCCAC is a supported configuration. `tls_ciphersuite_t` has no named case for it; the test passed the raw value. It works in the current implementation and is not documented [U].
+- That 0xCCAC is a supported configuration. The iPhoneOS 27.2 SDK names the value: `TLS_ECDHE_PSK_WITH_CHACHA20_POLY1305_SHA256 = 0xCCAC` in `Security.framework/Headers/CipherSuite.h` [F]. The `tls_ciphersuite_t` enum in `SecProtocolTypes.h`, the type `sec_protocol_options_append_tls_ciphersuite` takes, has no PSK case at all [F], so the test built it from the raw value, as it did for 0x00A8. A constant in a header is not a promise that the TLS stack negotiates it on iOS [U].
 
 ### 7.3 Why this suite
 
@@ -344,9 +344,9 @@ A new app component, `SessionDayProvider`, answers `list`, `file` and `workout_t
 
 1. Checks consent, `isProtectedDataAvailable`, and that the date is in the window.
 2. Runs the history coverage validator that exports run (`historyValidator` in `AppContainer+default.swift`) [F]. A failure is `limited_history`: no partial answer, the same stop rule exports apply.
-3. Calls `SnapshotPipeline.run(from: start of day, to: start of next day or now for today, enabledCategoryIds:)` with the default `.standard` verbosity. This is the call `Orchestrator.execute` makes, with the same registry, time zone, device name and app version from the composition root [F]. For today the window is the one `ExportWindowResolver` produces for `todayLive`; for a past day it is the one `lastDayOnly` and `range` produce [F].
+3. Calls `SnapshotPipeline.run(from: start of day, to: start of next day or now for today, enabledCategoryIds:)` without a verbosity argument, so `summary.md` is built with `.standard`. This is the call `Orchestrator.execute` makes in production: it passes no verbosity, and its `pipelineDaysOverride` hook is not set by `AppContainer` [F]. The Telegram verbosity preference goes into `TelegramCredentials` and affects the Telegram message only, not these files [F, `AppContainer+default.swift`]. The provider gets the pipeline from the same factory, so registry, time zone, device name and app version match [D]. For today the window is the one `ExportWindowResolver` produces for `todayLive`; for a past day it is the one `lastDayOnly` and `range` produce [F].
 4. Applies the orchestrator's unreadable-day rule: if every enabled category is in `unavailableCategories`, the answer is `health_unreadable`, not an empty day [F for the rule in `Orchestrator.execute`].
-5. Checks `isProtectedDataAvailable` again, then serves from `SnapshotPipelineDay.files`, the same `[FileEntry]` the GitHub sink receives [F].
+5. Checks `isProtectedDataAvailable` again, then serves from `SnapshotPipelineDay.files`, the same `[FileEntry]` the GitHub sink receives [F]. `SnapshotFileSetBuilder` puts `summary.json`, `summary.md`, the `samples/*.json` files and the output of `WorkoutFilesSerializer` in that array, each path prefixed with the day key (`2026-12-13/summary.json`) [F]. The provider strips that prefix, then applies the allow-list of 9.2; workout and route entries stay in memory and are read only for `workout_times`.
 
 It does not call `Orchestrator.execute`: that needs sinks, writes a History entry and advances the cursor [F]. It does not take `ExportRunGate`: a day build writes nothing, so it cannot race an export for the branch or the cursor [I]. Session requests do not appear in History; the screen's request counter is in memory only [D].
 
@@ -397,7 +397,7 @@ When a read that would have gone to the phone falls back to the base source:
 - The tool result is built from the export, and its existing `warnings` array gets one line per tool call:
   `Phone not reachable (not found on the network). 2026-12-13 comes from the export written at 2026-12-13 07:30 +01:00, 6 h 32 min ago.`
   The time is `generated_at` from that day's `summary.json` [F: the field exists and `partial` is already derived from it in `mcp/src/export.ts`]. The age is computed at call time.
-- The reason in parentheses is one of: `not found on the network`, `connection refused`, `wrong key - pair again`, `iPhone locked`, `consent needed in the app`, `Health data unreadable`, `limited Health history`, `busy`, `timed out after 20 s`.
+- The reason in parentheses is one of: `not found on the network` (the usual one for a locked or backgrounded phone, because the listener stops in both cases), `connection refused`, `wrong key - pair again`, `iPhone locked` (only when the lock hit a request in flight), `consent needed in the app`, `Health data unreadable`, `limited Health history`, `busy`, `timed out after 20 s`.
 - If the export has no folder for that day, the tool returns the existing `day_not_found` error, and the hint gains: `The phone was not reachable. Open Pulse Commit > Destinations > Computer on this network and start the session, or export the day.`
 - The fallback never invents data and never returns a mix of live and exported files for one day: after the first fallback for a date within one tool call, the rest of that date's reads in the call use the export too [D].
 
@@ -580,7 +580,7 @@ Nothing below was confirmed by a document, by code in this repository or by a te
 19. App Review outcome, and whether reviewers can or will run the computer side.
 20. Universal Clipboard carrying the code.
 21. That the Claude and ChatGPT phone apps call remote MCP connectors from vendor servers. Either way they cannot reach a suspended app.
-22. The App Review guideline numbers and quotes were read from one fetch of the guidelines page on 2026-12-13 through a summarizing tool; check the wording against the page before quoting it to Apple.
+22. Every quotation from Apple documentation, the Apple Developer Forums, the App Review Guidelines and the Node.js documentation in this file was read on 2026-12-13 through a fetch tool that summarizes pages. The sources are the ones in section 17, but the exact wording should be checked against the pages before it is quoted to Apple or relied on word for word.
 
 ---
 
