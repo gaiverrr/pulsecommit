@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { runtime } from '../src/runtime';
 import { checkCallbackUrl } from '../src/events/url';
 import {
+  alarmAt,
+  app,
   CALLBACK,
   dailyExport,
   dumpState,
@@ -10,6 +12,7 @@ import {
   harness,
   ingest,
   installHarness,
+  MCP_URL,
   obtainToken,
   type Recorded,
   rpc,
@@ -91,6 +94,91 @@ describe('events/list', () => {
     };
     const listed = await rpc(token, 'events/list', { _meta: meta }, { headers: { 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'events/list' } });
     expect(listed.body.result.events[0].name).toBe('day.exported');
+  });
+});
+
+describe('events requests follow the JSON-RPC and 2026-07-28 rules', () => {
+  const meta = {
+    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientCapabilities': {},
+    'io.modelcontextprotocol/clientInfo': { name: 't', version: '0' },
+  };
+  const modern = (method: string) => ({ 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': method });
+
+  function raw(token: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+    return app(
+      new Request(MCP_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  test('results carry resultType "complete" for 2026-07-28 and not for older versions', async () => {
+    const seen = subscriber();
+    const token = await obtainToken();
+    const listed = await rpc(token, 'events/list', { _meta: meta }, { headers: modern('events/list') });
+    expect(listed.body.result.resultType).toBe('complete');
+    expect(listed.body.result.events).toHaveLength(1);
+    const subscribed = await rpc(token, 'events/subscribe', { ...subscribeParams(), _meta: meta }, { headers: modern('events/subscribe') });
+    expect(subscribed.body.result).toMatchObject({ resultType: 'complete', cursor: null, truncated: false });
+    expect(seen.verifications).toHaveLength(1);
+    const removed = await rpc(
+      token,
+      'events/unsubscribe',
+      { name: 'day.exported', arguments: {}, delivery: { mode: 'webhook', url: CALLBACK }, _meta: meta },
+      { headers: modern('events/unsubscribe') },
+    );
+    expect(removed.body.result).toEqual({ resultType: 'complete' });
+
+    const legacy = await rpc(token, 'events/list', {});
+    expect('resultType' in legacy.body.result).toBe(false);
+    const bodyOnly = await rpc(token, 'events/list', { _meta: meta }, { headers: { 'Mcp-Method': 'events/list' } });
+    expect(bodyOnly.body.result.resultType).toBe('complete');
+  });
+
+  test('a header that disagrees with the body is refused with 400 and -32020, as the SDK does for tools', async () => {
+    subscriber();
+    const token = await obtainToken();
+    const wrongMethod = await rpc(token, 'events/subscribe', { ...subscribeParams(), _meta: meta }, { headers: modern('tools/list') });
+    expect(wrongMethod.status).toBe(400);
+    expect(wrongMethod.body.error.code).toBe(-32020);
+    const missingMethod = await rpc(token, 'events/list', { _meta: meta }, { headers: { 'MCP-Protocol-Version': '2026-07-28' } });
+    expect(missingMethod.status).toBe(400);
+    expect(missingMethod.body.error.code).toBe(-32020);
+    const wrongVersion = await rpc(token, 'events/list', { _meta: meta }, { headers: { 'MCP-Protocol-Version': '2025-06-18', 'Mcp-Method': 'events/list' } });
+    expect(wrongVersion.status).toBe(400);
+    expect(wrongVersion.body.error.code).toBe(-32020);
+    const sdk = await rpc(token, 'tools/list', { _meta: meta }, { headers: modern('tools/call') });
+    expect(sdk.status).toBe(400);
+    expect(sdk.body.error.code).toBe(-32020);
+    expect(harness.calls).toEqual([]);
+    expect(await state().listSubscriptions()).toEqual([]);
+  });
+
+  test('a null id is answered with -32600, not silence', async () => {
+    const token = await obtainToken();
+    const response = await raw(token, { jsonrpc: '2.0', id: null, method: 'events/list', params: {} });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: -32600 } });
+    const object = await raw(token, { jsonrpc: '2.0', id: { a: 1 }, method: 'events/list' });
+    expect(object.status).toBe(400);
+  });
+
+  test('a batch that contains an events method gets one clear error and has no effect', async () => {
+    subscriber();
+    const token = await obtainToken();
+    const response = await raw(token, [
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 2, method: 'events/subscribe', params: subscribeParams() },
+    ]);
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { id: null; error: { code: number; message: string } };
+    expect(body.error.code).toBe(-32600);
+    expect(body.error.message).toContain('cannot be sent in a batch');
+    expect(harness.calls).toEqual([]);
+    expect(await state().listSubscriptions()).toEqual([]);
   });
 });
 
@@ -289,6 +377,26 @@ describe('events/subscribe', () => {
     expect((await state().listSubscriptions())[0]!.expiresAt).toBe(harness.clock.now + expected);
   });
 
+  test('the cap is checked again after the verification round trip', async () => {
+    const seen = subscriber();
+    const token = await obtainToken();
+    for (let i = 0; i < 24; i++) await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/${i}` }));
+    const answer = harness.respond;
+    let nested: Promise<unknown> | undefined;
+    harness.respond = (call) => {
+      if (call.url.endsWith('/slow') && nested === undefined) {
+        nested = rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/fast` }));
+        return nested.then(() => answer(call));
+      }
+      return answer(call);
+    };
+    const slow = await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/slow` }));
+    expect(slow.body.error.code).toBe(-32000);
+    expect(slow.body.error.data).toEqual({ limit: 'subscriptions', max: 25 });
+    expect(seen.verifications).toHaveLength(26);
+    expect(await state().listSubscriptions()).toHaveLength(25);
+  });
+
   test('caps subscriptions at 25, while refreshes still work', async () => {
     subscriber();
     const token = await obtainToken();
@@ -312,10 +420,12 @@ describe('delivery', () => {
     await exportDays(['2026-05-13', '2026-05-12', '2026-05-14']);
     const lastIngestAt = harness.clock.now;
     expect(lastIngestAt - firstIngestAt).toBe(10_000);
+    expect(await alarmAt()).toBe(lastIngestAt + 30_000);
 
     harness.clock.now += 29_000;
     await fireAlarm();
     expect(seen.events).toHaveLength(0);
+    expect(await alarmAt()).toBe(lastIngestAt + 30_000);
 
     harness.clock.now += 2000;
     expect(await fireAlarm()).toBe(true);
@@ -358,8 +468,10 @@ describe('delivery', () => {
     await rpc(token, 'events/subscribe', subscribeParams());
     const dates: string[] = [];
     for (let i = 0; i < 15; i++) dates.push(`2026-04-${String(i + 1).padStart(2, '0')}`);
+    const firstIngestAt = harness.clock.now;
     await exportDays(dates, 20_000);
     expect(seen.events).toHaveLength(0);
+    expect(await alarmAt()).toBe(firstIngestAt + 5 * 60_000);
     harness.clock.now += 19_000;
     await fireAlarm();
     expect(seen.events).toHaveLength(0);
@@ -417,10 +529,13 @@ describe('delivery', () => {
     harness.clock.now += 31_000;
     await fireAlarm();
     expect(seen.events).toHaveLength(1);
+    const failedAt = harness.clock.now;
+    expect(await alarmAt()).toBe(failedAt + 30_000);
 
     harness.clock.now += 29_000;
     await fireAlarm();
     expect(seen.events).toHaveLength(1);
+    expect(await alarmAt()).toBe(failedAt + 30_000);
 
     seen.status = 200;
     harness.clock.now += 2000;
@@ -448,6 +563,7 @@ describe('delivery', () => {
     await fireAlarm();
     const delays = [30_000, 120_000, 480_000];
     for (const [index, delay] of delays.entries()) {
+      expect(await alarmAt()).toBe(harness.clock.now + delay);
       harness.clock.now += delay - 1000;
       await fireAlarm();
       expect(seen.events).toHaveLength(index + 1);

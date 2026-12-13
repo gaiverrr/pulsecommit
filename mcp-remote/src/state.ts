@@ -19,6 +19,7 @@ import {
   GITHUB_API,
   githubHeaders,
   repoPath,
+  sourceFingerprint,
   summaryShas,
   treeTruncated,
   type WarmConfig,
@@ -166,7 +167,7 @@ export class PulseState extends DurableObject<Env> {
 
   async ingest(key: string, date: string, warm?: WarmConfig): Promise<{ duplicate: boolean }> {
     const now = runtime.now();
-    if (warm) this.warmOverride = warm;
+    this.warmOverride = warm;
     this.sql.exec('DELETE FROM ingest_keys WHERE received_at <= ?', now - IDEMPOTENCY_TTL_MS);
     const seen = this.sql.exec('SELECT 1 FROM ingest_keys WHERE key = ?', key).toArray().length > 0;
     if (seen) return { duplicate: true };
@@ -245,16 +246,23 @@ export class PulseState extends DurableObject<Env> {
   }
 
   async cacheScope(fingerprint: string): Promise<{ wiped: boolean }> {
+    const wiped = this.applyScope(fingerprint);
+    if (wiped) {
+      this.clearMeta('warm_at');
+      await this.scheduleAlarm();
+    }
+    return { wiped };
+  }
+
+  private applyScope(fingerprint: string): boolean {
     const current = this.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'cache_scope'").toArray()[0]?.value;
-    if (current === fingerprint) return { wiped: false };
+    if (current === fingerprint) return false;
     const had = this.sql.exec<{ n: number }>('SELECT (SELECT COUNT(*) FROM blob_cache) + (SELECT COUNT(*) FROM derived) AS n').one().n;
     this.sql.exec('DELETE FROM blob_cache');
     this.sql.exec('DELETE FROM derived');
     this.setMeta('cache_bytes', 0);
-    this.clearMeta('warm_at');
     this.sql.exec("INSERT INTO settings (key, value) VALUES ('cache_scope', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", fingerprint);
-    await this.scheduleAlarm();
-    return { wiped: had > 0 };
+    return had > 0;
   }
 
   async cacheGet(shas: string[]): Promise<Record<string, CachedObject>> {
@@ -362,6 +370,7 @@ export class PulseState extends DurableObject<Env> {
     this.clearMeta('warm_at');
     const config = this.warmConfig();
     if (!config) return;
+    this.applyScope(sourceFingerprint(config.repo, config.ref, config.subdir));
     let left = Math.max(3, Math.min(config.budget, WARM_MAX_REQUESTS));
     let ref = config.ref;
     if (ref === undefined) {

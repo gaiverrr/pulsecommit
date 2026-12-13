@@ -2,7 +2,7 @@
 
 A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends a `day.exported` [MCP Event](https://developers.openai.com/plugins/build/mcp-events) when the Pulse Commit app finishes an export. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 145 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
+Status: 196 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
 
 ```
 Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported)
@@ -21,7 +21,7 @@ Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.expor
 | `POST /ingest` | Target for the app's Webhook destination. Needs the ingest token. |
 | `GET /`, `GET /healthz` | One plain-text line each. No data. |
 
-Every client must use PKCE with S256, including clients that register with a secret. Without a valid token `/mcp` answers `401` with `WWW-Authenticate: Bearer resource_metadata="..."`. There is no mode without authentication and no debug bypass.
+Every client must use PKCE with S256, including clients that register with a secret. `events/*` results carry `resultType: "complete"` when the request names `2026-07-28`; a request whose `Mcp-Method` or `MCP-Protocol-Version` header disagrees with its body gets `400` and `-32020`, as the SDK answers for tools. An `events/*` call inside a JSON-RPC batch, or with a `null` id, gets `400` and `-32600`. Without a valid token `/mcp` answers `401` with `WWW-Authenticate: Bearer resource_metadata="..."`. There is no mode without authentication and no debug bypass.
 
 ## Data source
 
@@ -31,11 +31,28 @@ Every client must use PKCE with S256, including clients that register with a sec
 
 ### Subrequest budget
 
-The Cloudflare free plan allows 50 subrequests per invocation, and one GitHub API read is one subrequest. A cold `get_daily_metrics` over 90 days needs about 91 reads. The Worker handles this in three steps:
+The Cloudflare free plan allows 50 subrequests per invocation, and one GitHub API read is one subrequest. Reading N days needs N files plus the repository tree, so a long history does not fit one call. The Worker handles this as follows:
 
-1. Every blob it reads is stored in the Durable Object, keyed by its Git SHA. A SHA never changes content, so a cached blob is never requested again.
-2. Each tool call may make at most `SUBREQUEST_BUDGET` GitHub requests (default 40, maximum 900). The budget counts requests to `api.github.com` only. Calls to the Durable Object and to KV fall under Cloudflare's separate limit of 1,000 internal subrequests per invocation; cache lookups are batched to stay far below it.
-3. When the budget runs out, the tool returns error code `read_budget_exhausted` with the hint to repeat the same call. The repeat starts from the cache, so a 90-day range completes on the third call and costs 1 request per call after that.
+1. Every file it reads is stored in the Durable Object as decoded text, keyed by its Git SHA. A SHA never changes content, so a cached file is not requested again while it is read at least once every 30 days.
+2. Each tool call may make at most `SUBREQUEST_BUDGET` GitHub requests (default 40, minimum 5, maximum 900). The budget counts requests to `api.github.com` only. Calls to the Durable Object and to KV fall under Cloudflare's separate limit of 1,000 internal subrequests per invocation. For `get_overview` all day summaries come from the cache in 1 Durable Object call per 100 days; other tools look files up in batches of up to 6.
+3. When the budget runs out, the tool returns error code `read_budget_exhausted`. The message says how many day summaries are still missing and about how many more calls that takes; the hint says to repeat the same call.
+4. After a budget error, and after every `/ingest` flush, a Durable Object alarm reads the missing day summaries in the background, one budget's worth (at most 40 requests) per step, 2 seconds apart, until all are cached.
+5. A finished `get_overview` is stored under the root tree SHA. Until the next commit, `get_overview` costs 1 GitHub request and reads no files.
+
+Cost of the first `get_overview` on a history of N days, with the default budget and `GITHUB_REF` set (39 files per call):
+
+| Days | Calls until it answers, repeated at once | Calls when the background fill has finished after the first error |
+| --- | --- | --- |
+| 39 or fewer | 1 | 1 |
+| 90 | 3 | 2 |
+| 365 | 10 | 2 |
+| 1000 | 26 | 2 |
+
+The background fill reads up to 39 files per step with 2 seconds between steps, so 365 days take about 10 steps. Its speed on a deployed Worker was not measured.
+
+Without `GITHUB_REF` each call spends 1 more request on the default branch, so it is 38 files per call and a warm call costs 2 requests, not 1. After the first full read, a new day costs the tree plus the new files. A cold `get_daily_metrics` over 90 days behaves like the 90-day row.
+
+A file over 1.5 MB (some raw sample files) is never cached and costs 1 request on every call that reads it.
 
 The repository tree is read from GitHub on every tool call and is never cached between calls, so a day committed a second ago is visible in the next call. On a paid plan set `SUBREQUEST_BUDGET` higher.
 
@@ -68,7 +85,7 @@ node scripts/ingest-token.mjs | tee /dev/stderr | npx wrangler secret put INGEST
 npx wrangler secret put GITHUB_TOKEN        # only with GITHUB_REPO; paste the token when asked
 ```
 
-`hash-passphrase.mjs --generate` prints a random 32-character passphrase to the terminal (stderr) and sends only its hash to Wrangler. Save the passphrase in a password manager. To choose your own, run `node scripts/hash-passphrase.mjs` and type one of 16 characters or more. `ingest-token.mjs` prints a random 32-byte token; `tee` shows it once so you can copy it into the app.
+`hash-passphrase.mjs --generate` prints a random 32-character passphrase to the terminal (stderr) and sends only its hash to Wrangler. Save the passphrase in a password manager. To choose your own, run `node scripts/hash-passphrase.mjs` and type one of 24 characters or more; `--generate` is the recommended way. The hash record ends with `generated` or `chosen-<length>`, and the Worker refuses a record that marks a chosen passphrase under 24 characters. `ingest-token.mjs` prints a random 32-byte token; `tee` shows it once so you can copy it into the app.
 
 Check the result:
 
@@ -82,14 +99,14 @@ curl -i https://<your-host>/mcp                  # 401 with WWW-Authenticate
 | Name | Kind | Required | Purpose |
 | --- | --- | --- | --- |
 | `OAUTH_KV` | KV namespace | yes | OAuth clients, grants and token hashes. |
-| `STATE` | Durable Object (`PulseState`, SQLite, migration `v1`) | yes | Subscriptions, idempotency keys, coalescing window, delivery ledger, login rate limits, blob cache. |
-| `PUBLIC_URL` | variable | yes | Public HTTPS origin of the Worker. |
-| `OWNER_PASSPHRASE_HASH` | secret | yes | `pbkdf2-sha256$100000$<salt>$<hash>`. Unset or malformed: every authorization fails and `/mcp` answers `503` to every request. |
+| `STATE` | Durable Object (`PulseState`, SQLite, migration `v1`) | yes | Subscriptions, idempotency keys, coalescing window, delivery ledger, rate limits, consent forms, file cache. |
+| `PUBLIC_URL` | variable | yes | Public HTTPS origin of the Worker. Unset: every route except `/` and `/healthz` answers `500`, unless the request is for `localhost` or `127.0.0.1` (`wrangler dev`). |
+| `OWNER_PASSPHRASE_HASH` | secret | yes | `pbkdf2-sha256$100000$<salt>$<hash>$generated`, as the script prints it. Iteration counts from 100 000 to 1 000 000 are accepted. Unset or malformed: every authorization fails, and `/mcp` answers `503` to a request with a valid token (`401` without one, as always). |
 | `INGEST_TOKEN` | secret | for `/ingest` | Unset: `/ingest` answers `401` to every request. |
 | `GITHUB_REPO` | variable | no | `owner/repo` of the export repository. |
-| `GITHUB_TOKEN` | secret | with `GITHUB_REPO` | Fine-grained token, Contents: Read-only. |
+| `GITHUB_TOKEN` | secret | with `GITHUB_REPO` | Fine-grained token, Contents: Read-only. Used by the Worker and by the Durable Object alarm that fills the cache. |
 | `GITHUB_REF`, `SUBDIR` | variable | no | Branch or tag, and the folder that holds the day folders. |
-| `SUBREQUEST_BUDGET` | variable | no | GitHub requests per tool call, default 40. |
+| `SUBREQUEST_BUDGET` | variable | no | GitHub requests per tool call, default 40, minimum 5. |
 
 ## Point the app at `/ingest`
 
@@ -107,9 +124,11 @@ Dates are collected until 30 seconds pass with no new ingest, or 5 minutes pass 
 
 Why the wait: the app delivers one day to all enabled destinations concurrently, so the webhook can arrive before the GitHub commit for that day exists. The window gives the commit time to land. If GitHub takes longer than the window, an agent that reacts at once may not find the day yet; `get_overview` reports the latest day that is actually readable.
 
+If the GitHub commit for a day fails while the webhook for the same day succeeds, the event still names that day, and `get_day` answers `day_not_found` for it. The app does not tell the Worker about the failure. The server instructions send the model to `get_overview` first, which lists only days that exist in the repository.
+
 ## Connect a client
 
-The first connection opens the consent page. It shows the client's name and the host that will receive access, and asks for the owner passphrase. After 5 wrong attempts from one IP in 15 minutes, or 20 from all IPs in 1 hour, the page answers `429` until the window passes.
+The first connection opens the consent page. It shows the client's name and the host that will receive access, and asks for the owner passphrase. Each attempt waits 500 ms. After 5 wrong attempts from one IP address in 15 minutes the page answers `429` to that address until the window passes. See [Limits to know about](#limits-to-know-about) for the other limits.
 
 ### Claude
 
@@ -148,12 +167,13 @@ A task can start without the payload, so the server instructions tell the model 
 
 - Webhook delivery only. No polling, no streaming, no replay (`cursor` is always `null`).
 - `events/subscribe` validates the name (`day.exported`), the arguments (none allowed; an unknown one is `-32602`), the secret (`whsec_` plus base64 of 24 to 64 bytes) and the callback URL. The URL must be `https`, without credentials or a fragment, and must not be `localhost`, a single-label or `.local`/`.internal` name, or a private, loopback, link-local, CGNAT, unique-local or IPv4-mapped address literal. A refused URL is `-32015` with `data.reason`.
-- Before a subscription is stored, the Worker posts a signed `{"type":"verification","challenge":"..."}` to the callback and requires a `2xx` JSON answer with the same challenge. Timeout 10 seconds, redirects not followed. Failure is `-32015` with `data.reason` one of `challenge_failed`, `timeout`, `connection_refused`, `redirect`, `http_4xx`, `http_5xx`. A successful verification is remembered per callback URL for 24 hours.
-- The subscription id is derived from the owner, the callback URL, the event name and the canonical-JSON arguments, so repeating a subscribe updates the same subscription.
+- Before a subscription is stored, the Worker posts a signed `{"type":"verification","challenge":"..."}` to the callback and requires a `2xx` JSON answer with the same challenge. The timeout of 10 seconds covers the response body too, and at most 64 KiB of it is read. Redirects are not followed. Failure is `-32015` with `data.reason` one of `challenge_failed`, `timeout`, `connection_refused`, `redirect`, `http_4xx`, `http_5xx`. A successful verification is remembered per callback URL for 24 hours.
+- The subscription id is derived from the owner, the OAuth client, the callback URL, the event name and the canonical-JSON arguments. Repeating a subscribe from the same client updates the same subscription. Another client cannot replace or remove it, even with the same callback URL, and its callback is verified separately.
+- After 10 failed callback verifications in 1 hour from one client, further subscribes to unverified URLs get `-32000` with `data.limit: "callback_verifications"` and no request is sent.
 - Lifetime: 7 days by default; `ttlMs` is clamped to 1 hour to 30 days; `ttlMs: null` gets 30 days. Delivery stops at expiry. At most 25 subscriptions (`-32000` beyond that).
 - A refresh with a new secret keeps the old one for 10 minutes; deliveries in that time carry both signatures, separated by a space.
 - Each delivery is one JSON object, serialized once, signed with Standard Webhooks: HMAC-SHA256 over `<eventId>.<timestamp>.<body>`, header value `v1,<base64>`. Headers: `Content-Type`, `webhook-id` (the `eventId`), `webhook-timestamp`, `webhook-signature`, `X-MCP-Subscription-Id`.
-- Retries: up to 3, after 30 seconds, 2 minutes and 8 minutes, with the same `eventId` and a new timestamp and signature. `410` deletes the subscription. `413` is not retried.
+- Retries: up to 3, after 30 seconds, 2 minutes and 8 minutes, with the same `eventId` and a new timestamp and signature. `410` deletes the subscription. `413` and any `3xx` are not retried.
 
 Error code `-32015` follows the OpenAI page. The draft MCP Events specification has since moved `CallbackEndpointError` to `-32027`; that draft's `NotFound`, `ResourceExhausted` and `Unsupported` codes are not used here.
 
@@ -163,14 +183,18 @@ What the Worker stores, where and for how long. Expired rows are deleted by a Du
 
 | Data | Where | Kept |
 | --- | --- | --- |
-| Copies of your own repository files as GitHub returned them, keyed by Git SHA. This is health data. | Durable Object | 30 days after being stored, at most 200 MB, entries over 1.5 MB are not stored |
+| Decoded text of your own repository files, keyed by Git SHA. This is health data. | Durable Object | 30 days after the last read (the date moves at most once a day), at most 200 MB, files over 1.5 MB are not stored |
+| The last finished `get_overview` result, keyed by tree SHA. This is health data. | Durable Object | 30 days, replaced by the next one |
 | Ingest idempotency key, date, receive time | Durable Object | 7 days |
-| Subscription: callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days), unsubscribe, or a `410` |
+| Subscription: OAuth client id, callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days), unsubscribe, or a `410` |
 | Delivery ledger: event id, subscription id, attempt count, last status | Durable Object | 7 days; the event body is erased once delivery finishes |
-| Failed passphrase attempts: IP address and time | Durable Object | 1 hour |
+| Open consent forms: hash of the form handle and its cookie, client name, redirect host | Durable Object | 10 minutes |
+| Rate limit records: IP address and time for failed passphrase attempts, registrations and opened consent pages; client id and time for failed callback verifications | Durable Object | 1 hour for passphrase attempts and verifications, 1 day for registrations and consent pages |
 | OAuth clients, grants, hashes of tokens and codes | KV `OAUTH_KV` | access tokens 1 hour, grants 30 days, registered clients 90 days |
 
-What it does not store: `summary` and `summary_markdown` from `/ingest`, the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and anything in demo mode beyond the rows above. In demo mode no health data exists on the Worker at all.
+The file cache and the stored overview are wiped on the next `/mcp` request after `GITHUB_REPO`, `GITHUB_REF` or `SUBDIR` changes, and when the Worker runs in demo mode.
+
+What it does not store: `summary` and `summary_markdown` from `/ingest`, the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and the GitHub token (it stays a Worker secret and is held in memory only). A Worker that has always run in demo mode holds no health data. A Worker switched to demo mode drops its cached files on the next `/mcp` request.
 
 Where data goes:
 
@@ -188,17 +212,20 @@ npx wrangler delete                                            # the Worker and 
 npx wrangler kv namespace delete --namespace-id <id>           # OAuth clients, grants, tokens
 ```
 
-To sign every client out without deleting the cache, delete the KV namespace, create a new one and deploy again.
+To sign every client out without deleting the cache, delete the KV namespace, create a new one and deploy again. This does not stop event delivery: subscriptions live in the Durable Object and keep delivering dates until they expire (at most 30 days) or the receiver answers `410`. To stop them at once, unsubscribe from the client first, or delete the Worker.
 
 ## Limits to know about
 
 - Single owner. Everyone who knows the passphrase gets the same access.
+- Sign-in limits. A passphrase attempt is counted only when it comes with a consent form that is still open and with that form's cookie; anything else is refused with `400` and not counted. Counted attempts: 5 failures per IP address per 15 minutes, 300 failures per hour from all addresses together, 500 ms delay each. Someone who keeps 300 counted failures per hour going from at least 15 addresses blocks new sign-ins for as long as they continue; existing tokens keep working.
+- Registration limits. `/register` accepts a body of at most 16 KiB, a `client_name` of at most 200 characters and at most 10 redirect URIs of at most 512 characters each. It allows 10 registrations per IP address per hour and 100 per day in total. `GET /authorize` opens at most 30 consent pages per IP address per hour and 500 per day in total. Someone with many addresses can use up a daily total, and then no new client can register or sign in until the next day. Add a Cloudflare rate limiting rule for `/register` and `/authorize` in front of the Worker; these built-in limits only bound KV writes.
 - The passphrase hash uses PBKDF2-SHA256 with 100 000 iterations. That is below current general guidance for PBKDF2. The count is kept low because of the CPU limit below and because higher counts have been reported to be refused by the production Workers runtime; Cloudflare's Web Crypto page does not state a limit, and this was not tested on a deployed Worker. To compensate, `--generate` produces a 32-character random passphrase and failed attempts are rate limited.
 - Callback addresses are checked as written in the URL. A Worker cannot resolve a hostname and pin the connection to the checked address, so a hostname that resolves to a private address is not caught by this check. Requests leave from Cloudflare's network over the public internet, not from a private network of yours, and the `global_fetch_strictly_public` flag stops requests to this account's own zones from skipping the public route.
 - Client ID Metadata Documents are off. Clients register through `/register`.
 - The free plan allows 10 ms of CPU time per invocation. Checking the passphrase (PBKDF2) and parsing a long date range both use CPU, and neither has been measured on a deployed Worker. If Cloudflare ends an invocation for CPU time, the request fails with a Cloudflare error page; a paid plan raises the limit.
-- `PUBLIC_URL` must equal the origin clients connect to. A request that arrives at another origin gets `500` with a message naming `PUBLIC_URL` (the `/` and `/healthz` routes excepted). For `wrangler dev`, pass `--var PUBLIC_URL:http://localhost:8787`.
-- `/mcp` request bodies are limited to 1 MiB. Tool results are limited to 40 000 characters, as in the stdio server.
+- `PUBLIC_URL` must be set and equal the origin clients connect to. A request that arrives at another origin, or any request while it is unset, gets `500` with a message naming `PUBLIC_URL` (the `/` and `/healthz` routes excepted). For `wrangler dev`, pass `--var PUBLIC_URL:http://localhost:8787`, or remove the variable: an unset `PUBLIC_URL` is accepted for `localhost` and `127.0.0.1` only.
+- A secret rotation keeps one previous secret. Two rotations within 10 minutes drop the first secret early.
+- `/mcp` request bodies are limited to 1 MiB, read as a stream and cut off at the limit. Tool results are limited to 40 000 characters, as in the stdio server.
 
 ## Not yet verified
 
@@ -216,7 +243,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 145 tests
+npm test              # vitest inside workerd, 196 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 
