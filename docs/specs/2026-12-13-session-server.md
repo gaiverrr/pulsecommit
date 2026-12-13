@@ -89,7 +89,7 @@ What a denied listener reports is not documented. One forum poster (thread 75776
 Consequences:
 
 - `PulseCommit/Info.plist` has neither key today [F]. Both are added through `project.yml`, which is the source for the plist (section 12.1).
-- The alert appears at the first tap on Start, never at launch [D].
+- The alert appears at the first local network operation, which is the first tap on Pair a computer: pairing starts a Bonjour-registered listener. It never appears at launch [D]. A user who pairs, denies and later taps Start sees no second alert; the hints of 5.3 cover that.
 - `.ready` is not treated as proof that the service is advertised. The state `running` requires `NWListener.serviceRegistrationUpdateHandler` ("A handler that receives updates for the service endpoint being advertised" [F]) to report an added endpoint [D]. Whether that handler stays silent when access is denied is [U] and is device check 3.
 - Because detection may fail in both directions, the Local Network hint is shown in three places that do not depend on it: while `starting` lasts longer than 5 s, in `blocked` when -65570 is seen, and in `running` when no request has arrived for 30 s (section 5.3).
 
@@ -113,7 +113,7 @@ Consequences:
 | State | Listener | Idle timer | Enter when |
 |---|---|---|---|
 | `unpaired` | off | system default | no pairing in Keychain |
-| `pairing` | on, pairing key only | disabled (the code must stay readable for up to 300 s) | user taps Pair a computer; ends on success, cancel, leaving the screen, the app becoming inactive, or after 300 s |
+| `pairing` | on, pairing key only | disabled (the code must stay readable for up to 300 s) | user taps Pair a computer; ends on success, cancel, leaving the screen, `didEnterBackground`, or after 300 s. Becoming inactive only hides the code. |
 | `stopped` | off | system default | paired, user has not started, has tapped Stop, or has left the session screen |
 | `starting` | being created | system default | user taps Start, or the app becomes active with auto-restart pending |
 | `running` | on, long-term key | disabled | listener is `.ready` and the service registration reported an added endpoint |
@@ -131,12 +131,12 @@ There is no "Health access" precondition. Denied Health reads return empty witho
 4. A Wi-Fi or wired interface is up (`NWPathMonitor`). Cellular alone is not enough.
 5. The listener reaches `.ready` and its service registration reports an added endpoint.
 
-Step 5 has no failure deadline. After 5 s of active time without it, the state stays `starting` and the screen shows the Local Network hint with a Stop button. The 5 s clock runs only while the app is active, because the first-run local network alert makes the app inactive and can stay open longer than 5 s [D]. The state becomes `blocked` only when the listener or the registration reports -65570.
+Step 5 has no failure deadline. After 5 s of active time without it, the state stays `starting` and the screen shows the Local Network hint with a Stop button. The 5 s clock runs only while the app is active, because a system alert makes the app inactive and can stay open longer than 5 s; the local network alert normally appears at pairing (5.2), but may appear here if the priming step of pairing was dropped or did not trigger it [D]. The state becomes `blocked` only when the listener state reports -65570. The service registration handler cannot report it: `ServiceRegistrationChange` carries only an added or a removed endpoint [F per the reviews of PR #108].
 
 ### 4.3 Foreground, background and navigation
 
-- `willResignActive` (Control Center, app switcher, an incoming call, a system alert): `running` keeps serving; the app is not yet eligible for suspension [I]. `pairing` ends at once and the code is discarded, so it cannot appear in the app switcher snapshot [D].
-- `didEnterBackground`: stop as in 3.5 and move to `stopped_background`. A pairing in progress is already cancelled by the rule above.
+- `willResignActive` (Control Center, app switcher, an incoming call, a system alert): `running` keeps serving; the app is not yet eligible for suspension [I]. `pairing` continues, but the code is hidden behind a placeholder until `didBecomeActive`, so it cannot appear in the app switcher snapshot; the 300 s countdown keeps running [D]. Pairing must survive this event: the first Pair shows the iOS local network alert, and that alert makes the app inactive.
+- `didEnterBackground`: stop as in 3.5 and move to `stopped_background`. A pairing in progress ends here and its code is discarded.
 - `didBecomeActive`: if the previous state was `stopped_background`, the session screen is still the visible screen and all preconditions hold, start again without a tap [D, owner may override]. The restart is on `didBecomeActive`, not `willEnterForeground`: a local network operation made before the app is active can be denied silently [F, TN3179, section 3.3]. The restart drops every cached day. The screen shows when it was restarted.
 - Leaving the session screen inside the app (back, another tab): the server stops and the state is `stopped`. There is no auto-restart on return [D]. Reason: the consent text and all copy say "while this screen is open"; the simplest rule that keeps them true is that the listener exists only while that screen is on display.
 - `protectedDataWillBecomeUnavailable`: stop immediately, same as background. Whether this notification or `didEnterBackground` arrives first on lock is [U] (device check 6). If background comes first, the lock is recorded as an ordinary background stop and the server restarts when the user unlocks back into the session screen; that is acceptable, and the "stopped by lock" message is then rarely seen.
@@ -167,10 +167,10 @@ A new row on the Destinations tab, below Webhook: **Computer on this network** w
 ### 5.2 First run
 
 1. The screen explains in 3 lines what this is, then: "Works only while this screen is open and the iPhone is unlocked. The Claude and ChatGPT apps on this iPhone cannot use it."
-2. **Pair a computer** shows the code as 4 groups of 5 characters in SF Mono, a 5:00 countdown and one instruction line: `$ pulsecommit-mcp pair`. There is no Copy button: the code never enters a pasteboard [D].
+2. **Pair a computer**. On the first use this brings up the iOS local network alert. The app asks for the permission before it generates a code, so the 300 s do not run while the alert is open: it performs one local network operation that sends no traffic, the technique TN3179 gives ("connect a UDP socket to a local network address. This triggers the local network alert without generating any network traffic" [F]), then waits until the app is active again [D]. How to tell that the alert was answered, other than by the app becoming active, is [U] and is part of device check 3. If the wait cannot be made reliable, this step is dropped and the hide-only rule of 4.3 alone keeps pairing alive. Then the screen shows the code as 4 groups of 5 characters in SF Mono, a 5:00 countdown and one instruction line: `$ pulsecommit-mcp pair`. There is no Copy button: the code never enters a pasteboard [D].
 3. The user types the code on the computer. On success the phone shows "Paired" with the first 4 characters of the pairing id, for example `pairing 3f9a`, and the command on the computer prints the same 4 characters. If the phone says Paired and the command reported a failure, the instruction on both sides is to unpair and pair again.
 4. The consent sheet (section 8).
-5. **Start session**. The first start triggers the iOS local network alert.
+5. **Start session**. No alert appears here if the permission was answered during pairing.
 
 ### 5.3 State copy
 
@@ -326,7 +326,7 @@ What the test does not show:
 
 ### 7.4 Fallbacks, in order, if the iPhone test rejects 0xCCAC
 
-1. `TLS_PSK_WITH_AES_128_GCM_SHA256` (0x00A8) with the same 256-bit random key, plus one change to pairing. Under a plain PSK suite the sentence "the code protects one handshake" is false: someone who records the pairing handshake and later learns the code (a photo of the screen, a shoulder) recovers the long-term key and every session after it. So under this fallback the `pair` operation carries an ephemeral X25519 public key from each side, and the long-term key is not sent: both sides derive it with HKDF-SHA256 from the X25519 shared secret, salt `"pulsecommit-session-v1"`, info `"long-term-psk"` [D]. X25519 and HKDF are in CryptoKit and in Node `crypto` [I]. That restores forward secrecy for the key issuance only. Recorded data sessions stay readable to someone who later obtains the key file; the README states that residual risk. Owner decision required before shipping this (section 14, question 2).
+1. `TLS_PSK_WITH_AES_128_GCM_SHA256` (0x00A8) with the same 256-bit random key, plus one change to pairing. Under a plain PSK suite the sentence "the code protects one handshake" is false: someone who records the pairing handshake and later learns the code (a photo of the screen, a shoulder) recovers the long-term key and every session after it. So under this fallback the `pair` operation carries an ephemeral X25519 public key from each side, and the long-term key is not sent: both sides derive it with HKDF-SHA256 from the X25519 shared secret, salt `"pulsecommit-session-v1"`, info `"long-term-psk"` followed by both public keys (computer first) and the `pairing_id`, so the key is bound to this exchange. An all-zero shared secret is rejected on both sides [D]. X25519 and HKDF are in CryptoKit and in Node `crypto` [I]. That restores forward secrecy for the key issuance only. Recorded data sessions stay readable to someone who later obtains the key file; the README states that residual risk. Owner decision required before shipping this (section 14, question 2).
 2. TLS 1.3 with a self-signed P-256 certificate created on the phone and pinned by SHA-256 of its public key during pairing, plus the pairing key as an application-level proof from the client. This keeps OS TLS and gains TLS 1.3, but the phone must build an X.509 certificate. No public iOS API for creating a certificate is known [U]; it would mean hand-written DER or Apple's `swift-certificates` package, which the no-third-party-SDK rule in `AGENTS.md` currently excludes. Size: about 3 more days [I].
 3. An application-layer AEAD over plain TCP (X25519, HKDF, ChaCha20-Poly1305). Rejected unless 1 and 2 both fail: it is a protocol of our own, with no interop evidence and no review.
 
@@ -385,6 +385,11 @@ The versioned export consent model is reused [F, `PulseCommit/Consent/HealthExpo
 |---|---|---|
 | `pair` | none (pairing key only) | `pairing_id`, `key` |
 | `pair_confirm` | `pairing_id` (pairing key only) | none |
+
+A connection made under the identity `pc-pair` accepts only `pair` and `pair_confirm`. A connection under `pc-session` never accepts them. Any other operation gets `bad_request` and closes the connection [D].
+
+| `op` | Request fields | Success fields |
+|---|---|---|
 | `hello` | none | `protocol` 1, `app_version`, `schema_version`, `timezone`, `days` (array, newest last), `now` |
 | `list` | `date` | `files`: array of `{ "path", "bytes" }` for the served paths of that day, `generated_at` |
 | `file` | `date`, `path` | `text` (the file content), `generated_at` |
@@ -628,7 +633,7 @@ Places [F for each current statement]:
 `docs/operations/app-review-notes.md` is not in this repository on this branch [F]; the notes are kept outside it. The session adds these points to them:
 
 1. What it is, in 2 sentences, and that it runs only in the foreground with no background mode.
-2. Why the local network alert appears and when (first tap on Start).
+2. Why the local network alert appears and when (first tap on Pair a computer).
 3. How to test: a computer on the same Wi-Fi with Node 20, 3 commands (`pair`, `--check`, and one tool call), plus a screen recording of the full flow for reviewers without a second machine.
 4. That no Health data goes to the developer and that the consent sheet names the paired computer and the AI client behind it.
 5. That the idle timer is disabled only while the session is running.
@@ -672,7 +677,9 @@ HealthCore or app unit tests, test-first:
 - Pairing commit: no `pair_confirm` within 30 s -> old pairing still works, pending key refused; `pair_confirm` -> old key refused, new key works.
 - TLS options on the listener: tickets and resumption off; a second connection does a full handshake.
 - Consent: `.session` identity encodes and decodes; a different pairing id or category set is not covered; Reset clears it and deletes both Keychain keys.
-- State machine: every transition in 4.1 and 4.3, including `.ready` without a service registration (stays `starting`), background while `running`, activation with and without preconditions, leaving the screen, inactive during `pairing`, lock, reset.
+- State machine: every transition in 4.1 and 4.3, including `.ready` without a service registration (stays `starting`), background while `running`, activation with and without preconditions, leaving the screen, inactive during `pairing` (code hidden, pairing still completes, countdown unchanged), background during `pairing` (code discarded), lock, reset.
+- Operation scope: `hello` on a `pc-pair` connection and `pair` on a `pc-session` connection are refused with `bad_request`.
+- Fallback 1 only: the derived key changes when either public key or the `pairing_id` changes; an all-zero shared secret is rejected.
 - Logging: no log line of the session code contains the key, the code, the pairing id, an address, a path or a date.
 - Tone: the new strings pass `scripts/verify-tone.sh` and `ToneAuditTests`.
 
@@ -704,9 +711,9 @@ Each is run on an iPhone outside Xcode, since the debugger prevents suspension [
 
 1. 0xCCAC handshake between the iPhone listener and Node 20, 22 and 24 on a Mac over Wi-Fi, on the oldest reachable iOS and on the current one. Also: the 0x00A8 row; a listener holding 2 keys under 2 identities; a second connection with tickets and resumption off does a full handshake; `ecdhCurve: 'X25519'` on the client. This is the gate for the transport decision.
 2. Bonjour: the service appears within 1.5 s of Start and disappears on Stop; the advertised instance name is the explicit one; what the SRV target host name is, and whether it contains the device name.
-3. Local network alert: appears on first Start. With Don't Allow, record all three: the listener state (`.waiting`, `.failed` or `.ready`), any error code, and whether `serviceRegistrationUpdateHandler` fires. The hint is shown in each case. After allowing in Settings, Start works without reinstall. How long the alert keeps the app inactive.
+3. Local network alert: appears on the first Pair a computer, before a code is shown, and not again on Start. Pairing completes after the alert is answered with Allow; the code was not discarded and its 300 s started after the alert. Whether the UDP-connect technique brings up the alert on this iOS version and how the app learns it was answered. With Don't Allow, record all three: the listener state (`.waiting`, `.failed` or `.ready`), any error code, and whether `serviceRegistrationUpdateHandler` fires. The hint is shown in each case. After allowing in Settings, Start works without reinstall. How long the alert keeps the app inactive.
 4. Background: Home gesture while serving -> the computer sees the connection end, the tool call falls back with a warning; time from gesture to listener stop; return to the app -> restart on `didBecomeActive`, new port or not, next tool call is live again.
-5. Short interruptions: Control Center and the app switcher without leaving -> still serving; the pairing code is gone from the app switcher snapshot.
+5. Short interruptions: Control Center and the app switcher without leaving -> still serving; during pairing the code is hidden in the app switcher snapshot and is back, still valid, on return.
 6. Lock while serving: the order of `didEnterBackground` and `protectedDataWillBecomeUnavailable`; what the client sees; what a request in flight returns (`device_locked`, a closed connection, a day with unavailable categories, or an empty day - this settles the conflict in 3.2); state after unlock.
 7. Idle timer: the screen stays on for 10 minutes while `running`; auto-lock returns after Stop and after leaving the screen.
 8. Duration of one day build for today and for yesterday with the owner's category set, and the size of the largest response.
