@@ -20,8 +20,8 @@ struct PrivacyView: View {
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(
-                            title: "Sharing a day is your hand-off.",
-                            body: "Share a day passes a ZIP or summary.md to the iOS share sheet. The app or person you pick receives the selected Health categories; Pulse Commit cannot recall them. Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes. A one-time notice appears first, and again after you turn a category on or off. Temporary files are deleted when the sheet closes."
+                            title: "Share a day hands data to the app you pick.",
+                            body: "Share a day passes a ZIP or summary.md to the iOS share sheet. The app or person you pick receives the selected Health categories; Pulse Commit cannot recall them. Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes. A one-time notice appears first, and again after you turn a category on or off. The temporary file is deleted when the sheet closes or at the next launch."
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(

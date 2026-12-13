@@ -45,6 +45,21 @@ final class ShareDayCompositionTests: XCTestCase {
         )
     }
 
+    func test_sharedPipelinePassesTheHeartRateZoneConfigurationToWorkouts() throws {
+        let container = try makeContainer()
+        let zones = try XCTUnwrap(HeartRateZoneConfiguration(lowerBoundsBPM: [110, 130, 150, 170]))
+        container.preferences.heartRateZoneConfiguration = zones
+
+        for pipeline in [
+            AppContainer.defaultSnapshotPipeline(container: container, timezone: .current),
+            container.shareDayBuilder().pipeline
+        ] {
+            let workouts = try XCTUnwrap(pipeline.registry.all.first { $0.id == "workouts" })
+            let stored = Mirror(reflecting: workouts).children.first { $0.label == "zoneConfiguration" }?.value
+            XCTAssertEqual(stored as? HeartRateZoneConfiguration, zones)
+        }
+    }
+
     func test_shareBuilderUsesTheSamePipelineConfigurationAsTheExporter() throws {
         let container = try makeContainer()
         let timezone = try XCTUnwrap(TimeZone(identifier: "Europe/Lisbon"))
@@ -79,19 +94,22 @@ final class ShareDayCompositionTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let policy = try String(contentsOf: root.appendingPathComponent("docs/legal/privacy-policy.md"), encoding: .utf8)
         XCTAssertTrue(policy.contains("Share a day and Copy as Markdown hand a day over without a destination."))
+        XCTAssertTrue(policy.contains("deleted when the sheet closes or at the next launch."))
+        XCTAssertTrue(policy.contains("The ZIP archive is built in memory, and routes inside it are GPS tracks."))
         XCTAssertTrue(policy.contains("The app or person you pick there receives the selected Health categories and can read, keep and pass them on."))
         XCTAssertTrue(policy.contains("Pulse Commit cannot recall them"))
         XCTAssertTrue(policy.contains("marked local-only so it does not sync to your other devices, with a 10 minute expiry"))
-        XCTAssertTrue(policy.contains("The file handed to the share sheet uses iOS complete file protection and is deleted when the sheet closes."))
         XCTAssertTrue(policy.contains("Sharing a day adds no History entry."))
 
         let view = try String(contentsOf: root.appendingPathComponent("PulseCommit/UI/Settings/PrivacyView.swift"), encoding: .utf8)
-        XCTAssertTrue(view.contains("Sharing a day is your hand-off."))
+        XCTAssertTrue(view.contains("Share a day hands data to the app you pick."))
+        XCTAssertTrue(view.contains("deleted when the sheet closes or at the next launch."))
         XCTAssertTrue(view.contains("Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes."))
 
         let listing = try String(contentsOf: root.appendingPathComponent("docs/store/listing.md"), encoding: .utf8)
-        XCTAssertTrue(listing.contains("Share a day hands that ZIP or summary.md to the app or person you pick in the iOS share sheet, or copies the summary."))
-        XCTAssertTrue(listing.contains("automatic finished-workout delivery you separately authorize, or a day you share."))
+        XCTAssertTrue(listing.contains("Share a day sends that ZIP or summary.md via the iOS share sheet, or copies the summary."))
+        XCTAssertTrue(listing.contains("sent only for manual exports you trigger, a day you share, or automatic finished-workout delivery you separately authorize."))
+        XCTAssertTrue(listing.contains("Remote copies remain until you delete them with the destination service."))
         XCTAssertTrue(policy.contains("or handed to the app or person you pick when you share a day."))
         XCTAssertFalse(policy.contains("\nOnly to destinations you set up yourself:"))
 

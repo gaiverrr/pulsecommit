@@ -57,7 +57,7 @@ Webhook exports are one JSON POST per exported day to an HTTPS URL you own, sent
 
 Telegram exports contain a Markdown summary and ZIP attachment. Its setup screen can send a labeled sample message before any export.
 
-Share a day hands that ZIP or summary.md to the app or person you pick in the iOS share sheet, or copies the summary.
+Share a day sends that ZIP or summary.md via the iOS share sheet, or copies the summary.
 
 An optional, separate consent can send one text-only Telegram message after a finished workout is saved to Apple Health. These messages omit routes, GPS points, raw heart-rate samples, custom zones, full-day totals, ZIP files and JSON. iPhone lock, sync, network and background scheduling can delay delivery. An uncertain request is not resent automatically; manual retry warns about possible duplication.
 
@@ -65,15 +65,15 @@ When several destinations are enabled, one may receive data even if the overall 
 
 PRIVACY
 
-Health data is read on-device and sent only for manual exports you trigger or automatic finished-workout delivery you separately authorize, or a day you share. Tokens stay in Apple Keychain. Pulse Commit has no developer backend, analytics, crash reporter, advertising SDK, or built-in AI. An AI agent receives data only if you point a destination at one. If your agent uses a third-party AI service, that service receives what you send. Pulse Commit does not control it.
+Health data is read on-device and sent only for manual exports you trigger, a day you share, or automatic finished-workout delivery you separately authorize. Tokens stay in Apple Keychain. Pulse Commit has no developer backend, analytics, crash reporter, advertising SDK, or built-in AI. An AI agent receives data only if you point a destination at one. If your agent uses a third-party AI service, that service receives what you send. Pulse Commit does not control it.
 
 The app contacts api.github.com, GitHub's device-flow endpoints on github.com, api.telegram.org, and the webhook host you enter. It does not send Health data to the developer.
 
-Repository collaborators and readers may see GitHub exports. Chat members and bot operators may see or process Telegram exports. The operator of your webhook server may see and keep webhook exports. Resetting Pulse Commit removes local data and consent receipts; it does not delete remote commits, messages or webhook data.
+Repository collaborators and readers may see GitHub exports. Chat members and bot operators may see or process Telegram exports. The operator of your webhook server may see and keep webhook exports. Remote copies remain until you delete them with the destination service. Resetting Pulse Commit removes local data and consent receipts; it does not delete remote commits, messages or webhook data.
 
 AUTOMATION
 
-Pulse Commit provides three actions to Apple Shortcuts:
+Three Apple Shortcuts actions:
 
 - Export Last Day: yesterday's completed local day.
 - Export Health Data: Today or a selected 1-day, 7-day, or 30-day window and destination.
