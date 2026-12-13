@@ -251,7 +251,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         backgroundTasks.expire()
         await fulfillment(of: [completion], timeout: 1)
         await gate.release()
-        await Task.yield()
+        await gate.waitUntilFinished()
 
         XCTAssertEqual(backgroundTasks.beginCount, 1)
         XCTAssertEqual(backgroundTasks.endCount, 1)
@@ -279,7 +279,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         capture.fire(error: nil) { completion.fulfill() }
         await fulfillment(of: [completion], timeout: 0.5)
         await gate.release()
-        await Task.yield()
+        await gate.waitUntilFinished()
 
         XCTAssertEqual(backgroundTasks.beginCount, 1)
         XCTAssertEqual(backgroundTasks.endCount, 0)
@@ -307,7 +307,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         capture.fire(error: nil) { completion.fulfill() }
         await fulfillment(of: [completion], timeout: 0.5)
         await gate.release()
-        await Task.yield()
+        await gate.waitUntilFinished()
 
         let deadlineCancelled = await gate.wasCancelled()
         XCTAssertTrue(deadlineCancelled)
@@ -422,6 +422,7 @@ private final class LockedCounter: @unchecked Sendable {
 private actor SuspendedObserverReconciliation {
     private var started = false
     private var cancelled = false
+    private var finished = false
     private var startWaiter: CheckedContinuation<Void, Never>?
     private var releaseWaiter: CheckedContinuation<Void, Never>?
 
@@ -431,6 +432,13 @@ private actor SuspendedObserverReconciliation {
         startWaiter = nil
         await withCheckedContinuation { releaseWaiter = $0 }
         cancelled = Task.isCancelled
+        finished = true
+    }
+
+    func waitUntilFinished() async {
+        for _ in 0..<200 where !finished {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
     }
 
     func waitUntilStarted() async {
