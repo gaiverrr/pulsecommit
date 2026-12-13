@@ -16,22 +16,7 @@ struct AutomaticWorkoutWebhookSender: AutomaticWorkoutSending {
     ) async throws -> WebhookDelivery
 
     static let rejectionDelay: TimeInterval = 15 * 60
-    static let unreachableDelay: TimeInterval = 5 * 60
-    private static let unreachableCodes: Set<Int> = [
-        URLError.Code.notConnectedToInternet.rawValue,
-        URLError.Code.cannotFindHost.rawValue,
-        URLError.Code.cannotConnectToHost.rawValue,
-        URLError.Code.dnsLookupFailed.rawValue,
-        URLError.Code.dataNotAllowed.rawValue,
-        URLError.Code.internationalRoamingOff.rawValue,
-        URLError.Code.secureConnectionFailed.rawValue,
-        URLError.Code.serverCertificateHasBadDate.rawValue,
-        URLError.Code.serverCertificateUntrusted.rawValue,
-        URLError.Code.serverCertificateHasUnknownRoot.rawValue,
-        URLError.Code.serverCertificateNotYetValid.rawValue,
-        URLError.Code.clientCertificateRejected.rawValue,
-        URLError.Code.clientCertificateRequired.rawValue
-    ]
+    static let shortDelay: TimeInterval = 5 * 60
 
     let currentTarget: @Sendable () async -> AutomaticWorkoutWebhookTarget?
     let clock: @Sendable () -> Date
@@ -65,7 +50,7 @@ struct AutomaticWorkoutWebhookSender: AutomaticWorkoutSending {
         timeZoneIdentifier: String
     ) async -> AutomaticWorkoutSendResult {
         guard let target = await currentTarget(), target.scopeID == scopeID else {
-            return .rejected(retryAfter: nil)
+            return .notSent(retryAfter: clock())
         }
         let currentTarget = self.currentTarget
         let identity = target.configuration.consentIdentity
@@ -75,23 +60,25 @@ struct AutomaticWorkoutWebhookSender: AutomaticWorkoutSending {
                 return current.scopeID == scopeID && current.configuration.consentIdentity == identity
             }
             return .delivered(messageID: delivery.statusCode)
-        } catch is CancellationError {
-            return .deliveryUnknown
         } catch is HealthExportAuthorizationError {
-            return .rejected(retryAfter: nil)
+            return .notSent(retryAfter: clock())
         } catch is EncodingError {
             return .rejected(retryAfter: nil)
         } catch let error as WebhookSinkError {
             switch error {
+            case .notSent:
+                return .notSent(retryAfter: clock().addingTimeInterval(Self.shortDelay))
+            case .httpStatus(408), .httpStatus(429), .httpStatus(500..<600):
+                return .notSent(retryAfter: clock().addingTimeInterval(Self.rejectionDelay))
             case .httpStatus, .redirectRefused:
                 return .rejected(retryAfter: clock().addingTimeInterval(Self.rejectionDelay))
-            case .transportFailure(let code) where Self.unreachableCodes.contains(code):
-                return .rejected(retryAfter: clock().addingTimeInterval(Self.unreachableDelay))
+            case .transportFailure where error.isUnreachable:
+                return .notSent(retryAfter: clock().addingTimeInterval(Self.shortDelay))
             case .transportFailure, .invalidResponse, .missingSummary, .invalidSummary:
-                return .deliveryUnknown
+                return .rejected(retryAfter: clock().addingTimeInterval(Self.shortDelay))
             }
         } catch {
-            return .deliveryUnknown
+            return .rejected(retryAfter: clock().addingTimeInterval(Self.shortDelay))
         }
     }
 }

@@ -14,6 +14,7 @@ enum AutomaticWorkoutSendResult: Equatable, Sendable {
     case delivered(messageID: Int)
     case rejected(retryAfter: Date?)
     case deliveryUnknown
+    case notSent(retryAfter: Date)
 }
 
 protocol AutomaticWorkoutSending: Sendable {
@@ -132,8 +133,12 @@ actor AutomaticWorkoutDeliveryCoordinator {
     }
 
     func reconcile() async {
-        if activePass != nil {
+        if let activePass {
             reconcileAgain = true
+            await AutomaticWorkoutPassWaiter.wait(
+                for: activePass,
+                timeoutNanoseconds: passTimeoutNanoseconds
+            )
             return
         }
         let pass = Task { await self.runReconciliationPasses() }
@@ -160,6 +165,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
               record.state == .deliveryUnknown,
               record.scopeID == current.scopeID else { return }
         record.state = .rejected(retryAfter: clock())
+        record.attemptCount = min(record.attemptCount, Self.maximumConfirmedAttempts - 1)
         record.updatedAt = clock()
         guard await attempts.epoch() == attemptEpoch,
               await configuration() == current else { return }
@@ -238,6 +244,9 @@ actor AutomaticWorkoutDeliveryCoordinator {
             case .delivered(let messageID): completed.state = .delivered(messageID: messageID)
             case .rejected(let retryAfter): completed.state = .rejected(retryAfter: retryAfter)
             case .deliveryUnknown: completed.state = .deliveryUnknown
+            case .notSent(let retryAfter):
+                completed.state = .rejected(retryAfter: retryAfter)
+                completed.attemptCount = priorCount
             }
             guard await attempts.epoch() == attemptEpoch,
                   await configuration() == current else { return }

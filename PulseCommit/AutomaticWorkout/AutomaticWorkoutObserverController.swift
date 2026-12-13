@@ -76,12 +76,16 @@ final class AutomaticWorkoutObserverController {
         coordinators: [AutomaticWorkoutDeliveryCoordinator]
     ) {
         self.init(store: store, preferences: preferences, reconcileAction: {
-            await withTaskGroup(of: Void.self) { group in
-                for coordinator in coordinators {
-                    group.addTask { await coordinator.reconcile() }
-                }
-            }
+            await Self.reconcileAll(coordinators)
         })
+    }
+
+    nonisolated static func reconcileAll(_ coordinators: [AutomaticWorkoutDeliveryCoordinator]) async {
+        await withTaskGroup(of: Void.self) { group in
+            for coordinator in coordinators {
+                group.addTask { await coordinator.reconcile() }
+            }
+        }
     }
 
     /// Called directly from application(_:didFinishLaunchingWithOptions:).

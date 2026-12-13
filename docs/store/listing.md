@@ -57,7 +57,7 @@ Webhook exports are one JSON POST per exported day to an HTTPS URL you own, sent
 
 Telegram exports contain a Markdown summary and ZIP attachment. Its setup screen can send a labeled sample message before any export.
 
-An optional, separate consent can send one text-only Telegram message after a finished workout is saved to Health. Another can POST the same fields as JSON to your webhook. Both omit routes, GPS, raw heart-rate samples, custom zones and day totals. iPhone lock, sync, network and background scheduling can delay delivery. An uncertain request is not resent automatically; manual retry warns of duplication.
+An optional, separate consent can send one text-only Telegram message after a finished workout is saved to Apple Health. These messages omit routes, GPS points, raw heart-rate samples, custom zones, full-day totals, ZIP files and JSON. iPhone lock, sync, network and background scheduling can delay delivery. An uncertain request is not resent automatically; manual retry warns about possible duplication.
 
 When several destinations are enabled, one may receive data even if the overall run fails because another destination failed. Retrying can create another GitHub commit, repeat a Telegram message and ZIP that already arrived, or deliver a webhook request again. History shows the overall result.
 
