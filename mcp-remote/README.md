@@ -1,11 +1,11 @@
 # pulsecommit-mcp remote
 
-A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends a `day.exported` [MCP Event](https://developers.openai.com/plugins/build/mcp-events) when the Pulse Commit app finishes an export. You deploy it to your own Cloudflare account. Nobody else runs it for you.
+A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends two [MCP Events](https://developers.openai.com/plugins/build/mcp-events): `day.exported` when the Pulse Commit app finishes an export, and `workout.finished` when the app reports a finished workout. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 205 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
+Status: 235 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
 
 ```
-Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported)
+Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported, workout.finished)
                                    Worker <--/mcp, OAuth----- Claude, ChatGPT, any MCP client
                                    Worker ---api.github.com-> your export repository
 ```
@@ -116,7 +116,7 @@ In Pulse Commit: Destinations, Webhook.
 - Header name: `Authorization` (the default, sent as `Authorization: Bearer <token>`)
 - Token: the value `ingest-token.mjs` printed
 
-"Send test" posts `event_type: "test"`. The Worker answers `200 {"ok":true,"test":true}` and does nothing else.
+"Send test" posts `event_type: "test"`. The Worker answers `200 {"ok":true,"test":true}` and does nothing else. Any other `event_type` the Worker does not know is answered `200 {"ok":true,"ignored":true}` after the token and `schema_version` checks, with nothing stored, so a newer app does not count it as a failure.
 
 For each exported day the app posts one envelope. The Worker checks `schema_version`, `event_type`, `date` and `idempotency_key`, refuses bodies over 1 MiB with `413`, and then discards the body. It keeps the date, the key and the receive time. `summary` and `summary_markdown` are never stored and never logged.
 
@@ -125,6 +125,16 @@ Dates are collected until 30 seconds pass with no new ingest, or 5 minutes pass 
 Why the wait: the app delivers one day to all enabled destinations concurrently, so the webhook can arrive before the GitHub commit for that day exists. The window gives the commit time to land. If GitHub takes longer than the window, an agent that reacts at once may not find the day yet; `get_overview` reports the latest day that is actually readable.
 
 If the GitHub commit for a day fails while the webhook for the same day succeeds, the event still names that day, and `get_day` answers `day_not_found` for it. The app does not tell the Worker about the failure. The server instructions send the model to `get_overview` first, which lists only days that exist in the repository.
+
+### Finished workouts (app 1.2.0)
+
+With the "Send finished workouts" toggle on in the Webhook screen, the app posts one more envelope when a workout is saved to Apple Health: `event_type: "workout"` with `date`, `idempotency_key` (`pc-workout-` plus 12 hex characters), a `workout` object and `workout_text`. The toggle is off by default and has its own consent sheet in the app.
+
+The Worker checks the date, the key pattern, that `workout` is an object with `type`, `start_date` and `end_date`, and that `workout_text` is a string. If the event built from it would be over 256 KiB it answers `413`. A repeated key within 7 days is answered `200 {"ok":true,"duplicate":true}`.
+
+A `workout.finished` event goes to each subscriber of that event at once: no 30-second window, no grouping with days, no cache fill. Unlike `day.exported`, this event carries health values (the workout summary), and they pass through the Worker. See [Privacy](#privacy) for how long they stay.
+
+The workout event arrives before the daily export that contains the same workout. Until a later `day.exported` names that day, `get_workout`, `list_workouts` and `get_day` do not show it; the server instructions tell the model to work from the event data. To join the two later, compare `idempotency_key` with the first 12 hex characters of SHA-256 over `workouts[].id` from `summary.json`.
 
 ## Connect a client
 
@@ -145,11 +155,13 @@ These steps give Claude the six tools. The `day.exported` subscription below fol
 
 ### ChatGPT
 
-Create a plugin whose MCP server URL is `https://<your-host>/mcp`. ChatGPT registers itself through `/register` and sends `resource=https://<your-host>/mcp` on the authorize and token requests; the Worker binds the token to that resource. The plugin page should list six tools and one event, `day.exported`.
+Create a plugin whose MCP server URL is `https://<your-host>/mcp`. ChatGPT registers itself through `/register` and sends `resource=https://<your-host>/mcp` on the authorize and token requests; the Worker binds the token to that resource. The plugin page should list six tools and two events, `day.exported` and `workout.finished`.
 
 In a Work chat, or with a dot, ask for example: "Watch for day.exported. When it arrives, read the new day and tell me how sleep and HRV compare with the last 14 days."
 
-The event payload holds dates only:
+For a workout: "Watch for workout.finished. When one arrives, give me a 3-line summary of it."
+
+The `day.exported` payload holds dates only:
 
 ```json
 {
@@ -166,7 +178,9 @@ A task can start without the payload, so the server instructions tell the model 
 ## MCP Events behaviour
 
 - Webhook delivery only. No polling, no streaming, no replay (`cursor` is always `null`).
-- `events/subscribe` validates the name (`day.exported`), the arguments (none allowed; an unknown one is `-32602`), the secret (`whsec_` plus base64 of 24 to 64 bytes) and the callback URL. The URL must be `https`, without credentials or a fragment, and must not be `localhost`, a single-label or `.local`/`.internal` name, or a private, loopback, link-local, CGNAT, unique-local or IPv4-mapped address literal. A refused URL is `-32015` with `data.reason`.
+- Two events: `day.exported` (dates only, sent after the 30-second window) and `workout.finished` (the workout summary, sent at once). They are subscribed to separately and each goes only to its own subscribers. Everything below applies to both.
+- `workout.finished` data: `date`, `idempotency_key`, `workout` (the object the app sent; `type`, `start_date` and `end_date` always, other keys when recorded), `workout_text`, `received_at`.
+- `events/subscribe` validates the name (`day.exported` or `workout.finished`), the arguments (none allowed; an unknown one is `-32602`), the secret (`whsec_` plus base64 of 24 to 64 bytes) and the callback URL. The URL must be `https`, without credentials or a fragment, and must not be `localhost`, a single-label or `.local`/`.internal` name, or a private, loopback, link-local, CGNAT, unique-local or IPv4-mapped address literal. A refused URL is `-32015` with `data.reason`.
 - Before a subscription is stored, the Worker posts a signed `{"type":"verification","challenge":"..."}` to the callback and requires a `2xx` JSON answer with the same challenge. The timeout of 10 seconds covers the response body too, and at most 64 KiB of it is read. Redirects are not followed. Failure is `-32015` with `data.reason` one of `challenge_failed`, `timeout`, `connection_refused`, `redirect`, `http_4xx`, `http_5xx`. A successful verification is remembered per callback URL for 24 hours.
 - The subscription id is derived from the owner, the OAuth client, the callback URL, the event name and the canonical-JSON arguments. Repeating a subscribe from the same client updates the same subscription. Another client cannot replace or remove it, even with the same callback URL, and its callback is verified separately.
 - After 10 failed callback verifications in 1 hour from one client, further subscribes to unverified URLs get `-32000` with `data.limit: "callback_verifications"` and no request is sent.
@@ -187,7 +201,8 @@ What the Worker stores, where and for how long. Expired rows are deleted by a Du
 | The last finished `get_overview` result, keyed by tree SHA. This is health data. | Durable Object | 30 days after the last read, replaced by the next one |
 | Ingest idempotency key, date, receive time | Durable Object | 7 days |
 | Subscription: OAuth client id, callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days), unsubscribe, or a `410` |
-| Delivery ledger: event id, subscription id, attempt count, last status | Durable Object | 7 days; the event body is erased once delivery finishes |
+| Event body of a delivery that is pending or waiting for a retry. For `workout.finished` this is the workout summary and text, which is health data; for `day.exported` it is dates. | Durable Object | until the receiver answers `2xx`, the delivery fails for good (`413`, a `3xx`, or the third retry, at most about 11 minutes after the ingest), the receiver answers `410`, or the subscription is removed or expires |
+| Delivery ledger: event id, subscription id, attempt count, last status, timestamps. No body. | Durable Object | 7 days |
 | Open consent forms: hash of the form handle and its cookie, client name, redirect host | Durable Object | 10 minutes |
 | Rate limit records: IP address and time for failed passphrase attempts, registrations and opened consent pages; client id and time for failed callback verifications | Durable Object | 1 hour for passphrase attempts and verifications, 1 day for registrations and consent pages |
 | OAuth clients, grants, hashes of tokens and codes | KV `OAUTH_KV` | access tokens 1 hour, grants 30 days, registered clients 90 days |
@@ -196,12 +211,12 @@ While exports continue, the background fill after each `/ingest` flush reads any
 
 The file cache and the stored overview are wiped on the next `/mcp` request after `GITHUB_REPO`, `GITHUB_REF` or `SUBDIR` changes, and when the Worker runs in demo mode.
 
-What it does not store: `summary` and `summary_markdown` from `/ingest`, the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and the GitHub token (it stays a Worker secret and is held in memory only). A Worker that has always run in demo mode holds no health data. A Worker switched to demo mode drops its cached files on the next `/mcp` request.
+What it does not store: `summary` and `summary_markdown` from `/ingest`, a workout envelope when nobody is subscribed to `workout.finished` (only its key, date and receive time are kept, for 7 days), the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and the GitHub token (it stays a Worker secret and is held in memory only). A Worker that has always run in demo mode holds no health data. A Worker switched to demo mode drops its cached files on the next `/mcp` request.
 
 Where data goes:
 
 - `api.github.com`, with your token, for `GET` requests only.
-- Callback URLs that an authorized client registered. They receive dates, never values.
+- Callback URLs that an authorized client registered. A `day.exported` subscriber receives dates, never values. A `workout.finished` subscriber receives the workout summary and text.
 - Tool results go to whichever model the connected client uses. That hop is outside this Worker's control.
 - No analytics, no telemetry, no third-party scripts. The consent page loads nothing from another origin.
 
@@ -245,7 +260,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 205 tests
+npm test              # vitest inside workerd, 235 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 

@@ -85,7 +85,6 @@ describe('POST /ingest', () => {
     ['an array', '[]', 'invalid_envelope'],
     ['no schema_version', JSON.stringify({ ...dailyExport('2026-05-14'), schema_version: undefined }), 'unsupported_schema_version'],
     ['schema major 2', JSON.stringify({ ...dailyExport('2026-05-14'), schema_version: '2.0' }), 'unsupported_schema_version'],
-    ['unknown event_type', JSON.stringify({ ...dailyExport('2026-05-14'), event_type: 'weekly' }), 'unsupported_event_type'],
     ['date with time', JSON.stringify({ ...dailyExport('2026-05-14'), date: '2026-05-14T00:00:00Z' }), 'invalid_date'],
     ['impossible date', JSON.stringify({ ...dailyExport('2026-05-14'), date: '2026-02-30' }), 'invalid_date'],
     ['missing key', JSON.stringify({ ...dailyExport('2026-05-14'), idempotency_key: undefined }), 'invalid_idempotency_key'],

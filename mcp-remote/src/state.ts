@@ -7,6 +7,9 @@ import {
   ERROR_INVALID_PARAMS,
   ERROR_LIMIT,
   EVENT_NAME,
+  EVENT_NAMES,
+  MAX_EVENT_BYTES,
+  WORKOUT_EVENT_NAME,
   failure,
   MAX_EVENT_DATES,
   type RpcOutcome,
@@ -42,7 +45,6 @@ export const MAX_SUBSCRIPTIONS = 25;
 export const MAX_SUBSCRIPTIONS_PER_CLIENT = 5;
 export const MAX_RETRIES = 3;
 export const RETRY_DELAYS_MS = [30 * SECOND, 2 * MINUTE, 8 * MINUTE];
-export const MAX_EVENT_BYTES = 256 * 1024;
 export const LEDGER_TTL_MS = 7 * DAY;
 export const CACHE_ENTRY_MAX_BYTES = 1_500_000;
 export const CACHE_TTL_MS = 30 * DAY;
@@ -193,6 +195,41 @@ export class PulseState extends DurableObject<Env> {
     this.sql.exec('INSERT OR IGNORE INTO pending_dates (date) VALUES (?)', date);
     if (this.meta('window_first') === undefined) this.setMeta('window_first', now);
     this.setMeta('window_last', now);
+    await this.scheduleAlarm();
+    return { duplicate: false };
+  }
+
+  async ingestWorkout(key: string, date: string, workout: Record<string, unknown>, workoutText: string): Promise<{ duplicate: boolean; tooLarge?: boolean }> {
+    const now = runtime.now();
+    this.purge(now);
+    if (this.sql.exec('SELECT 1 FROM ingest_keys WHERE key = ?', key).toArray().length > 0) return { duplicate: true };
+    const timestamp = iso(now);
+    const bodyFor = (eventId: string): string =>
+      JSON.stringify({
+        eventId,
+        name: WORKOUT_EVENT_NAME,
+        timestamp,
+        data: { date, idempotency_key: key, workout, workout_text: workoutText, received_at: timestamp },
+        cursor: null,
+      });
+    if (Buffer.byteLength(bodyFor(`evt_${'0'.repeat(32)}`)) > MAX_EVENT_BYTES) return { duplicate: false, tooLarge: true };
+    this.sql.exec('INSERT INTO ingest_keys (key, date, received_at) VALUES (?, ?, ?)', key, date, now);
+    const subscriptions = this.sql
+      .exec<SubscriptionRow>('SELECT * FROM subscriptions WHERE name = ? AND expires_at > ? ORDER BY id', WORKOUT_EVENT_NAME, now)
+      .toArray();
+    for (const subscription of subscriptions) {
+      const eventId = `evt_${sha256Hex(`workout|${key}|${now}|${subscription.id}`).slice(0, 32)}`;
+      this.sql.exec(
+        "INSERT OR IGNORE INTO deliveries (event_id, subscription_id, body, attempts, next_attempt_at, status, created_at, updated_at) VALUES (?, ?, ?, 0, ?, 'pending', ?, ?)",
+        eventId,
+        subscription.id,
+        bodyFor(eventId),
+        now,
+        now,
+        now,
+      );
+    }
+    logEvent({ event: 'workout', subscriptions: subscriptions.length });
     await this.scheduleAlarm();
     return { duplicate: false };
   }
@@ -451,11 +488,12 @@ export class PulseState extends DurableObject<Env> {
 
   async subscribe(principal: string, params: unknown): Promise<RpcOutcome> {
     if (!isRecord(params)) return failure(ERROR_INVALID_PARAMS, 'params must be an object');
-    if (params.name !== EVENT_NAME) return failure(ERROR_INVALID_PARAMS, 'Unknown event name', { kind: 'event' });
+    const name = params.name;
+    if (typeof name !== 'string' || !EVENT_NAMES.has(name)) return failure(ERROR_INVALID_PARAMS, 'Unknown event name', { kind: 'event' });
     const args = params.arguments === undefined ? {} : params.arguments;
     if (!isRecord(args)) return failure(ERROR_INVALID_PARAMS, 'arguments must be an object');
     const unknown = Object.keys(args);
-    if (unknown.length > 0) return failure(ERROR_INVALID_PARAMS, `${EVENT_NAME} takes no arguments`, { unknown: unknown.slice(0, 10).map((k) => k.slice(0, 64)) });
+    if (unknown.length > 0) return failure(ERROR_INVALID_PARAMS, `${name} takes no arguments`, { unknown: unknown.slice(0, 10).map((k) => k.slice(0, 64)) });
     const delivery = params.delivery;
     if (!isRecord(delivery) || delivery.mode !== 'webhook') {
       return failure(ERROR_INVALID_PARAMS, 'delivery.mode must be "webhook"', { feature: 'deliveryMode' });
@@ -472,7 +510,7 @@ export class PulseState extends DurableObject<Env> {
     const checked = checkCallbackUrl(delivery.url);
     if (!checked.ok) return failure(ERROR_CALLBACK_ENDPOINT, 'CallbackEndpointError', { reason: checked.reason });
     const url = checked.href;
-    const id = subscriptionId(principal, url, EVENT_NAME, args);
+    const id = subscriptionId(principal, url, name, args);
 
     this.purge(runtime.now());
     if (!this.subscription(id)) {
@@ -526,7 +564,7 @@ export class PulseState extends DurableObject<Env> {
         'INSERT INTO subscriptions (id, principal, name, arguments, url, secret, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         id,
         principal,
-        EVENT_NAME,
+        name,
         canonicalJson(args),
         url,
         secret,
@@ -677,7 +715,7 @@ export class PulseState extends DurableObject<Env> {
     if (this.warmConfig() && this.meta('warm_at') === undefined) this.setMeta('warm_at', now);
     const batch = sha256Hex(`${first}|${dates.join(',')}`).slice(0, 24);
     const timestamp = iso(last);
-    const subscriptions = this.sql.exec<SubscriptionRow>('SELECT * FROM subscriptions WHERE expires_at > ? ORDER BY id', now).toArray();
+    const subscriptions = this.sql.exec<SubscriptionRow>('SELECT * FROM subscriptions WHERE name = ? AND expires_at > ? ORDER BY id', EVENT_NAME, now).toArray();
     for (const subscription of subscriptions) {
       const eventId = `evt_${sha256Hex(`${batch}|${subscription.id}`).slice(0, 32)}`;
       const body = JSON.stringify({
