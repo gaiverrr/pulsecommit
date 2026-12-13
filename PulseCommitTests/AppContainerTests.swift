@@ -319,6 +319,30 @@ final class AppContainerTests: XCTestCase {
         XCTAssertEqual(sinkIds, ["github"])
     }
 
+    func test_orchestratorFactory_passesAgentFilesSettingToGitHubSink() async throws {
+        let preferences = PreferencesStore(defaults: ephemeralDefaults())
+        preferences.githubOwner = "octocat"
+        preferences.githubRepo = "hello"
+        preferences.githubBranch = "main"
+        let healthStore = HealthStoreClient()
+        let container = AppContainer(
+            secrets: InMemorySecretsStore(),
+            preferences: preferences,
+            history: try HistoryStore.inMemory(),
+            healthStore: healthStore,
+            registry: DefaultRegistryFactory.make(store: healthStore),
+            orchestratorFactory: AppContainer.defaultOrchestratorFactory(runGate: ExportRunGate(), healthStore: healthStore)
+        )
+
+        preferences.githubAgentFilesEnabled = true
+        let on = await container.orchestratorFactory().sink(id: "github") as? GitHubSink
+        XCTAssertEqual(on?.writesAgentFiles, true)
+
+        preferences.githubAgentFilesEnabled = false
+        let off = await container.orchestratorFactory().sink(id: "github") as? GitHubSink
+        XCTAssertEqual(off?.writesAgentFiles, false)
+    }
+
     func test_orchestratorFactory_withGitHubAndTelegram_addsBothSinks() async throws {
         let secrets = InMemorySecretsStore()
         try await secrets.set("bot", for: "tg_bot_token")

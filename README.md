@@ -126,6 +126,56 @@ An excerpt from `summary.json`:
 }
 ```
 
+### Agent files (GitHub)
+
+With **Agent files** on (Destinations → GitHub), every commit also writes four files next to the day folders, in the same commit as the day:
+
+```
+latest.json    newest exported day: schema_version, date, path, generated_at, summary
+index.json     schema_version, generated_at, days[]: date, partial, categories, workouts
+daily.csv      one row per day, sorted by date
+README.md      layout, units and reading rules, with the date span
+```
+
+An agent or a spreadsheet reads one file instead of walking the tree. The setting is on for new installs and off after an update until you turn it on. It adds no data: the same destination, the same categories, values already in `summary.json`. Telegram and the webhook are unchanged.
+
+`daily.csv` is RFC 4180 (CRLF line breaks, comma separated), `.` decimal separator, units in the column names. An empty cell is missing data, never 0.
+
+| Column | Unit | From `summary.json` |
+|---|---|---|
+| `date` | local day, YYYY-MM-DD | `date` |
+| `partial` | true or false | `generated_at` before the end of the local day |
+| `steps_count` | count | `metrics.steps.total` |
+| `active_energy_kcal` | kcal | `metrics.active_energy.total` |
+| `resting_energy_kcal` | kcal | `metrics.basal_energy.total` |
+| `distance_km` | km | `metrics.distance_walking_running.total` |
+| `exercise_min` | min | `metrics.activity_rings.exercise_minutes` |
+| `stand_hours` | h | `metrics.activity_rings.stand_hours` |
+| `sleep_min` | min | `metrics.sleep.duration_minutes` |
+| `sleep_deep_min` | min | `metrics.sleep.stage_deep` |
+| `sleep_core_min` | min | `metrics.sleep.stage_core` |
+| `sleep_rem_min` | min | `metrics.sleep.stage_rem` |
+| `sleep_awake_min` | min | `metrics.sleep.stage_awake` |
+| `resting_hr_bpm` | bpm | `metrics.resting_heart_rate.value` |
+| `hrv_sdnn_ms` | ms | `metrics.hrv_sdnn.avg` |
+| `respiratory_rate_breaths_per_min` | breaths/min | `metrics.respiratory_rate.sleep_avg` |
+| `weight_kg` | kg | `metrics.body_mass.value` |
+| `vo2_max_ml_per_kg_min` | ml/kg·min | `metrics.vo2_max.value` |
+| `workouts_count` | workouts | `metrics.workouts.count` |
+| `workouts_min` | min | sum of `workouts[].duration_minutes` |
+
+Rules:
+
+- `index.json` and `daily.csv` are merged, not appended: the app reads the current files from the repository, replaces the rows for the exported days, keeps the rest and sorts by date. Exporting the same day again with the same data gives the same bytes.
+- They list the days exported while Agent files was on. Days exported before that have a folder but no row until you export them again (Home → period, or the Backfill Range shortcut).
+- `latest.json` never moves backwards: exporting an older day leaves it alone.
+- `vo2_max_ml_per_kg_min` and `weight_kg` are measurements taken that day. The carried-forward VO2 max and the baselines stay in `summary.json`.
+- `workouts_count` and `workouts_min` are empty on a day without workouts.
+- An `index.json` or `daily.csv` that the app cannot read as its own (other columns, other JSON) is replaced, and History shows a note on that run. A `README.md` in the export folder that Pulse Commit did not write is left unchanged; set a subdir if you want both.
+- If the files cannot be read from GitHub or built, the run fails before the commit.
+
+The `mcp/` server does not read these files. Design notes: [docs/specs/2026-12-13-agent-files.md](docs/specs/2026-12-13-agent-files.md).
+
 ## Connect an AI agent
 
 Guides for reading the export from your own agent (Telegram chat, GitHub repo or webhook) are in [docs/guides](docs/guides/agents-overview.md), including notes for specific agent tools, [Telegram bot-to-bot](docs/guides/telegram-bot-to-bot.md) and a [SKILL.md](docs/guides/skills/pulse-commit-health/SKILL.md) for reading the GitHub export. The OpenClaw Telegram setup (a separate agent bot reading Pulse Commit's posts in a forum topic) is in daily use by the maintainer; the other guides are not yet tested end to end.

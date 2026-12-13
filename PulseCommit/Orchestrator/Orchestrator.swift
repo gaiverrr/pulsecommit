@@ -87,6 +87,10 @@ actor Orchestrator {
         sinks.map(\.id)
     }
 
+    func sink(id: String) -> (any Sink)? {
+        sinks.first { $0.id == id }
+    }
+
     func missingConsentScopes(for request: ExportRequest) async -> [HealthExportConsentScope] {
         var missing: [HealthExportConsentScope] = []
         for sinkID in request.enabledSinkIds.sorted() {
@@ -440,13 +444,15 @@ actor Orchestrator {
             let kind: String? = (error as? GitHubAuthError) == .sessionExpired
                 ? HistoryErrorKind.sessionExpired
                 : nil
+            let committedNotices = await drainNotices(from: activeSinks)
+            let message = (["sink failed: \(error.localizedDescription)"] + committedNotices).joined(separator: "\n")
             return await record(
                 startedAt: startedAt,
                 finishedAt: clock(),
                 status: .failed,
                 sinkIds: activeSinks.map(\.id),
                 daysCovered: dayKeys,
-                errorMessage: "sink failed: \(error.localizedDescription)",
+                errorMessage: message,
                 errorKind: kind
             )
         }
@@ -484,6 +490,10 @@ actor Orchestrator {
             advancesCursor = false
         }
 
+        let notices = await drainNotices(from: activeSinks)
+        let notice = notices.isEmpty ? nil : notices.joined(separator: "\n")
+        let noticeKind = notice == nil ? nil : HistoryErrorKind.destinationNotice
+
         let finishedAt = clock()
         let sinkIds = activeSinks.map(\.id)
 
@@ -500,7 +510,8 @@ actor Orchestrator {
                         status: .success,
                         sinks: sinkIds,
                         daysCovered: dayKeys,
-                        errorMessage: nil,
+                        errorMessage: notice,
+                        errorKind: noticeKind,
                         githubCommitSha: githubSha,
                         githubCommitURLString: githubURL,
                         githubBranch: githubBranch,
@@ -517,7 +528,8 @@ actor Orchestrator {
                         status: .success,
                         sinks: sinkIds,
                         daysCovered: dayKeys,
-                        errorMessage: nil,
+                        errorMessage: notice,
+                        errorKind: noticeKind,
                         githubCommitSha: githubSha,
                         githubCommitURLString: githubURL,
                         githubBranch: githubBranch,
@@ -542,6 +554,16 @@ actor Orchestrator {
 
         await progress?(.finished)
         return .success
+    }
+
+    private func drainNotices(from sinks: [any Sink]) async -> [String] {
+        var notices: [String] = []
+        for sink in sinks {
+            if let reporting = sink as? any SinkNoticeReporting {
+                notices += await reporting.drainNotices()
+            }
+        }
+        return notices
     }
 
     private func record(

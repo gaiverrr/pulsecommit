@@ -115,6 +115,36 @@ private actor ProtectedDataGate {
     func next() -> Bool { results.isEmpty ? true : results.removeFirst() }
 }
 
+private actor NoticeSink: SinkNoticeReporting {
+    nonisolated let id: String
+    private let template: [String]
+    private var pending: [String]
+    private let failsOnDelivery: Int?
+    private var deliveries = 0
+
+    init(id: String, notices: [String], failsOnDelivery: Int? = nil) {
+        self.id = id
+        self.template = notices
+        self.pending = notices
+        self.failsOnDelivery = failsOnDelivery
+    }
+
+    func refill() { pending = template }
+
+    func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
+        deliveries += 1
+        if deliveries == failsOnDelivery {
+            throw GitHubSinkError.httpError(statusCode: 500, body: nil)
+        }
+        return .success(reference: "sha", url: nil)
+    }
+
+    func drainNotices() -> [String] {
+        defer { pending = [] }
+        return pending
+    }
+}
+
 private actor RecordingSink: Sink {
     nonisolated let id: String
     private(set) var deliveredCount: Int = 0
@@ -705,6 +735,79 @@ final class OrchestratorTests: XCTestCase {
         XCTAssertEqual(entry.sinks, ["webhook"])
         XCTAssertEqual(entry.webhookReference, "hooks.example.com · HTTP 202")
         XCTAssertNil(entry.telegramMessageReference)
+    }
+
+    func test_successfulRun_recordsDestinationNoticesInHistory() async throws {
+        let now = iso("2026-04-10T12:00:00Z")
+        let history = try HistoryStore.inMemory()
+        let github = NoticeSink(id: "github", notices: ["index.json was replaced.", "daily.csv was replaced."])
+        let orchestrator = Orchestrator(
+            windowResolver: ExportWindowResolver(timezone: timezone),
+            pipeline: makePipeline(clockDate: now),
+            sinks: [github],
+            historyStore: history,
+            clock: { now }
+        )
+
+        for mode in [ExportRequest.Mode.lastDayOnly, .lastNDays(2)] {
+            await github.refill()
+            let result = await orchestrator.runResult(ExportRequest(
+                mode: mode,
+                enabledCategoryIds: ["steps"],
+                enabledSinkIds: ["github"]
+            ))
+            XCTAssertEqual(result.status, .success)
+            XCTAssertNil(result.entryId)
+            let entry = try XCTUnwrap(try history.recentEntries(limit: 1).first)
+            XCTAssertEqual(entry.status, .success)
+            XCTAssertEqual(entry.errorMessage, "index.json was replaced.\ndaily.csv was replaced.")
+            XCTAssertEqual(entry.errorKind, HistoryErrorKind.destinationNotice)
+            XCTAssertEqual(entry.githubCommitSha, "sha")
+        }
+    }
+
+    func test_failedRun_keepsNoticesOfDaysAlreadyCommitted() async throws {
+        let now = iso("2026-04-10T12:00:00Z")
+        let history = try HistoryStore.inMemory()
+        let github = NoticeSink(id: "github", notices: ["index.json was replaced."], failsOnDelivery: 2)
+        let orchestrator = Orchestrator(
+            windowResolver: ExportWindowResolver(timezone: timezone),
+            pipeline: makePipeline(clockDate: now),
+            sinks: [github],
+            historyStore: history,
+            clock: { now }
+        )
+        let status = await orchestrator.run(ExportRequest(
+            mode: .lastNDays(3),
+            enabledCategoryIds: ["steps"],
+            enabledSinkIds: ["github"]
+        ))
+        XCTAssertEqual(status, .failed)
+        let entry = try XCTUnwrap(try history.recentEntries(limit: 1).first)
+        XCTAssertEqual(entry.status, .failed)
+        XCTAssertEqual(entry.errorMessage, "sink failed: GitHub HTTP 500\nindex.json was replaced.")
+        XCTAssertNil(entry.errorKind)
+    }
+
+    func test_successfulRun_withoutNotices_recordsNoMessage() async throws {
+        let now = iso("2026-04-10T12:00:00Z")
+        let history = try HistoryStore.inMemory()
+        let orchestrator = Orchestrator(
+            windowResolver: ExportWindowResolver(timezone: timezone),
+            pipeline: makePipeline(clockDate: now),
+            sinks: [NoticeSink(id: "github", notices: [])],
+            historyStore: history,
+            clock: { now }
+        )
+        let status = await orchestrator.run(ExportRequest(
+            mode: .lastDayOnly,
+            enabledCategoryIds: ["steps"],
+            enabledSinkIds: ["github"]
+        ))
+        XCTAssertEqual(status, .success)
+        let entry = try XCTUnwrap(try history.recentEntries(limit: 1).first)
+        XCTAssertNil(entry.errorMessage)
+        XCTAssertNil(entry.errorKind)
     }
 
     func test_lastDayOnly_recordsSuccess_andAdvancesCursor() async throws {

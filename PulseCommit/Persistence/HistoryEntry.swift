@@ -26,6 +26,10 @@ enum HistoryErrorKind {
     /// The requested range resolved to zero completed days (e.g. a range
     /// entirely inside today). Nothing to export; not a failure of the app.
     static let emptyRange = "emptyRange"
+    /// A successful run whose destination had something to report (for
+    /// example a foreign index.json that was replaced). The text is in
+    /// `errorMessage`; the status stays `success`.
+    static let destinationNotice = "destinationNotice"
 }
 
 @Model

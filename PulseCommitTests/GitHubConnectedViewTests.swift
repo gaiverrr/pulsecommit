@@ -109,6 +109,38 @@ final class GitHubConnectedViewTests: XCTestCase {
         XCTAssertTrue(tree.contains("samples/"))
     }
 
+    func test_previewTree_listsAgentFilesOnlyWhenOn() {
+        let on = GitHubConnectedView.previewTree(owner: "u", repo: "r", branch: "main", subdir: "", agentFiles: true)
+        for name in ["latest.json", "index.json", "daily.csv", "README.md"] {
+            XCTAssertTrue(on.contains(name), name)
+        }
+        let off = GitHubConnectedView.previewTree(owner: "u", repo: "r", branch: "main", subdir: "", agentFiles: false)
+        for name in ["latest.json", "index.json", "daily.csv", "README.md"] {
+            XCTAssertFalse(off.contains(name), name)
+        }
+        XCTAssertTrue(off.contains("summary.json"))
+    }
+
+    func test_agentFilesToggle_reportsEachChange() {
+        var changes: [Bool] = []
+        let vm = GitHubConnectedViewModel(
+            owner: "o",
+            repo: "r",
+            branch: "main",
+            subdir: "",
+            agentFilesEnabled: false,
+            onAgentFilesChanged: { changes.append($0) },
+            testConnection: { _, _ in .success },
+            disconnect: {},
+            onDisconnected: {}
+        )
+        XCTAssertFalse(vm.agentFilesEnabled)
+        vm.agentFilesEnabled = true
+        vm.agentFilesEnabled = true
+        vm.agentFilesEnabled = false
+        XCTAssertEqual(changes, [true, false])
+    }
+
     func test_previewTree_includesSubdirWhenPresent() {
         let tree = GitHubConnectedView.previewTree(
             owner: "u",

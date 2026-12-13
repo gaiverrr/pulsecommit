@@ -229,10 +229,9 @@ final class AgentFilesBuilderTests: XCTestCase {
         XCTAssertEqual(rows["2026-05-01"], "2026-05-01,false,1,,,,,,,,,,,,,,,,,")
     }
 
-    func testForeignReadmeIsLeftAloneWithNotice() throws {
+    func testForeignReadmeIsLeftAloneWithoutANotice() throws {
         let loaded = AgentFilesState.load(AgentFilesExisting(readme: Data("# My notes\n".utf8)))
-        XCTAssertEqual(loaded.notices.count, 1)
-        XCTAssertTrue(loaded.notices[0].hasPrefix("README.md"))
+        XCTAssertEqual(loaded.notices, [])
         let output = try AgentFilesBuilder().build(snapshot: snapshot(day: "2026-05-14"), state: loaded.state)
         XCTAssertNil(file("README.md", in: output))
         XCTAssertEqual(output.files.map(\.path), ["latest.json", "index.json", "daily.csv"])

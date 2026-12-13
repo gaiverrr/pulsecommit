@@ -232,6 +232,7 @@ extension AppContainer {
                 sinks.append(GitHubSink(
                     credentialProvider: githubProvider,
                     session: EphemeralAPISession.make(),
+                    agentFiles: container.preferences.githubAgentFilesEnabled,
                     authorizePayload: { await verifier(requirement, categoryIDsAtFactory) }
                 ))
             }

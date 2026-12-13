@@ -17,18 +17,26 @@ final class GitHubConnectedViewModel {
     var repo: String
     var branch: String
     var subdir: String
+    var agentFilesEnabled: Bool {
+        didSet {
+            if agentFilesEnabled != oldValue { onAgentFilesChanged(agentFilesEnabled) }
+        }
+    }
     var testResult: TestResult = .idle
     var showDisconnectConfirm: Bool = false
 
     private let testConnectionAction: @Sendable (_ owner: String, _ repo: String) async -> TestResult
     private let disconnectAction: @Sendable () async -> Void
     private let onDisconnected: @MainActor () -> Void
+    private let onAgentFilesChanged: @MainActor (Bool) -> Void
 
     init(
         owner: String,
         repo: String,
         branch: String,
         subdir: String,
+        agentFilesEnabled: Bool = false,
+        onAgentFilesChanged: @escaping @MainActor (Bool) -> Void = { _ in },
         testConnection: @escaping @Sendable (_ owner: String, _ repo: String) async -> TestResult,
         disconnect: @escaping @Sendable () async -> Void,
         onDisconnected: @escaping @MainActor () -> Void
@@ -37,6 +45,8 @@ final class GitHubConnectedViewModel {
         self.repo = repo
         self.branch = branch
         self.subdir = subdir
+        self.agentFilesEnabled = agentFilesEnabled
+        self.onAgentFilesChanged = onAgentFilesChanged
         self.testConnectionAction = testConnection
         self.disconnectAction = disconnect
         self.onDisconnected = onDisconnected
@@ -103,6 +113,8 @@ final class GitHubConnectedViewModel {
             repo: repo,
             branch: branch,
             subdir: subdir,
+            agentFilesEnabled: preferences.githubAgentFilesEnabled,
+            onAgentFilesChanged: { preferences.githubAgentFilesEnabled = $0 },
             testConnection: { owner, repo in
                 let result = await Self.performTestConnection(
                     owner: owner,
@@ -171,10 +183,17 @@ struct GitHubConnectedView: View {
     @State private var presentedConsent: HealthExportConsentScope?
     @State private var consentRefresh = 0
 
-    static func previewTree(owner: String, repo: String, branch: String, subdir: String) -> String {
+    static func previewTree(owner: String, repo: String, branch: String, subdir: String, agentFiles: Bool = false) -> String {
         let root = subdir.isEmpty ? "\(owner)/\(repo)@\(branch)" : "\(owner)/\(repo)@\(branch):\(subdir)"
+        let rootFiles = agentFiles ? """
+
+        ├── latest.json
+        ├── index.json
+        ├── daily.csv
+        ├── README.md
+        """ : ""
         return """
-        \(root)
+        \(root)\(rootFiles)
         └── 2026-05-15/
             ├── summary.json
             ├── summary.md
@@ -224,6 +243,18 @@ struct GitHubConnectedView: View {
                     }
                 }
 
+                PCCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PCToggle(title: "Agent files", isOn: $viewModel.agentFilesEnabled)
+                            .font(.pcBody)
+                            .foregroundStyle(Theme.text)
+                        Text("Adds latest.json, index.json, daily.csv and README.md next to the day folders, in the same commit. A README.md you wrote yourself is left unchanged.")
+                            .font(.pcBodySmall)
+                            .foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
                 if let consentScope, let consentStore {
                     Button {
                         presentedConsent = consentScope
@@ -253,7 +284,8 @@ struct GitHubConnectedView: View {
                     owner: viewModel.owner,
                     repo: viewModel.repo,
                     branch: viewModel.branch,
-                    subdir: viewModel.subdir
+                    subdir: viewModel.subdir,
+                    agentFiles: viewModel.agentFilesEnabled
                 ))
 
                 testConnectionButton

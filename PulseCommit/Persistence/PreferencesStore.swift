@@ -23,6 +23,7 @@ final class PreferencesStore {
         static let githubSubdir = "pulse-commit.github.subdir"
         static let githubInstallationId = "pulse-commit.github.installationId"
         static let githubExportEnabled = "pulse_commit.github.export_enabled"
+        static let githubAgentFilesEnabled = "pulse_commit.github.agent_files_enabled"
         static let telegramExportEnabled = "pulse_commit.telegram.export_enabled"
         static let webhookExportEnabled = "pulse_commit.webhook.export_enabled"
         static let webhookPausedByInvalidEdit = "pulse_commit.webhook.paused_by_invalid_edit"
@@ -104,6 +105,7 @@ final class PreferencesStore {
     var enabledCategoryIds: Set<String> {
         get {
             if !defaults.bool(forKey: Key.seeded) {
+                seedAgentFilesForNewInstall()
                 defaults.set(Array(Self.defaultCategoryIds), forKey: Key.enabledCategoryIds)
                 defaults.set(true, forKey: Key.seeded)
                 return Self.defaultCategoryIds
@@ -178,6 +180,7 @@ final class PreferencesStore {
             Key.githubSubdir,
             Key.githubInstallationId,
             Key.githubExportEnabled,
+            Key.githubAgentFilesEnabled,
             Key.telegramExportEnabled,
             Key.webhookExportEnabled,
             Key.webhookPausedByInvalidEdit,
@@ -241,6 +244,25 @@ final class PreferencesStore {
             if newValue == false { consentStore?.invalidate(.github) }
             defaults.set(newValue, forKey: Key.githubExportEnabled)
         }
+    }
+
+    // On for new installs, off after an update: `seeded` is false only until
+    // the first category read of a fresh install, so the default is fixed at
+    // that moment and an install that already has `seeded` keeps it off.
+    var githubAgentFilesEnabled: Bool {
+        get {
+            if defaults.object(forKey: Key.githubAgentFilesEnabled) == nil {
+                guard !defaults.bool(forKey: Key.seeded) else { return false }
+                seedAgentFilesForNewInstall()
+            }
+            return defaults.bool(forKey: Key.githubAgentFilesEnabled)
+        }
+        set { defaults.set(newValue, forKey: Key.githubAgentFilesEnabled) }
+    }
+
+    private func seedAgentFilesForNewInstall() {
+        guard defaults.object(forKey: Key.githubAgentFilesEnabled) == nil else { return }
+        defaults.set(true, forKey: Key.githubAgentFilesEnabled)
     }
 
     var webhookExportEnabled: Bool {

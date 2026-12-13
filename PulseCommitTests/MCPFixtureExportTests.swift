@@ -135,6 +135,33 @@ final class MCPFixtureExportTests: XCTestCase {
         XCTAssertTrue(multiSource)
     }
 
+    func test_fixtureHoldsTheAgentFilesOfItsSixRuns() async throws {
+        let tree = try await MCPFixture.generate()
+        let days = Set(tree.keys.compactMap { $0.contains("/") ? String($0.prefix(10)) : nil })
+        XCTAssertEqual(days.count, 13)
+
+        let csv = try XCTUnwrap(tree[AgentFileName.dailyCSV].map { String(decoding: $0, as: UTF8.self) })
+        let rows = csv.components(separatedBy: "\r\n").filter { !$0.isEmpty }
+        XCTAssertEqual(rows.first, DailyCSVFile.header)
+        XCTAssertEqual(Set(rows.dropFirst().map { String($0.prefix(10)) }), days)
+        XCTAssertEqual(rows.dropFirst().map { String($0.prefix(10)) }, days.sorted())
+        XCTAssertTrue(rows.last?.hasPrefix("2026-05-14,true,") ?? false)
+
+        let index = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(tree[AgentFileName.index])) as? [String: Any])
+        let entries = try XCTUnwrap(index["days"] as? [[String: Any]])
+        XCTAssertEqual(entries.compactMap { $0["date"] as? String }, days.sorted())
+        XCTAssertEqual(entries.filter { $0["partial"] as? Bool == true }.compactMap { $0["date"] as? String }, ["2026-05-14"])
+
+        let latest = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(tree[AgentFileName.latest])) as? [String: Any])
+        XCTAssertEqual(latest["date"] as? String, "2026-05-14")
+        XCTAssertEqual(latest["path"] as? String, "2026-05-14/summary.json")
+        let summary = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(tree["2026-05-14/summary.json"])) as? NSDictionary)
+        XCTAssertEqual(latest["summary"] as? NSDictionary, summary)
+
+        let readme = try XCTUnwrap(tree[AgentFileName.readme].map { String(decoding: $0, as: UTF8.self) })
+        XCTAssertTrue(readme.contains("2026-05-01 to 2026-05-14"))
+    }
+
     func test_staleFixtureSharesItsExportDayBytes() throws {
         let stale = try MCPFixture.readTree(at: MCPFixture.staleDirectory)
         let export = try MCPFixture.readTree(at: MCPFixture.exportDirectory).filter { $0.key.hasPrefix("2026-05-09/") }
@@ -187,6 +214,9 @@ final class MCPFixtureExportTests: XCTestCase {
                         let value = Double(String(text[Range(match.range(at: 2), in: text)!])) ?? .nan
                         XCTAssertTrue(MCPFixture.coordinateRange.contains(value), "\(path): \(value)")
                     }
+                } else if path == AgentFileName.dailyCSV || path == AgentFileName.readme {
+                    let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+                    XCTAssertFalse(text.contains("Fixture"), "\(path) holds no device or source names")
                 } else if path.hasSuffix(".md") {
                     let text = try XCTUnwrap(String(data: data, encoding: .utf8))
                     for line in text.split(separator: "\n") where line.contains("iPhone") || line.contains("Watch") {
@@ -361,6 +391,7 @@ private enum MCPFixture {
     static func generate() async throws -> [String: Data] {
         let dataset = dataset()
         var tree: [String: Data] = [:]
+        var agentFiles = AgentFilesState()
         for run in runs {
             let generatedAt = iso8601.date(from: run.generatedAt)!
             let from = local(run.fromDay, minutes: 0, run.timezone)
@@ -383,6 +414,11 @@ private enum MCPFixture {
             for day in days {
                 for file in day.files {
                     precondition(tree[file.path] == nil, "fixture runs overlap at \(file.path)")
+                    tree[file.path] = file.data
+                }
+                let output = try AgentFilesBuilder().build(snapshot: day.snapshot, state: agentFiles)
+                agentFiles = output.state
+                for file in output.files {
                     tree[file.path] = file.data
                 }
             }

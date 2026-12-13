@@ -24,6 +24,72 @@ final class PreferencesStoreTests: XCTestCase {
         XCTAssertTrue(store.recordSuccessfulManualExport())
     }
 
+    func test_agentFiles_onForNewInstallWhenReadFirst() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+        _ = store.enabledCategoryIds
+        XCTAssertTrue(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_onForNewInstallWhenCategoriesAreReadFirst() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        _ = store.enabledCategoryIds
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+        XCTAssertTrue(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_onForNewInstallWhenCategoriesAreWrittenFirst() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        store.enabledCategoryIds = ["steps"]
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_offAfterAnUpdateUntilTurnedOn() {
+        let defaults = makeDefaults()
+        defaults.set(["steps"], forKey: PreferencesStore.Key.enabledCategoryIds)
+        defaults.set(true, forKey: PreferencesStore.Key.seeded)
+        let store = PreferencesStore(defaults: defaults)
+
+        XCTAssertFalse(store.githubAgentFilesEnabled)
+        _ = store.enabledCategoryIds
+        XCTAssertFalse(store.githubAgentFilesEnabled)
+
+        store.githubAgentFilesEnabled = true
+        XCTAssertTrue(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+        store.githubAgentFilesEnabled = false
+        XCTAssertFalse(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_toggleKeepsExportConsent() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        let consent = HealthExportConsentStore(defaults: defaults)
+        store.bindConsentStore(consent)
+        let scope = HealthExportConsentScope(
+            destination: .github(owner: "o", repo: "r", branch: "main", subdir: ""),
+            enabledCategoryIds: store.enabledCategoryIds
+        )
+        consent.accept(scope)
+        XCTAssertTrue(consent.hasCurrentConsent(for: scope))
+
+        store.githubAgentFilesEnabled = false
+        store.githubAgentFilesEnabled = true
+
+        XCTAssertTrue(consent.hasCurrentConsent(for: scope))
+    }
+
+    func test_agentFiles_resetReturnsToTheNewInstallDefault() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        _ = store.enabledCategoryIds
+        store.githubAgentFilesEnabled = false
+        store.reset()
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+    }
+
     func test_enabledCategoryIds_seedsAllMVPIdsOnFirstRead() {
         let store = PreferencesStore(defaults: makeDefaults())
         let ids = store.enabledCategoryIds

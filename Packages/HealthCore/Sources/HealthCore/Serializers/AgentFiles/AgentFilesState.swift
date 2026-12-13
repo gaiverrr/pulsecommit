@@ -73,7 +73,6 @@ public struct AgentFilesState: Equatable, Sendable {
         }
         if let data = existing.readme, !AgentReadme.isOwned(data) {
             state.ownsReadme = false
-            notices.append("\(AgentFileName.readme) in the export folder was not written by Pulse Commit. It was left unchanged.")
         }
         state.knownDays = Set(existing.dayFolders.filter(AgentDay.isDayKey))
             .union(state.days.keys)

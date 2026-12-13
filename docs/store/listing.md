@@ -51,7 +51,7 @@ WHAT IT DOES
 2. Connect Telegram with a bot token and chat ID, connect GitHub through OAuth Device Flow and select a repository, or add a webhook URL.
 3. Review the destination-specific disclosure, then export.
 
-Each successful GitHub delivery creates a new commit with summary.json and summary.md, plus samples/*.json for enabled categories, workouts/*.json for workouts present, and routes/*.gpx for workouts with route data. Every JSON file has schema_version 1.0.
+Each GitHub delivery is one commit: summary.json, summary.md, samples/*.json per enabled category, workouts/*.json and routes/*.gpx when recorded. Optional agent files: latest.json, index.json, daily.csv, README.md. Every JSON file has schema_version 1.0.
 
 Webhook exports are one JSON POST per exported day to an HTTPS URL you own, sent up to 3 times in total on network errors, 408, 429 or 5xx, with one Idempotency-Key. It has an optional token, sent as Authorization: Bearer or in a header you name. The body holds summary.json (with workout details and State of Mind), the summary.md text and a file manifest; raw samples, workout files and routes are not sent. Redirects and local network addresses are refused.
 

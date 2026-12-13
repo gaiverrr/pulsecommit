@@ -64,6 +64,8 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
     // advanced the ref) and never persisted across process launches.
     private var lastPushedSha: String?
 
+    public nonisolated var writesAgentFiles: Bool { agentFiles != nil }
+
     private let agentFiles: AgentFilesBuilder?
     // Merged index.json / daily.csv state as of the commit this sink pushed
     // last. Valid only while the next parent is that same commit, so days

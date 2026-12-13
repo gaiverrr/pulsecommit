@@ -1,0 +1,171 @@
+{
+  "date" : "2026-05-14",
+  "generated_at" : "2026-05-14T16:30:00Z",
+  "path" : "2026-05-14/summary.json",
+  "schema_version" : "1.0",
+  "summary" : {
+    "app_version" : "1.0.2",
+    "date" : "2026-05-14",
+    "device" : "Fixture iPhone",
+    "generated_at" : "2026-05-14T16:30:00Z",
+    "latest_sample_at" : "2026-05-14T14:59:00Z",
+    "metrics" : {
+      "active_energy" : {
+        "total" : 205,
+        "unit" : "kcal"
+      },
+      "activity_rings" : {
+        "exercise_minutes" : 15,
+        "stand_hours" : 0.4,
+        "unit" : "mixed"
+      },
+      "basal_energy" : {
+        "total" : 621,
+        "unit" : "kcal"
+      },
+      "body_composition" : {
+        "body_fat_measured_at" : "2026-05-14T05:03:00Z",
+        "body_fat_percent" : 20.8,
+        "lean_mass_kg" : 61.45,
+        "lean_mass_measured_at" : "2026-05-14T05:03:00Z",
+        "unit" : "mixed"
+      },
+      "body_mass" : {
+        "baseline_days" : 4,
+        "baseline_kg" : 78.25,
+        "baseline_method" : "pulsecommit_median_of_previous_daily_values",
+        "baseline_minimum_days" : 3,
+        "baseline_window_days" : 28,
+        "deviation_kg" : -0.35,
+        "measured_at" : "2026-05-14T05:02:00Z",
+        "unit" : "kg",
+        "value" : 77.9
+      },
+      "distance_walking_running" : {
+        "total" : 3.13,
+        "unit" : "km"
+      },
+      "heart_rate" : {
+        "avg" : 59,
+        "max" : 84,
+        "unit" : "count/min"
+      },
+      "hrv_sdnn" : {
+        "avg" : 48,
+        "baseline_days" : 15,
+        "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+        "baseline_minimum_days" : 7,
+        "baseline_ms" : 47.1,
+        "baseline_window_days" : 28,
+        "deviation_ms" : 1.2,
+        "sample_count" : 3,
+        "unit" : "ms"
+      },
+      "respiratory_rate" : {
+        "sample_count" : 13,
+        "sleep_avg" : 14.2,
+        "unit" : "breaths/min"
+      },
+      "resting_heart_rate" : {
+        "baseline_bpm" : 52.3,
+        "baseline_days" : 16,
+        "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+        "baseline_minimum_days" : 7,
+        "baseline_window_days" : 28,
+        "deviation_bpm" : 1.8,
+        "unit" : "bpm",
+        "value" : 54
+      },
+      "sleep" : {
+        "duration_minutes" : 448,
+        "sleep_end" : "2026-05-14T04:55:00Z",
+        "sleep_start" : "2026-05-13T21:20:00Z",
+        "stage_awake" : 7,
+        "stage_core" : 298,
+        "stage_deep" : 75,
+        "stage_rem" : 75,
+        "unit" : "min"
+      },
+      "sleep_heart_rate" : {
+        "avg" : 51,
+        "min" : 48,
+        "min_at" : "2026-05-13T23:05:00Z",
+        "sample_count" : 7,
+        "unit" : "bpm"
+      },
+      "state_of_mind" : {
+        "avg_valence" : -0.2,
+        "count" : 1,
+        "unit" : "entries"
+      },
+      "steps" : {
+        "total" : 4472,
+        "unit" : "count"
+      },
+      "time_in_daylight" : {
+        "total" : 35,
+        "unit" : "min"
+      },
+      "vo2_max" : {
+        "latest_age_days" : 4,
+        "latest_measured_at" : "2026-05-10T06:40:00Z",
+        "latest_value" : 45.1,
+        "unit" : "ml/kg·min"
+      },
+      "wrist_temperature" : {
+        "avg_c" : 36.2,
+        "baseline_c" : 36.2,
+        "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
+        "baseline_minimum_nights" : 5,
+        "baseline_nights" : 15,
+        "baseline_window_days" : 28,
+        "deviation_c" : 0,
+        "sample_count" : 1,
+        "source_bundle_id" : "app.pulsecommit.fixture.watch",
+        "source_name" : "Fixture Watch",
+        "unit" : "degC"
+      }
+    },
+    "schema_version" : "1.0",
+    "source_totals" : {
+      "active_energy" : {
+        "deduplicated" : false,
+        "sources" : [
+          {
+            "source_bundle_id" : "app.pulsecommit.fixture.watch",
+            "source_name" : "Fixture Watch",
+            "total" : 205
+          }
+        ],
+        "unit" : "kcal"
+      },
+      "basal_energy" : {
+        "deduplicated" : false,
+        "sources" : [
+          {
+            "source_bundle_id" : "app.pulsecommit.fixture.watch",
+            "source_name" : "Fixture Watch",
+            "total" : 621
+          }
+        ],
+        "unit" : "kcal"
+      }
+    },
+    "state_of_mind" : [
+      {
+        "labels" : [
+          "label_9"
+        ],
+        "time" : "2026-05-14T10:00:00Z",
+        "valence" : -0.2
+      }
+    ],
+    "timezone" : "Europe/Berlin",
+    "unavailable_categories" : [
+
+    ],
+    "workouts" : [
+
+    ]
+  }
+}

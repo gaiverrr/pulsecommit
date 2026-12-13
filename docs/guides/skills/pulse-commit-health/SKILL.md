@@ -20,6 +20,8 @@ Pulse Commit writes one commit per exported day to a GitHub repository the user 
   routes/*.gpx      GPS route for a workout, only when it has one, named <id>-<slug>.gpx
 ```
 
+With "Agent files" on in the app (GitHub destination, app 1.2), the folder that holds the date folders also has `latest.json` (the newest day with its whole summary), `index.json` (one entry per day: `date`, `partial`, `categories`, `workouts`), `daily.csv` (one row per day, units in the column names, empty cell means missing) and a `README.md` with the column list. Use them for "latest day" and trend questions before opening day folders. They list only days exported while the setting was on; a date folder that is not listed is still valid.
+
 The commit message looks like `chore: pulse 2026-08-28 · 10055 steps · 2 workouts · sleep 6h54m`.
 
 ## How to read it

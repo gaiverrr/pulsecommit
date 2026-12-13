@@ -186,9 +186,10 @@ final class GitHubSinkAgentFilesTests: XCTestCase {
 
         XCTAssertEqual(repository.file("README.md"), own)
         XCTAssertNotNil(repository.file("index.json"))
+        try await deliver(sink, "2026-05-15")
+        XCTAssertEqual(repository.file("README.md"), own)
         let notices = await sink.drainNotices()
-        XCTAssertEqual(notices.count, 1)
-        XCTAssertTrue(notices[0].hasPrefix("README.md"))
+        XCTAssertEqual(notices, [])
     }
 
     func testRepositoryReadmeOutsideTheSubdirIsNotTouched() async throws {
