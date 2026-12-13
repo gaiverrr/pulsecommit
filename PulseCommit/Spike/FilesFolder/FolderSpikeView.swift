@@ -61,9 +61,15 @@ final class FolderSpikeViewModel: ObservableObject {
 }
 
 struct FolderSpikeView: View {
-    @StateObject private var model = FolderSpikeViewModel()
+    @StateObject private var model: FolderSpikeViewModel
     @State private var pickingLocation: FolderSpikeLocation?
     @State private var showPicker = false
+    private let log: FolderSpikeLogStore
+
+    init(store: FolderSpikeBookmarkStore = FolderSpikeBookmarkStore(), log: FolderSpikeLogStore = .shared) {
+        _model = StateObject(wrappedValue: FolderSpikeViewModel(store: store, log: log))
+        self.log = log
+    }
 
     var body: some View {
         ScrollView {
@@ -137,7 +143,7 @@ struct FolderSpikeView: View {
                     .font(.pcBodySemibold)
                     .foregroundStyle(Theme.accent)
                     .disabled(model.isRunning)
-                    Button("Drop bookmark") {
+                    Button("Drop") {
                         model.drop(location)
                     }
                     .font(.pcBodySemibold)
@@ -200,7 +206,7 @@ struct FolderSpikeView: View {
     private var logLink: some View {
         PCCard(padding: 0) {
             NavigationLink {
-                FolderSpikeLogView()
+                FolderSpikeLogView(log: log)
             } label: {
                 HStack {
                     Text("Spike log")
