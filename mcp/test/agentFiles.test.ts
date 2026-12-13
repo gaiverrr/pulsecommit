@@ -146,6 +146,65 @@ describe('agent files at the export root', () => {
     });
   }
 
+  test('daily.csv values and partial equal what get_daily_metrics returns', async () => {
+    const lines = (await fs.readFile(path.join(EXPORT_V1, 'daily.csv'), 'utf8')).split('\r\n').filter((line) => line !== '');
+    const header = (lines[0] as string).split(',');
+    const readme = await fs.readFile(path.join(EXPORT_V1, 'README.md'), 'utf8');
+    const sources = new Map<string, string>();
+    for (const match of readme.matchAll(/^\| `(\w+)` \| [^|]+ \| `metrics\.([a-z0-9_]+\.[a-z0-9_]+)` \|$/gm)) {
+      sources.set(match[1] as string, match[2] as string);
+    }
+    expect(header).toHaveLength(22);
+    expect(sources.size).toBe(19);
+    const metricColumns = header.filter((name) => sources.has(name));
+    expect(header.filter((name) => !sources.has(name))).toEqual(['date', 'partial', 'workouts_min']);
+
+    const h = await connectSource(new LocalSource(EXPORT_V1));
+    const served = new Map<string, Map<string, unknown>>();
+    const partial = new Map<string, unknown>();
+    for (let start = 0; start < metricColumns.length; start += 8) {
+      const names = metricColumns.slice(start, start + 8);
+      const r = await h.call('get_daily_metrics', { metrics: names.map((n) => sources.get(n)), start_date: '2026-05-01', end_date: '2026-05-14' });
+      expect(r.isError).toBe(false);
+      const table = r.json as unknown as { columns: string[]; rows: unknown[][] };
+      for (const row of table.rows) {
+        const date = row[0] as string;
+        const cells = served.get(date) ?? new Map<string, unknown>();
+        names.forEach((name) => cells.set(name, row[table.columns.indexOf(sources.get(name) as string)]));
+        served.set(date, cells);
+        partial.set(date, row[table.columns.indexOf('partial')]);
+      }
+    }
+    await h.close();
+
+    let compared = 0;
+    for (const line of lines.slice(1)) {
+      const cells = line.split(',');
+      const date = cells[0] as string;
+      expect(cells[header.indexOf('partial')], date).toBe(String(partial.get(date)));
+      for (const name of metricColumns) {
+        const cell = cells[header.indexOf(name)] as string;
+        const value = served.get(date)?.get(name);
+        expect(cell === '' ? null : Number(cell), `${date} ${name}`).toEqual(value);
+        compared++;
+      }
+    }
+    expect(compared).toBe(13 * 19);
+  });
+
+  test('index.json entries carry the timezone and latest.json carries partial', async () => {
+    const index = JSON.parse(await fs.readFile(path.join(EXPORT_V1, 'index.json'), 'utf8')) as { days: Record<string, unknown>[] };
+    const latest = JSON.parse(await fs.readFile(path.join(EXPORT_V1, 'latest.json'), 'utf8')) as Record<string, unknown>;
+    const h = await connectSource(new LocalSource(EXPORT_V1));
+    for (const entry of index.days) {
+      const day = (await h.call('get_day', { date: entry.date })).json as { timezone: string; partial: boolean };
+      expect(entry.timezone, String(entry.date)).toBe(day.timezone);
+      expect(entry.partial, String(entry.date)).toBe(day.partial);
+    }
+    await h.close();
+    expect(latest.partial).toBe(true);
+  });
+
   test('pulsecommit://schema names the root files and says they are not read', () => {
     const schema = schemaMarkdown();
     for (const name of ROOT_FILES) expect(schema, name).toContain(name);

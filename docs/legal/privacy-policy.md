@@ -12,7 +12,7 @@ Nothing. The app reads selected Apple Health data on your device and writes it d
 
 Before a Health export, Pulse Commit requires separate affirmative consent for each exact destination. The disclosure identifies the selected categories and the GitHub repository, branch and subdirectory, the Telegram chat and topic, or the webhook URL. A changed destination, category set or disclosure version requires consent again.
 
-GitHub exports contain `summary.json`, `summary.md`, raw `samples/*.json`, workout JSON and route files when available. With Agent files on, each commit also holds `latest.json`, `index.json`, `daily.csv` and `README.md`: the same daily values in one place, for the same repository and categories. Repository collaborators and organization readers can access them; if the repository is public, anyone can. GitHub retains commits under the repository and account settings.
+GitHub exports contain `summary.json`, `summary.md`, raw `samples/*.json`, workout JSON and route files when available. With Agent files on, the export also keeps `latest.json`, `index.json`, `daily.csv` and `README.md` in that folder: the same daily values in one place, for the same repository and categories. Repository collaborators and organization readers can access them; if the repository is public, anyone can. GitHub retains commits under the repository and account settings.
 
 Telegram exports contain a Markdown summary and ZIP attachment. Chat members, bot operators and Telegram may process and retain them. An AI service may also process a message only when you chose an AI-backed bot or chat. Pulse Commit itself has no AI integration.
 

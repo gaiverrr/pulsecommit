@@ -115,25 +115,34 @@ private actor ProtectedDataGate {
     func next() -> Bool { results.isEmpty ? true : results.removeFirst() }
 }
 
-private actor NoticeSink: SinkNoticeReporting {
+private actor NoticeSink: SinkNoticeReporting, RunAwareSink {
     nonisolated let id: String
     private let template: [String]
     private var pending: [String]
     private let failsOnDelivery: Int?
+    private let consentFailure: Bool
     private var deliveries = 0
+    private var announced: [Int] = []
 
-    init(id: String, notices: [String], failsOnDelivery: Int? = nil) {
+    init(id: String, notices: [String], failsOnDelivery: Int? = nil, consentFailure: Bool = false) {
         self.id = id
         self.template = notices
         self.pending = notices
         self.failsOnDelivery = failsOnDelivery
+        self.consentFailure = consentFailure
     }
+
+    func beginRun(dayCount: Int) { announced.append(dayCount) }
+    func announcedDayCounts() -> [Int] { announced }
+    func deliveryCount() -> Int { deliveries }
 
     func refill() { pending = template }
 
     func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
         deliveries += 1
         if deliveries == failsOnDelivery {
+            deliveries -= 1
+            if consentFailure { throw HealthExportAuthorizationError.consentRequired }
             throw GitHubSinkError.httpError(statusCode: 500, body: nil)
         }
         return .success(reference: "sha", url: nil)
@@ -787,6 +796,96 @@ final class OrchestratorTests: XCTestCase {
         XCTAssertEqual(entry.status, .failed)
         XCTAssertEqual(entry.errorMessage, "sink failed: GitHub HTTP 500\nindex.json was replaced.")
         XCTAssertNil(entry.errorKind)
+    }
+
+    func test_consentRevokedBetweenDays_keepsNoticesOfDaysAlreadyCommitted() async throws {
+        let now = iso("2026-04-10T12:00:00Z")
+        let history = try HistoryStore.inMemory()
+        let github = NoticeSink(id: "github", notices: ["daily.csv: 1 row was left out."])
+        let orchestrator = Orchestrator(
+            windowResolver: ExportWindowResolver(timezone: timezone),
+            pipeline: makePipeline(clockDate: now),
+            sinks: [github],
+            historyStore: history,
+            clock: { now },
+            consentRequirements: ["github": requirement("github")],
+            consentVerifier: { _, _ in await github.deliveryCount() == 0 }
+        )
+        let status = await orchestrator.run(ExportRequest(
+            mode: .lastNDays(3),
+            enabledCategoryIds: ["steps"],
+            enabledSinkIds: ["github"]
+        ))
+        XCTAssertEqual(status, .failed)
+        let entry = try XCTUnwrap(try history.recentEntries(limit: 1).first)
+        XCTAssertEqual(entry.errorKind, HistoryErrorKind.consentRequired)
+        XCTAssertTrue(entry.errorMessage?.hasPrefix("Health export consent was revoked during this run.") ?? false)
+        XCTAssertTrue(entry.errorMessage?.hasSuffix("\ndaily.csv: 1 row was left out.") ?? false)
+        let deliveries = await github.deliveryCount()
+        XCTAssertEqual(deliveries, 1)
+    }
+
+    func test_consentErrorFromASink_keepsNoticesOfDaysAlreadyCommitted() async throws {
+        let now = iso("2026-04-10T12:00:00Z")
+        let history = try HistoryStore.inMemory()
+        let github = NoticeSink(id: "github", notices: ["daily.csv: 1 row was left out."], failsOnDelivery: 2, consentFailure: true)
+        let orchestrator = Orchestrator(
+            windowResolver: ExportWindowResolver(timezone: timezone),
+            pipeline: makePipeline(clockDate: now),
+            sinks: [github],
+            historyStore: history,
+            clock: { now }
+        )
+        let status = await orchestrator.run(ExportRequest(
+            mode: .lastNDays(3),
+            enabledCategoryIds: ["steps"],
+            enabledSinkIds: ["github"]
+        ))
+        XCTAssertEqual(status, .failed)
+        let entry = try XCTUnwrap(try history.recentEntries(limit: 1).first)
+        XCTAssertEqual(entry.errorKind, HistoryErrorKind.consentRequired)
+        XCTAssertTrue(entry.errorMessage?.hasSuffix("\ndaily.csv: 1 row was left out.") ?? false)
+    }
+
+    func test_consentInterruptionWithoutNotices_keepsItsText() async throws {
+        let now = iso("2026-04-10T12:00:00Z")
+        let history = try HistoryStore.inMemory()
+        let github = NoticeSink(id: "github", notices: [], failsOnDelivery: 1, consentFailure: true)
+        let orchestrator = Orchestrator(
+            windowResolver: ExportWindowResolver(timezone: timezone),
+            pipeline: makePipeline(clockDate: now),
+            sinks: [github],
+            historyStore: history,
+            clock: { now }
+        )
+        _ = await orchestrator.run(ExportRequest(mode: .lastDayOnly, enabledCategoryIds: ["steps"], enabledSinkIds: ["github"]))
+        XCTAssertEqual(
+            try history.recentEntries(limit: 1).first?.errorMessage,
+            "Health export consent was revoked during this run. Earlier or in-flight payload requests may have reached the destination."
+        )
+    }
+
+    func test_runTellsRunAwareSinksHowManyDaysFollow() async throws {
+        let now = iso("2026-04-10T12:00:00Z")
+        let github = NoticeSink(id: "github", notices: [])
+        let plain = RecordingSink(id: "telegram")
+        let orchestrator = Orchestrator(
+            windowResolver: ExportWindowResolver(timezone: timezone),
+            pipeline: makePipeline(clockDate: now),
+            sinks: [github, plain],
+            historyStore: try HistoryStore.inMemory(),
+            clock: { now }
+        )
+        let status = await orchestrator.run(ExportRequest(
+            mode: .lastNDays(3),
+            enabledCategoryIds: ["steps"],
+            enabledSinkIds: ["github", "telegram"]
+        ))
+        XCTAssertEqual(status, .success)
+        let announced = await github.announcedDayCounts()
+        let deliveries = await github.deliveryCount()
+        XCTAssertGreaterThan(deliveries, 1)
+        XCTAssertEqual(announced, [deliveries])
     }
 
     func test_successfulRun_withoutNotices_recordsNoMessage() async throws {

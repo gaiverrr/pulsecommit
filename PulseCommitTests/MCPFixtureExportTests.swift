@@ -159,7 +159,27 @@ final class MCPFixtureExportTests: XCTestCase {
         XCTAssertEqual(latest["summary"] as? NSDictionary, summary)
 
         let readme = try XCTUnwrap(tree[AgentFileName.readme].map { String(decoding: $0, as: UTF8.self) })
-        XCTAssertTrue(readme.contains("2026-05-01 to 2026-05-14"))
+        XCTAssertTrue(readme.contains("Day folders: 13, first 2026-05-01, last 2026-05-14. Listed in index.json: 13, in daily.csv: 13."))
+        XCTAssertEqual(latest["partial"] as? Bool, true)
+        XCTAssertEqual(entries.first?["timezone"] as? String, "Europe/Berlin")
+        XCTAssertEqual(entries.first { $0["date"] as? String == "2026-05-12" }?["timezone"] as? String, "America/New_York")
+    }
+
+    func test_agentFilesRebuiltFromCommittedSummariesEqualTheGeneratedOnes() async throws {
+        let tree = try await MCPFixture.generate()
+        let summaries = tree.filter { $0.key.hasSuffix("/summary.json") }
+        XCTAssertEqual(summaries.count, 13)
+        let records = try summaries.keys.sorted().map { try AgentDayRecord(summaryJSON: try XCTUnwrap(tree[$0])) }
+        let rebuilt = AgentFilesBuilder().build(records: records, state: AgentFilesState())
+        XCTAssertEqual(rebuilt.files.map(\.path).sorted(), ["README.md", "daily.csv", "index.json", "latest.json"])
+        for file in rebuilt.files where file.path != AgentFileName.index {
+            XCTAssertEqual(file.data, tree[file.path], file.path)
+        }
+        let index = try XCTUnwrap(rebuilt.files.first { $0.path == AgentFileName.index }?.data)
+        XCTAssertEqual(
+            String(decoding: index, as: UTF8.self).components(separatedBy: "\n").filter { $0.hasPrefix("    {") },
+            String(decoding: try XCTUnwrap(tree[AgentFileName.index]), as: UTF8.self).components(separatedBy: "\n").filter { $0.hasPrefix("    {") }
+        )
     }
 
     func test_staleFixtureSharesItsExportDayBytes() throws {

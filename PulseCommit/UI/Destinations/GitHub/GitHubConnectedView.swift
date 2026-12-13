@@ -248,7 +248,7 @@ struct GitHubConnectedView: View {
                         PCToggle(title: "Agent files", isOn: $viewModel.agentFilesEnabled)
                             .font(.pcBody)
                             .foregroundStyle(Theme.text)
-                        Text("Adds latest.json, index.json, daily.csv and README.md next to the day folders, in the same commit. A README.md you wrote yourself is left unchanged.")
+                        Text("Adds latest.json, index.json, daily.csv and README.md next to the day folders. index.json and daily.csv list only days exported with this on; export a range again to add older days. If that folder already has other files with these names, the export stops and says which one. A README you wrote is left unchanged. Turning this off leaves the files as they are.")
                             .font(.pcBodySmall)
                             .foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)

@@ -233,6 +233,9 @@ extension AppContainer {
                     credentialProvider: githubProvider,
                     session: EphemeralAPISession.make(),
                     agentFiles: container.preferences.githubAgentFilesEnabled,
+                    agentFilesPending: container.preferences.agentFilesPendingStore(
+                        owner: githubOwner, repo: githubRepo, branch: githubBranch, subdir: githubSubdir
+                    ),
                     authorizePayload: { await verifier(requirement, categoryIDsAtFactory) }
                 ))
             }

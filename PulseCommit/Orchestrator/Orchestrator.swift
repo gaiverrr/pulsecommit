@@ -87,10 +87,6 @@ actor Orchestrator {
         sinks.map(\.id)
     }
 
-    func sink(id: String) -> (any Sink)? {
-        sinks.first { $0.id == id }
-    }
-
     func missingConsentScopes(for request: ExportRequest) async -> [HealthExportConsentScope] {
         var missing: [HealthExportConsentScope] = []
         for sinkID in request.enabledSinkIds.sorted() {
@@ -377,6 +373,10 @@ actor Orchestrator {
         let totalDays = deliverableDays.count
         await progress?(.serializing(day: 0, totalDays: totalDays))
 
+        for sink in activeSinks {
+            await (sink as? any RunAwareSink)?.beginRun(dayCount: totalDays)
+        }
+
         var sinkResults: [String: SinkResult] = [:]
         var completedDayKeys: [String] = []
         do {
@@ -384,7 +384,8 @@ actor Orchestrator {
                 if await consentIsValid(for: request) == false {
                     return await recordInterruptedByConsent(
                         request: request, startedAt: startedAt,
-                        deliveredDays: Array(dayKeys.prefix(dayIndex))
+                        deliveredDays: Array(dayKeys.prefix(dayIndex)),
+                        notices: await drainNotices(from: activeSinks)
                     )
                 }
                 try await withThrowingTaskGroup(of: (String, SinkResult).self) { group in
@@ -438,7 +439,8 @@ actor Orchestrator {
             if error is HealthExportAuthorizationError {
                 return await recordInterruptedByConsent(
                     request: request, startedAt: startedAt,
-                    deliveredDays: completedDayKeys
+                    deliveredDays: completedDayKeys,
+                    notices: await drainNotices(from: activeSinks)
                 )
             }
             let kind: String? = (error as? GitHubAuthError) == .sessionExpired
@@ -678,15 +680,17 @@ actor Orchestrator {
     private func recordInterruptedByConsent(
         request: ExportRequest,
         startedAt: Date,
-        deliveredDays: [String]
+        deliveredDays: [String],
+        notices: [String]
     ) async -> HistoryEntry.Status {
-        await record(
+        let text = "Health export consent was revoked during this run. Earlier or in-flight payload requests may have reached the destination."
+        return await record(
             startedAt: startedAt,
             finishedAt: clock(),
             status: .failed,
             sinkIds: Array(request.enabledSinkIds),
             daysCovered: deliveredDays,
-            errorMessage: "Health export consent was revoked during this run. Earlier or in-flight payload requests may have reached the destination.",
+            errorMessage: ([text] + notices).joined(separator: "\n"),
             errorKind: HistoryErrorKind.consentRequired
         )
     }

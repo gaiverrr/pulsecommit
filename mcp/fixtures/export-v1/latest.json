@@ -1,6 +1,7 @@
 {
   "date" : "2026-05-14",
   "generated_at" : "2026-05-14T16:30:00Z",
+  "partial" : true,
   "path" : "2026-05-14/summary.json",
   "schema_version" : "1.0",
   "summary" : {
@@ -162,10 +163,10 @@
     ],
     "timezone" : "Europe/Berlin",
     "unavailable_categories" : [
-
+  
     ],
     "workouts" : [
-
+  
     ]
   }
 }

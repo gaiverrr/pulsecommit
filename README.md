@@ -128,18 +128,20 @@ An excerpt from `summary.json`:
 
 ### Agent files (GitHub)
 
-With **Agent files** on (Destinations → GitHub), every commit also writes four files next to the day folders, in the same commit as the day:
+With **Agent files** on (Destinations → GitHub), an export also keeps up to four files next to the day folders:
 
 ```
-latest.json    newest exported day: schema_version, date, path, generated_at, summary
-index.json     schema_version, generated_at, days[]: date, partial, categories, workouts
-daily.csv      one row per day, sorted by date
-README.md      layout, units and reading rules, with the date span
+latest.json    newest day exported with Agent files on: schema_version, date, partial, path, generated_at, summary
+index.json     schema_version, generated_at, days[]: date, timezone, partial, categories, workouts
+daily.csv      one row per listed day, sorted by date
+README.md      what to read first, layout, units and reading rules, with day counts
 ```
 
-An agent or a spreadsheet reads one file instead of walking the tree. The setting is on for new installs and off after an update until you turn it on. It adds no data: the same destination, the same categories, values already in `summary.json`. Telegram and the webhook are unchanged.
+An agent or a spreadsheet reads one file instead of walking the tree. The setting is on for new installs and off after an update until you turn it on. It adds no data: the same destination, the same categories, values already in `summary.json`. Telegram and the webhook are unchanged. Turning it off leaves the files as they are; they are then out of date.
 
-`daily.csv` is RFC 4180 (CRLF line breaks, comma separated), `.` decimal separator, units in the column names. An empty cell is missing data, never 0.
+A one-day export writes them in the day's commit. A multi-day export writes them once, in the commit of its last day, and every 30 days in a longer run. If such a run stops early, the next export with the setting on adds the missing days from the `summary.json` files already in the repository.
+
+`daily.csv` is RFC 4180 (CRLF line breaks, comma separated), `.` decimal separator, units in the column names. An empty cell is missing data, never 0. The column set is fixed; later versions only add columns at the end.
 
 | Column | Unit | From `summary.json` |
 |---|---|---|
@@ -148,9 +150,11 @@ An agent or a spreadsheet reads one file instead of walking the tree. The settin
 | `steps_count` | count | `metrics.steps.total` |
 | `active_energy_kcal` | kcal | `metrics.active_energy.total` |
 | `resting_energy_kcal` | kcal | `metrics.basal_energy.total` |
-| `distance_km` | km | `metrics.distance_walking_running.total` |
+| `energy_intake_kcal` | kcal | `metrics.nutrition.energy_kcal` |
+| `walk_run_distance_km` | km | `metrics.distance_walking_running.total` |
 | `exercise_min` | min | `metrics.activity_rings.exercise_minutes` |
-| `stand_hours` | h | `metrics.activity_rings.stand_hours` |
+| `stand_time_h` | h | `metrics.activity_rings.stand_hours` |
+| `daylight_min` | min | `metrics.time_in_daylight.total` |
 | `sleep_min` | min | `metrics.sleep.duration_minutes` |
 | `sleep_deep_min` | min | `metrics.sleep.stage_deep` |
 | `sleep_core_min` | min | `metrics.sleep.stage_core` |
@@ -166,13 +170,17 @@ An agent or a spreadsheet reads one file instead of walking the tree. The settin
 
 Rules:
 
-- `index.json` and `daily.csv` are merged, not appended: the app reads the current files from the repository, replaces the rows for the exported days, keeps the rest and sorts by date. Exporting the same day again with the same data gives the same bytes.
-- They list the days exported while Agent files was on. Days exported before that have a folder but no row until you export them again (Home → period, or the Backfill Range shortcut).
-- `latest.json` never moves backwards: exporting an older day leaves it alone.
+- `index.json` and `daily.csv` are merged, not appended: the app reads the current files from the repository, replaces the rows for the exported days, keeps the rest byte for byte and sorts by date. Exporting a day again gives the same `daily.csv` row, apart from `partial`; `generated_at` in `index.json` and `latest.json` is the time of the export.
+- They list the days exported while Agent files was on. Days exported before that have a folder but no row until you export them again (Home → period, or the Backfill Range shortcut). The README in the export shows both counts.
+- `latest.json` never moves backwards: exporting an older day leaves it alone. If it names a day older than the newest day folder (the setting was off for a while) and you export an older day, it is removed until the newest day is exported again.
+- `walk_run_distance_km` is walking and running only. `stand_time_h` is minutes of standing divided by 60, not the Stand ring's hour count. `sleep_min` is time asleep; `sleep_awake_min` is not included.
 - `vo2_max_ml_per_kg_min` and `weight_kg` are measurements taken that day. The carried-forward VO2 max and the baselines stay in `summary.json`.
-- `workouts_count` and `workouts_min` are empty on a day without workouts.
-- An `index.json` or `daily.csv` that the app cannot read as its own (other columns, other JSON) is replaced, and History shows a note on that run. A `README.md` in the export folder that Pulse Commit did not write is left unchanged; set a subdir if you want both.
-- If the files cannot be read from GitHub or built, the run fails before the commit.
+- `workouts_count` and `workouts_min` are empty, and `workouts` in `index.json` is 0, on a day without workouts and on a day when Workouts was off or unreadable. The export cannot tell these apart.
+- Nothing of yours is replaced. If the export folder already has an `index.json`, `daily.csv` or `latest.json` that Pulse Commit did not write (also under another letter case), or one with another major `schema_version`, the export stops before the commit and History names the file. Move or rename it, set a subdir, or turn Agent files off. A `README` you wrote, under any extension, is left unchanged and Pulse Commit then writes no README of its own.
+- A file written by a newer 1.x version is kept: extra columns and extra keys of other days survive, and `schema_version` is never lowered. Rows or entries without a valid date are left out, and History shows a note on that run.
+- Spreadsheets: with a decimal-comma system locale, import with locale English (United States) and delimiter comma. Do not save `daily.csv` back from a spreadsheet: with reformatted dates the export stops until the file is moved.
+- If the files cannot be read from GitHub, the day is not committed. Turning Agent files off exports without them.
+- Upload size: `index.json` is about 315 bytes and `daily.csv` about 80 bytes per listed day with all categories on, sent whole (base64, so a third more) each time they are written. With three years of history that is about 580 KB per export, one-day or multi-day.
 
 The `mcp/` server does not read these files. Design notes: [docs/specs/2026-12-13-agent-files.md](docs/specs/2026-12-13-agent-files.md).
 

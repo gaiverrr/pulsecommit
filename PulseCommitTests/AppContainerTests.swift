@@ -335,12 +335,17 @@ final class AppContainerTests: XCTestCase {
         )
 
         preferences.githubAgentFilesEnabled = true
-        let on = await container.orchestratorFactory().sink(id: "github") as? GitHubSink
+        let on = Self.githubSink(in: await container.orchestratorFactory())
         XCTAssertEqual(on?.writesAgentFiles, true)
 
         preferences.githubAgentFilesEnabled = false
-        let off = await container.orchestratorFactory().sink(id: "github") as? GitHubSink
+        let off = Self.githubSink(in: await container.orchestratorFactory())
         XCTAssertEqual(off?.writesAgentFiles, false)
+    }
+
+    private static func githubSink(in orchestrator: Orchestrator) -> GitHubSink? {
+        let sinks = Mirror(reflecting: orchestrator).children.first { $0.label == "sinks" }?.value as? [any Sink]
+        return sinks?.compactMap { $0 as? GitHubSink }.first
     }
 
     func test_orchestratorFactory_withGitHubAndTelegram_addsBothSinks() async throws {

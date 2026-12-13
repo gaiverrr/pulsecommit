@@ -192,6 +192,7 @@ final class PreferencesStore {
         ] {
             defaults.removeObject(forKey: key)
         }
+        AgentFilesPendingDefaults.clearAll(in: defaults)
         consentStore?.reset()
         automaticWorkoutConsentStore?.invalidate()
         automaticWorkoutConfigurationChanged?()
@@ -258,6 +259,10 @@ final class PreferencesStore {
             return defaults.bool(forKey: Key.githubAgentFilesEnabled)
         }
         set { defaults.set(newValue, forKey: Key.githubAgentFilesEnabled) }
+    }
+
+    func agentFilesPendingStore(owner: String, repo: String, branch: String, subdir: String) -> AgentFilesPendingDefaults {
+        AgentFilesPendingDefaults(defaults: defaults, owner: owner, repo: repo, branch: branch, subdir: subdir)
     }
 
     private func seedAgentFilesForNewInstall() {

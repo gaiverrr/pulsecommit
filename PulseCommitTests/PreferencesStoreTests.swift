@@ -81,6 +81,30 @@ final class PreferencesStoreTests: XCTestCase {
         XCTAssertTrue(consent.hasCurrentConsent(for: scope))
     }
 
+    func test_agentFilesPendingDays_areBoundToTheDestinationAndClearedByReset() async {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        let main = store.agentFilesPendingStore(owner: "o", repo: "r", branch: "main", subdir: "")
+        let other = store.agentFilesPendingStore(owner: "o", repo: "r", branch: "main", subdir: "health")
+
+        await main.setPendingDays(["2026-05-12", "2026-05-13"])
+        let again = await PreferencesStore(defaults: defaults)
+            .agentFilesPendingStore(owner: "o", repo: "r", branch: "main", subdir: "")
+            .pendingDays()
+        XCTAssertEqual(again, ["2026-05-12", "2026-05-13"])
+        let elsewhere = await other.pendingDays()
+        XCTAssertEqual(elsewhere, [])
+
+        await other.setPendingDays(["2026-05-01"])
+        await main.setPendingDays([])
+        let cleared = await main.pendingDays()
+        XCTAssertEqual(cleared, [])
+
+        store.reset()
+        let afterReset = await other.pendingDays()
+        XCTAssertEqual(afterReset, [])
+    }
+
     func test_agentFiles_resetReturnsToTheNewInstallDefault() {
         let defaults = makeDefaults()
         let store = PreferencesStore(defaults: defaults)
