@@ -144,11 +144,13 @@ export class PulseState extends DurableObject<Env> {
     }
     if (retryAt > 0) return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now) / SECOND)) };
     const row = this.sql.exec<{ id: number }>('INSERT INTO login_attempts (ip, at) VALUES (?, ?) RETURNING id', ip, now).one();
+    await this.scheduleAlarm();
     return { allowed: true, id: row.id };
   }
 
   async clearLogin(id: number): Promise<void> {
     this.sql.exec('DELETE FROM login_attempts WHERE id = ?', id);
+    await this.scheduleAlarm();
   }
 
   async cacheGet(shas: string[]): Promise<Record<string, string>> {
@@ -174,6 +176,7 @@ export class PulseState extends DurableObject<Env> {
         total -= row.bytes;
       }
     }
+    await this.scheduleAlarm();
     return true;
   }
 
@@ -262,6 +265,7 @@ export class PulseState extends DurableObject<Env> {
         now,
       );
     }
+    await this.scheduleAlarm();
     logEvent({ event: 'subscribe', result: current ? 'refreshed' : 'created' });
     return { ok: true, result: { id, refreshBefore: iso(expiresAt), cursor: null, truncated: false } };
   }
@@ -275,6 +279,7 @@ export class PulseState extends DurableObject<Env> {
     if (!isRecord(delivery) || typeof delivery.url !== 'string') return failure(ERROR_INVALID_PARAMS, 'delivery.url must be a string');
     const checked = checkCallbackUrl(delivery.url);
     if (checked.ok) this.removeSubscription(subscriptionId(principal, checked.href, params.name, args));
+    await this.scheduleAlarm();
     logEvent({ event: 'unsubscribe', result: 'ok' });
     return { ok: true, result: {} };
   }
@@ -479,6 +484,19 @@ export class PulseState extends DurableObject<Env> {
     if (window !== undefined) times.push(window);
     const retry = this.sql.exec<{ next: number | null }>("SELECT MIN(next_attempt_at) AS next FROM deliveries WHERE status = 'pending'").one().next;
     if (retry !== null) times.push(retry);
+    const expiries: [string, number][] = [
+      ['SELECT MIN(stored_at) AS t FROM blob_cache', CACHE_TTL_MS],
+      ['SELECT MIN(at) AS t FROM login_attempts', LOGIN_GLOBAL_WINDOW_MS],
+      ['SELECT MIN(expires_at) AS t FROM subscriptions', 0],
+      ['SELECT MIN(previous_secret_until) AS t FROM subscriptions', 0],
+      ['SELECT MIN(verified_at) AS t FROM verified_callbacks', VERIFICATION_TTL_MS],
+      ['SELECT MIN(received_at) AS t FROM ingest_keys', IDEMPOTENCY_TTL_MS],
+      ["SELECT MIN(updated_at) AS t FROM deliveries WHERE status != 'pending'", LEDGER_TTL_MS],
+    ];
+    for (const [query, ttl] of expiries) {
+      const oldest = this.sql.exec<{ t: number | null }>(query).one().t;
+      if (oldest !== null) times.push(oldest + ttl);
+    }
     if (times.length === 0) {
       await this.ctx.storage.deleteAlarm();
       return;

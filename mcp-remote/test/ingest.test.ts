@@ -49,7 +49,7 @@ describe('POST /ingest', () => {
     const response = await ingest({ schema_version: '1.0', event_type: 'test', sent_at: '2026-05-14T21:00:00Z', app_version: '1.1.0', message: 'Test request' });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, test: true });
-    expect(await fireAlarm()).toBe(false);
+    await fireAlarm();
     const stored = JSON.parse(await dumpState());
     expect(stored.ingest_keys).toEqual([]);
     expect(stored.pending_dates).toEqual([]);
@@ -69,7 +69,7 @@ describe('POST /ingest', () => {
     expect(repeat.status).toBe(200);
     expect(await repeat.json()).toEqual({ ok: true, duplicate: true });
     harness.clock.now += 31_000;
-    expect(await fireAlarm()).toBe(false);
+    await fireAlarm();
     expect(seen.events).toHaveLength(1);
   });
 

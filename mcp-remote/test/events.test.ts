@@ -347,7 +347,7 @@ describe('delivery', () => {
     expect(new TextEncoder().encode(call.body).byteLength).toBeLessThan(256 * 1024);
 
     expect(await state().listDeliveries()).toEqual([{ eventId: event.eventId, subscriptionId: result.id, status: 'delivered', attempts: 1, lastResult: 'delivered' }]);
-    expect(await fireAlarm()).toBe(false);
+    await fireAlarm();
     expect(seen.events).toHaveLength(1);
   });
 
@@ -432,7 +432,9 @@ describe('delivery', () => {
     expect(retry.headers['webhook-signature']).not.toBe(first.headers['webhook-signature']);
     expect(verifies(SECRET_A, retry)).toBe(true);
     expect((await state().listDeliveries())[0]).toMatchObject({ status: 'delivered', attempts: 2 });
-    expect(await fireAlarm()).toBe(false);
+    harness.clock.now += DAY;
+    await fireAlarm();
+    expect(seen.events).toHaveLength(2);
   });
 
   test('gives up after 3 retries with growing delays', async () => {
@@ -455,7 +457,7 @@ describe('delivery', () => {
     expect(new Set(seen.events.map((call) => call.headers['webhook-id'])).size).toBe(1);
     expect((await state().listDeliveries())[0]).toMatchObject({ status: 'failed', attempts: 4, lastResult: 'http_500' });
     harness.clock.now += DAY;
-    expect(await fireAlarm()).toBe(false);
+    await fireAlarm();
     expect(seen.events).toHaveLength(4);
     expect(await state().listSubscriptions()).toHaveLength(1);
   });
@@ -490,7 +492,7 @@ describe('delivery', () => {
     expect(seen.events).toHaveLength(1);
     expect(await state().listSubscriptions()).toEqual([]);
     harness.clock.now += DAY;
-    expect(await fireAlarm()).toBe(false);
+    await fireAlarm();
     await exportDays(['2026-05-15']);
     harness.clock.now += 31_000;
     await fireAlarm();
@@ -506,7 +508,7 @@ describe('delivery', () => {
     harness.clock.now += 31_000;
     await fireAlarm();
     harness.clock.now += DAY;
-    expect(await fireAlarm()).toBe(false);
+    await fireAlarm();
     expect(seen.events).toHaveLength(1);
     expect((await state().listDeliveries())[0]).toMatchObject({ status: 'failed', attempts: 1, lastResult: 'http_413' });
     expect(await state().listSubscriptions()).toHaveLength(1);
@@ -632,5 +634,57 @@ describe('subscription lifecycle', () => {
     await rpc(token, 'events/subscribe', subscribeParams());
     await rpc(token, 'events/subscribe', subscribeParams());
     expect(await state().listSubscriptions()).toMatchObject([{ hasPreviousSecret: false }]);
+  });
+});
+
+describe('retention without any traffic', () => {
+  test('the alarm alone removes expired subscriptions, secrets, login records, keys, ledger rows and cached files', async () => {
+    const seen = subscriber();
+    const token = await obtainToken();
+    await rpc(token, 'events/subscribe', subscribeParams({ ttlMs: 2 * HOUR }));
+    await rpc(token, 'events/subscribe', subscribeParams({ ttlMs: 2 * HOUR }, { secret: SECRET_B }));
+    await state().reserveLogin('203.0.113.77');
+    await state().cachePut('c'.repeat(40), '{"content":"c3ludGhldGlj"}');
+    await exportDays(['2026-05-14']);
+    harness.clock.now += 31_000;
+    await fireAlarm();
+    expect(seen.events).toHaveLength(1);
+
+    const filled = JSON.parse(await dumpState());
+    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'deliveries', 'login_attempts', 'blob_cache']) {
+      expect(filled[table]).toHaveLength(1);
+    }
+    expect(filled.subscriptions[0].previous_secret).not.toBeNull();
+
+    harness.clock.now += 11 * 60_000;
+    expect(await fireAlarm()).toBe(true);
+    expect(JSON.parse(await dumpState()).subscriptions[0].previous_secret).toBeNull();
+
+    harness.clock.now += HOUR;
+    expect(await fireAlarm()).toBe(true);
+    expect(JSON.parse(await dumpState()).login_attempts).toEqual([]);
+
+    harness.clock.now += HOUR;
+    expect(await fireAlarm()).toBe(true);
+    expect(JSON.parse(await dumpState()).subscriptions).toEqual([]);
+
+    harness.clock.now += DAY;
+    expect(await fireAlarm()).toBe(true);
+    expect(JSON.parse(await dumpState()).verified_callbacks).toEqual([]);
+
+    harness.clock.now += 7 * DAY;
+    expect(await fireAlarm()).toBe(true);
+    const week = JSON.parse(await dumpState());
+    expect(week.ingest_keys).toEqual([]);
+    expect(week.deliveries).toEqual([]);
+    expect(week.blob_cache).toHaveLength(1);
+
+    harness.clock.now += 23 * DAY;
+    expect(await fireAlarm()).toBe(true);
+    const empty = JSON.parse(await dumpState());
+    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'pending_dates', 'deliveries', 'login_attempts', 'blob_cache']) {
+      expect(empty[table]).toEqual([]);
+    }
+    expect(await fireAlarm()).toBe(false);
   });
 });

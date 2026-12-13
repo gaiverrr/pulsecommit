@@ -1,4 +1,10 @@
-import { AuthorizationError, CimdFetchError, type ConsentDescription } from '@cloudflare/workers-oauth-provider';
+import {
+  AuthorizationError,
+  authorizationErrorRedirect,
+  type AuthRequest,
+  CimdFetchError,
+  type ConsentDescription,
+} from '@cloudflare/workers-oauth-provider';
 import { type Env, OWNER, stateStub } from './env.js';
 import { ownerConfigured, verifyPassphrase } from './passphrase.js';
 import { logEvent } from './runtime.js';
@@ -80,10 +86,17 @@ async function readForm(request: Request): Promise<URLSearchParams | undefined> 
   return new URLSearchParams(text);
 }
 
+function pkceMissing(parsed: AuthRequest): Response | undefined {
+  if (parsed.codeChallenge && parsed.codeChallengeMethod === 'S256') return undefined;
+  return Response.redirect(authorizationErrorRedirect(parsed, 'invalid_request', 'PKCE with the S256 method is required.'), 302);
+}
+
 async function authorize(request: Request, env: Env): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER;
   if (request.method === 'GET') {
     const parsed = await oauth.parseAuthRequest(request);
+    const refused = pkceMissing(parsed);
+    if (refused) return refused;
     if (!ownerConfigured(env.OWNER_PASSPHRASE_HASH)) {
       return messagePage(503, 'Not configured', 'The owner passphrase is not set on this server, so nothing can be authorized.');
     }
@@ -104,6 +117,8 @@ async function authorize(request: Request, env: Env): Promise<Response> {
     return messagePage(503, 'Not configured', 'The owner passphrase is not set on this server, so nothing can be authorized.');
   }
   const parsed = await oauth.parseAuthRequest(request);
+  const refused = pkceMissing(parsed);
+  if (refused) return refused;
   const state = stateStub(env);
   const reservation = await state.reserveLogin(clientIp(request));
   if (!reservation.allowed) {

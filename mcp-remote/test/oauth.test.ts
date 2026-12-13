@@ -168,6 +168,20 @@ describe('authorization code flow', () => {
     }
   });
 
+  test('a confidential client must use PKCE too', async () => {
+    const client = await registerClient({ token_endpoint_auth_method: 'client_secret_post' });
+    expect(client.client_secret).toBeTruthy();
+    const url = new URL(authorizeUrl(client.client_id, 'x'));
+    url.searchParams.delete('code_challenge');
+    url.searchParams.delete('code_challenge_method');
+    const page = await openConsent(url.href);
+    expect(page.response.status).toBe(302);
+    expect(page.handle).toBe('');
+    const redirect = new URL(page.response.headers.get('Location') as string);
+    expect(redirect.searchParams.get('error')).toBe('invalid_request');
+    expect(redirect.searchParams.get('code')).toBeNull();
+  });
+
   test('http redirect URIs are refused except on loopback', async () => {
     const remote = await app(
       new Request(`${ORIGIN}/register`, {

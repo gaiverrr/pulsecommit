@@ -2,7 +2,7 @@
 
 A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends a `day.exported` [MCP Event](https://developers.openai.com/plugins/build/mcp-events) when the Pulse Commit app finishes an export. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 143 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
+Status: 145 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
 
 ```
 Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported)
@@ -21,7 +21,7 @@ Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.expor
 | `POST /ingest` | Target for the app's Webhook destination. Needs the ingest token. |
 | `GET /`, `GET /healthz` | One plain-text line each. No data. |
 
-Without a valid token `/mcp` answers `401` with `WWW-Authenticate: Bearer resource_metadata="..."`. There is no mode without authentication and no debug bypass.
+Every client must use PKCE with S256, including clients that register with a secret. Without a valid token `/mcp` answers `401` with `WWW-Authenticate: Bearer resource_metadata="..."`. There is no mode without authentication and no debug bypass.
 
 ## Data source
 
@@ -34,7 +34,7 @@ Without a valid token `/mcp` answers `401` with `WWW-Authenticate: Bearer resour
 The Cloudflare free plan allows 50 subrequests per invocation, and one GitHub API read is one subrequest. A cold `get_daily_metrics` over 90 days needs about 91 reads. The Worker handles this in three steps:
 
 1. Every blob it reads is stored in the Durable Object, keyed by its Git SHA. A SHA never changes content, so a cached blob is never requested again.
-2. Each tool call may make at most `SUBREQUEST_BUDGET` GitHub requests (default 40, maximum 900).
+2. Each tool call may make at most `SUBREQUEST_BUDGET` GitHub requests (default 40, maximum 900). The budget counts requests to `api.github.com` only. Calls to the Durable Object and to KV fall under Cloudflare's separate limit of 1,000 internal subrequests per invocation; cache lookups are batched to stay far below it.
 3. When the budget runs out, the tool returns error code `read_budget_exhausted` with the hint to repeat the same call. The repeat starts from the cache, so a 90-day range completes on the third call and costs 1 request per call after that.
 
 The repository tree is read from GitHub on every tool call and is never cached between calls, so a day committed a second ago is visible in the next call. On a paid plan set `SUBREQUEST_BUDGET` higher.
@@ -159,7 +159,7 @@ Error code `-32015` follows the OpenAI page. The draft MCP Events specification 
 
 ## Privacy
 
-What the Worker stores, where and for how long:
+What the Worker stores, where and for how long. Expired rows are deleted by a Durable Object alarm that is scheduled for the earliest expiry, so deletion does not depend on new traffic:
 
 | Data | Where | Kept |
 | --- | --- | --- |
@@ -193,7 +193,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 ## Limits to know about
 
 - Single owner. Everyone who knows the passphrase gets the same access.
-- The passphrase hash uses PBKDF2-SHA256 with 100 000 iterations, the ceiling Cloudflare documents for PBKDF2 in the Workers runtime. That is below current general guidance for PBKDF2, which is why `--generate` produces a 32-character random passphrase and why failed attempts are rate limited.
+- The passphrase hash uses PBKDF2-SHA256 with 100 000 iterations. That is below current general guidance for PBKDF2. The count is kept low because of the CPU limit below and because higher counts have been reported to be refused by the production Workers runtime; Cloudflare's Web Crypto page does not state a limit, and this was not tested on a deployed Worker. To compensate, `--generate` produces a 32-character random passphrase and failed attempts are rate limited.
 - Callback addresses are checked as written in the URL. A Worker cannot resolve a hostname and pin the connection to the checked address, so a hostname that resolves to a private address is not caught by this check. Requests leave from Cloudflare's network over the public internet, not from a private network of yours, and the `global_fetch_strictly_public` flag stops requests to this account's own zones from skipping the public route.
 - Client ID Metadata Documents are off. Clients register through `/register`.
 - The free plan allows 10 ms of CPU time per invocation. Checking the passphrase (PBKDF2) and parsing a long date range both use CPU, and neither has been measured on a deployed Worker. If Cloudflare ends an invocation for CPU time, the request fails with a Cloudflare error page; a paid plan raises the limit.
@@ -216,7 +216,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 143 tests
+npm test              # vitest inside workerd, 145 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 
