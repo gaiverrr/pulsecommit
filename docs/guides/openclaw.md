@@ -33,6 +33,8 @@ Sources: [Inbound webhooks](https://docs.openclaw.ai/automation/cron-jobs/webhoo
    ```
 
    `enabled`, `token`, `path`, `mappings`, `match.path`, `action`, `name` and `messageTemplate` are documented keys. Templates use `{{payload.field}}`, and `messageTemplate` must render non-empty. Custom mappings run before presets and the first match wins. The mapping above is assembled from the documented field list, not copied from a documented example.
+
+   Finished workout events (1.2.0, off by default) arrive at the same URL with `event_type: "workout"`, `workout` and `workout_text`, and no `summary_markdown`. The template above then runs without a summary. Leave "Send finished workouts" off with this mapping, or put a receiver in front that branches on `event_type` and forwards `workout_text`. A mapping that handles both events is not tested here.
 3. The hook URL is `<your gateway address>/hooks/pulse-commit`. In Pulse Commit, open Destinations, Webhook, and enter that URL.
 4. Put the same token in the app. OpenClaw accepts `Authorization: Bearer <token>` (recommended) or `x-openclaw-token: <token>`. The query string `?token=...` is rejected. The app sends the Bearer header by default.
 5. The URL must be HTTPS with a publicly trusted certificate, because the app refuses plain HTTP and local network hosts ([spec, Transport](../specs/2026-11-26-webhook-destination.md)). How you expose the gateway (reverse proxy, tunnel) is up to you and not covered here.
