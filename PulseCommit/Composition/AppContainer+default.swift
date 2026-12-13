@@ -121,22 +121,28 @@ extension AppContainer {
         )
         return container
     }
+    @MainActor static func defaultSnapshotPipeline(
+        container: AppContainer,
+        timezone: TimeZone
+    ) -> SnapshotPipeline {
+        let deviceName = UIDevice.current.name
+        let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
+        return SnapshotPipeline(
+            registry: DefaultRegistryFactory.make(store: container.healthStore, timezone: timezone,
+                zoneConfiguration: container.preferences.heartRateZoneConfiguration),
+            timezone: timezone,
+            deviceName: deviceName,
+            appVersion: appVersion
+        )
+    }
+
     @MainActor static func defaultOrchestratorFactory(
         runGate: ExportRunGate,
         healthStore: HealthStoreClient
     ) -> @MainActor (AppContainer) async -> Orchestrator {
         return { container in
             let tz = TimeZone.current
-            let deviceName = UIDevice.current.name
-            let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
-
-            let pipeline = SnapshotPipeline(
-                registry: DefaultRegistryFactory.make(store: container.healthStore, timezone: tz,
-                    zoneConfiguration: container.preferences.heartRateZoneConfiguration),
-                timezone: tz,
-                deviceName: deviceName,
-                appVersion: appVersion
-            )
+            let pipeline = defaultSnapshotPipeline(container: container, timezone: tz)
             let historyChecker = HealthHistoryCoverageChecker(
                 provider: healthStore,
                 timezone: tz

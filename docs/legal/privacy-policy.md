@@ -2,7 +2,7 @@
 
 Pulse Commit has no servers. No developer collects, stores, or sees your data.
 
-Last updated: 2026-11-27.
+Last updated: 2026-12-13.
 
 ## What we collect
 
@@ -21,6 +21,8 @@ Webhook exports send one HTTPS POST per exported day to the URL you enter, with 
 If you separately opt in to automatic finished-workout messages, Pulse Commit checks Apple Health for workouts saved during the last 72 hours after that opt-in time. It sends one text-only Telegram message per workout to the exact bot, chat and optional topic shown in the disclosure. The message can contain workout type, local start and end time with timezone, recorded duration, elapsed and moving time, and available distance, energy, pace or speed, average and maximum heart rate (from the workout, or from heart-rate readings recorded during it when the workout has none), laps and segments. It does not include route or GPS points, raw heart-rate samples, custom heart-rate zones, full-day totals, ZIP files or JSON. Delivery can be delayed while the iPhone is locked, offline or not given background time.
 
 Automatic delivery keeps only local delivery metadata: workout UUID, workout end time, destination/consent fingerprint, attempt count, timestamps, delivery state and Telegram message ID when confirmed. It does not store a Health payload in this ledger. The file uses iOS complete file protection, is excluded from backup, and is removed by Reset all data. An interrupted request can have an unknown result; Pulse Commit does not resend it automatically. A manual retry warns that Telegram may already have the message.
+
+Share a day and Copy as Markdown hand a day over without a destination. From Home or a History entry, Pulse Commit rebuilds the day from Apple Health with your current categories and passes the same ZIP archive a Telegram export sends, or `summary.md` alone, to the iOS share sheet. The app or person you pick there receives the selected Health categories and can read, keep and pass them on. Pulse Commit cannot recall them and does not record which one you picked. Copy as Markdown puts the summary text on this iPhone's clipboard, marked local-only so it does not sync to your other devices, with a 10 minute expiry; any app you paste into receives it. A one-time notice explains this before the first use and appears again after you turn a category on or off or use Reset all data. Temporary files for the share sheet use iOS complete file protection and are deleted when the sheet closes. Sharing a day adds no History entry.
 
 Only to destinations you set up yourself:
 
