@@ -16,8 +16,18 @@ final class FakeGitHubRepository: @unchecked Sendable {
     private var patchHooks: [() -> GitHubMockTransport.Response?] = []
     var blobReadStatus: Int?
     var truncatedTrees = false
+    var sizeOverrides: [String: Int] = [:]
+    private var isEmpty: Bool
+
+    init(empty: Bool) {
+        isEmpty = empty
+        head = ""
+        let tree = storeTree([:])
+        head = storeCommit(tree: tree, parents: [])
+    }
 
     init() {
+        isEmpty = false
         head = ""
         let tree = storeTree([:])
         head = storeCommit(tree: tree, parents: [])
@@ -63,6 +73,16 @@ final class FakeGitHubRepository: @unchecked Sendable {
         let path = request.url?.path ?? ""
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         return locked {
+            if isEmpty {
+                if method == "PUT", let filePath = suffix(path, after: "/contents/") {
+                    let data = Data(base64Encoded: body["content"] as? String ?? "") ?? Data()
+                    let tree = insert(.blob(storeBlob(data)), at: filePath.split(separator: "/").map(String.init), into: storeTree([:]))
+                    head = storeCommit(tree: tree, parents: [])
+                    isEmpty = false
+                    return .json(["commit": ["sha": head]], statusCode: 201)
+                }
+                return .json(["message": "Git Repository is empty."], statusCode: 409)
+            }
             if method == "GET", path.hasSuffix("/git/ref/heads/\(branch)") {
                 return .json(["ref": "refs/heads/\(branch)", "object": ["sha": head, "type": "commit", "url": "u"]])
             }
@@ -73,7 +93,7 @@ final class FakeGitHubRepository: @unchecked Sendable {
                 let items: [[String: Any]] = tree.keys.sorted().map { name in
                     switch tree[name]! {
                     case .blob(let blobSha):
-                        return ["path": name, "mode": "100644", "type": "blob", "sha": blobSha, "size": blobs[blobSha]?.count ?? 0]
+                        return ["path": name, "mode": "100644", "type": "blob", "sha": blobSha, "size": sizeOverrides[name] ?? blobs[blobSha]?.count ?? 0]
                     case .tree(let treeSha):
                         return ["path": name, "mode": "040000", "type": "tree", "sha": treeSha]
                     }
@@ -93,8 +113,13 @@ final class FakeGitHubRepository: @unchecked Sendable {
             if method == "POST", path.hasSuffix("/git/trees") {
                 var tree = body["base_tree"] as? String ?? storeTree([:])
                 for entry in body["tree"] as? [[String: Any]] ?? [] {
-                    guard let entryPath = entry["path"] as? String, let sha = entry["sha"] as? String else { continue }
-                    tree = insert(.blob(sha), at: entryPath.split(separator: "/").map(String.init), into: tree)
+                    guard let entryPath = entry["path"] as? String else { continue }
+                    let parts = entryPath.split(separator: "/").map(String.init)
+                    if let sha = entry["sha"] as? String {
+                        tree = insert(.blob(sha), at: parts, into: tree)
+                    } else if entry["sha"] is NSNull {
+                        tree = insert(nil, at: parts, into: tree)
+                    }
                 }
                 return .json(["sha": tree, "url": "u"], statusCode: 201)
             }
@@ -151,7 +176,7 @@ final class FakeGitHubRepository: @unchecked Sendable {
         return sha
     }
 
-    private func insert(_ node: Node, at parts: [String], into treeSha: String) -> String {
+    private func insert(_ node: Node?, at parts: [String], into treeSha: String) -> String {
         var entries = trees[treeSha] ?? [:]
         guard let name = parts.first else { return treeSha }
         if parts.count == 1 {

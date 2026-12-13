@@ -26,25 +26,6 @@ extension GitHubSinkError: LocalizedError {
     }
 }
 
-public enum AgentFilesError: Error, Equatable, Sendable {
-    case readFailed(statusCode: Int)
-    case listingTruncated
-    case undecodableBlob
-}
-
-extension AgentFilesError: LocalizedError {
-    public var errorDescription: String? {
-        switch self {
-        case .readFailed(let statusCode):
-            return "Agent files: GitHub HTTP \(statusCode) while reading index.json, daily.csv or README.md. Nothing was committed."
-        case .listingTruncated:
-            return "Agent files: GitHub cut the listing of the export folder short. Nothing was committed."
-        case .undecodableBlob:
-            return "Agent files: GitHub returned a file this app cannot decode. Nothing was committed."
-        }
-    }
-}
-
 public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
     public nonisolated let id: String
     public nonisolated var repositoryPath: String { credentialProvider.repositoryPath }
@@ -217,18 +198,21 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
         }
         let parent = try await getCommit(owner: owner, repo: repo, token: token, sha: parentSha)
         var allFiles = files
+        var deletions: [String] = []
         var agentOutput: AgentFilesBuilder.Output?
         var agentNotices: [String] = []
         if let agentFiles {
+            let record = try AgentDayRecord(snapshot: snapshot)
             let state: AgentFilesState
             if let carry = agentFilesCarry, carry.commitSha == parentSha {
                 state = carry.state
             } else {
                 let existing = try await readAgentFiles(owner: owner, repo: repo, token: token, treeSha: parent.tree.sha)
-                (state, agentNotices) = AgentFilesState.load(existing)
+                (state, agentNotices) = try AgentFilesState.load(existing)
             }
-            let output = try agentFiles.build(snapshot: snapshot, state: state)
+            let output = agentFiles.build(records: [record], state: state)
             allFiles += applySubdir(output.files)
+            deletions = applySubdir(output.deletions.map { FileEntry(path: $0, data: Data()) }).map(\.path)
             agentOutput = output
         }
         let commit = try await attemptCommit(
@@ -238,6 +222,7 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
             parentSha: parentSha,
             baseTreeSha: parent.tree.sha,
             files: allFiles,
+            deletions: deletions,
             message: message
         )
         _ = try await updateRef(owner: owner, repo: repo, branch: branch, token: token, sha: commit.sha)
@@ -249,6 +234,9 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
         return .success(reference: commit.sha, url: commit.htmlURL.flatMap(URL.init(string:)))
     }
 
+    private static let maxMergedFileBytes = 32 * 1024 * 1024
+    private static let maxReadmeBytes = 1024 * 1024
+
     private func readAgentFiles(owner: String, repo: String, token: String, treeSha: String) async throws -> AgentFilesExisting {
         do {
             var items = try await listTree(owner: owner, repo: repo, token: token, sha: treeSha)
@@ -259,18 +247,36 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
                 items = try await listTree(owner: owner, repo: repo, token: token, sha: next.sha)
             }
             var existing = AgentFilesExisting(dayFolders: items.filter { $0.type == "tree" }.map(\.path))
-            for item in items where item.type == "blob" {
-                switch item.path {
-                case AgentFileName.index:
-                    existing.index = try await readBlob(owner: owner, repo: repo, token: token, sha: item.sha)
-                case AgentFileName.dailyCSV:
-                    existing.dailyCSV = try await readBlob(owner: owner, repo: repo, token: token, sha: item.sha)
-                case AgentFileName.readme:
-                    existing.readme = try await readBlob(owner: owner, repo: repo, token: token, sha: item.sha)
-                default:
-                    continue
+            var wanted: [(name: String, sha: String)] = []
+            for item in items {
+                let lower = item.path.lowercased()
+                if AgentFileName.merged.contains(lower) {
+                    guard item.path == lower, item.type == "blob", (item.size ?? 0) <= Self.maxMergedFileBytes else {
+                        throw AgentFilesError.foreignFile(name: item.path)
+                    }
+                    wanted.append((item.path, item.sha))
+                } else if item.type == "blob", AgentFileName.isReadme(item.path) {
+                    if item.path == AgentFileName.readme, (item.size ?? 0) <= Self.maxReadmeBytes {
+                        wanted.append((item.path, item.sha))
+                    } else {
+                        existing.hasOtherReadme = true
+                    }
                 }
             }
+            let contents = try await withThrowingTaskGroup(of: (String, Data).self) { group in
+                for file in wanted {
+                    group.addTask {
+                        (file.name, try await self.readBlob(owner: owner, repo: repo, token: token, sha: file.sha))
+                    }
+                }
+                var result: [String: Data] = [:]
+                for try await (name, data) in group { result[name] = data }
+                return result
+            }
+            existing.index = contents[AgentFileName.index]
+            existing.dailyCSV = contents[AgentFileName.dailyCSV]
+            existing.latest = contents[AgentFileName.latest]
+            existing.readme = contents[AgentFileName.readme]
             return existing
         } catch let GitHubSinkError.httpError(statusCode, _) {
             throw AgentFilesError.readFailed(statusCode: statusCode)
@@ -311,6 +317,7 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
         parentSha: String,
         baseTreeSha: String,
         files: [FileEntry],
+        deletions: [String] = [],
         message: String
     ) async throws -> GitHubCommitResponse {
         // Blob creation is independent per file and dominated by RTT, so push
@@ -327,7 +334,7 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
             maxConcurrency: 4
         )
         let entries = zip(files, blobShas).map { GitHubTreeEntry(path: $0.0.path, sha: $0.1) }
-        let tree = try await createTree(owner: owner, repo: repo, token: token, baseTree: baseTreeSha, entries: entries)
+        let tree = try await createTree(owner: owner, repo: repo, token: token, baseTree: baseTreeSha, entries: entries, deletions: deletions)
         return try await createCommit(owner: owner, repo: repo, token: token, message: message, tree: tree.sha, parents: [parentSha])
     }
 
@@ -463,8 +470,10 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting {
         return try await send(request, expecting: GitHubBlobResponse.self)
     }
 
-    private func createTree(owner: String, repo: String, token: String, baseTree: String?, entries: [GitHubTreeEntry]) async throws -> GitHubTreeResponse {
-        let request = try GitHubAPI.createTreeRequest(owner: owner, repo: repo, token: token, baseTree: baseTree, entries: entries)
+    private func createTree(owner: String, repo: String, token: String, baseTree: String?, entries: [GitHubTreeEntry], deletions: [String]) async throws -> GitHubTreeResponse {
+        let request = deletions.isEmpty
+            ? try GitHubAPI.createTreeRequest(owner: owner, repo: repo, token: token, baseTree: baseTree, entries: entries)
+            : try GitHubAPI.createTreeRequest(owner: owner, repo: repo, token: token, baseTree: baseTree, entries: entries, deletions: deletions)
         return try await send(request, expecting: GitHubTreeResponse.self)
     }
 

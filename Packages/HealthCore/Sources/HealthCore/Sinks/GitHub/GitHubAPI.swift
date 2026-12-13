@@ -39,6 +39,13 @@ public enum GitHubAPI {
         return makeRequest(url: url, method: "POST", token: token, body: try encode(body))
     }
 
+    public static func createTreeRequest(owner: String, repo: String, token: String, baseTree: String?, entries: [GitHubTreeEntry], deletions: [String]) throws -> URLRequest {
+        let url = repoURL(owner: owner, repo: repo).appendingPathComponent("git/trees")
+        let changes = entries.map { GitHubTreeChange(path: $0.path, sha: $0.sha, mode: $0.mode, type: $0.type) }
+            + deletions.map { GitHubTreeChange(path: $0, sha: nil) }
+        return makeRequest(url: url, method: "POST", token: token, body: try encode(GitHubChangeTreeRequest(baseTree: baseTree, tree: changes)))
+    }
+
     // https://docs.github.com/en/rest/git/commits#create-a-commit
     // `parents` is optional; pass `[]` for a root commit on an empty repository.
     public static func createCommitRequest(owner: String, repo: String, token: String, message: String, tree: String, parents: [String]) throws -> URLRequest {

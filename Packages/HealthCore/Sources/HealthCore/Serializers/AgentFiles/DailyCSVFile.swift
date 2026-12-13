@@ -2,25 +2,38 @@ import Foundation
 
 public enum DailyCSVFile {
     public struct Column: Sendable {
+        enum Value: Sendable {
+            case date
+            case partial
+            case metric(category: String, key: String)
+            case workoutMinutes
+        }
+
         public let name: String
-        public let source: String
         public let unit: String
-        let value: @Sendable (DailySnapshot) -> String
+        let value: Value
+
+        public var source: String {
+            switch value {
+            case .date: return "`date`"
+            case .partial: return "`generated_at` before the end of the local day"
+            case .metric(let category, let key): return "`metrics.\(category).\(key)`"
+            case .workoutMinutes: return "sum of `workouts[].duration_minutes`"
+            }
+        }
     }
 
     public static let columns: [Column] = [
-        Column(name: "date", source: "date", unit: "local day, YYYY-MM-DD") { snapshot in
-            SummaryJSONSerializer.dayKey(for: snapshot.date, timezone: snapshot.timezone)
-        },
-        Column(name: "partial", source: "generated_at before the end of the local day", unit: "true or false") { snapshot in
-            AgentDay.isPartial(snapshot) ? "true" : "false"
-        },
+        Column(name: "date", unit: "local day, YYYY-MM-DD", value: .date),
+        Column(name: "partial", unit: "true or false", value: .partial),
         metric("steps_count", "steps", "total", unit: "count"),
         metric("active_energy_kcal", "active_energy", "total", unit: "kcal"),
         metric("resting_energy_kcal", "basal_energy", "total", unit: "kcal"),
-        metric("distance_km", "distance_walking_running", "total", unit: "km"),
+        metric("energy_intake_kcal", "nutrition", "energy_kcal", unit: "kcal"),
+        metric("walk_run_distance_km", "distance_walking_running", "total", unit: "km"),
         metric("exercise_min", "activity_rings", "exercise_minutes", unit: "min"),
-        metric("stand_hours", "activity_rings", "stand_hours", unit: "h"),
+        metric("stand_time_h", "activity_rings", "stand_hours", unit: "h"),
+        metric("daylight_min", "time_in_daylight", "total", unit: "min"),
         metric("sleep_min", "sleep", "duration_minutes", unit: "min"),
         metric("sleep_deep_min", "sleep", "stage_deep", unit: "min"),
         metric("sleep_core_min", "sleep", "stage_core", unit: "min"),
@@ -32,39 +45,52 @@ public enum DailyCSVFile {
         metric("weight_kg", "body_mass", "value", unit: "kg"),
         metric("vo2_max_ml_per_kg_min", "vo2_max", "value", unit: "ml/kg·min"),
         metric("workouts_count", "workouts", "count", unit: "workouts"),
-        Column(name: "workouts_min", source: "sum of workouts[].duration_minutes", unit: "min") { snapshot in
-            guard !snapshot.workouts.isEmpty else { return "" }
-            return String(snapshot.workouts.reduce(0) { $0 + $1.durationMinutes })
-        }
+        Column(name: "workouts_min", unit: "min", value: .workoutMinutes)
     ]
 
     public static let header = columns.map(\.name).joined(separator: ",")
 
     static let lineBreak = "\r\n"
 
-    public static func row(for snapshot: DailySnapshot) -> String {
-        columns.map { $0.value(snapshot) }.joined(separator: ",")
+    struct Parsed {
+        var header: String
+        var rows: [String: String]
+        var dropped: Int
     }
 
-    static func parse(_ data: Data) -> [String: String]? {
-        guard let text = String(data: data, encoding: .utf8) else { return nil }
-        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        while lines.last == "" { lines.removeLast() }
-        guard lines.first == header else { return nil }
-        var rows: [String: String] = [:]
-        for line in lines.dropFirst() {
-            let fields = line.split(separator: ",", omittingEmptySubsequences: false)
-            guard fields.count == columns.count,
-                  !line.contains("\""), !line.contains("\r"),
-                  let date = fields.first.map(String.init),
-                  AgentDay.isDayKey(date),
-                  rows[date] == nil else { return nil }
-            rows[date] = line
+    static func parse(_ data: Data) throws -> Parsed {
+        guard var text = String(data: data, encoding: .utf8) else {
+            throw AgentFilesError.foreignFile(name: AgentFileName.dailyCSV)
         }
-        return rows
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        guard let first = lines.first, first == header || first.hasPrefix(header + ",") else {
+            throw AgentFilesError.foreignFile(name: AgentFileName.dailyCSV)
+        }
+        var parsed = Parsed(header: first, rows: [:], dropped: 0)
+        var dataRows = 0
+        for line in lines.dropFirst() where !line.isEmpty {
+            dataRows += 1
+            let date = String(line.prefix { $0 != "," })
+            guard AgentDay.isDayKey(date), parsed.rows[date] == nil, !line.contains("\r") else {
+                parsed.dropped += 1
+                continue
+            }
+            parsed.rows[date] = line
+        }
+        if dataRows > 0, parsed.rows.isEmpty {
+            throw AgentFilesError.foreignFile(name: AgentFileName.dailyCSV)
+        }
+        return parsed
     }
 
-    static func serialize(rows: [String: String]) -> Data {
+    static func row(cells: [String], header: String) -> String {
+        let width = header.split(separator: ",", omittingEmptySubsequences: false).count
+        let padding = Array(repeating: "", count: max(0, width - cells.count))
+        return (cells + padding).joined(separator: ",")
+    }
+
+    static func serialize(header: String, rows: [String: String]) -> Data {
         var text = header + lineBreak
         for key in rows.keys.sorted() {
             guard let row = rows[key] else { continue }
@@ -74,10 +100,7 @@ public enum DailyCSVFile {
     }
 
     private static func metric(_ name: String, _ category: String, _ key: String, unit: String) -> Column {
-        Column(name: name, source: "metrics.\(category).\(key)", unit: unit) { snapshot in
-            guard let value = snapshot.summaries[category]?.metrics[key] else { return "" }
-            return cell(value)
-        }
+        Column(name: name, unit: unit, value: .metric(category: category, key: key))
     }
 
     static func cell(_ value: MetricValue) -> String {
@@ -88,8 +111,9 @@ public enum DailyCSVFile {
             guard double.isFinite else { return "" }
             if double == double.rounded(), abs(double) < 1e15 { return String(Int(double)) }
             let text = "\(double)"
-            guard text.contains("e") else { return text }
-            return fixedPoint(double)
+            guard text.contains("e") else { return text.hasSuffix(".0") ? String(text.dropLast(2)) : text }
+            let fixed = fixedPoint(double)
+            return fixed == "-0" ? "0" : fixed
         case .string:
             return ""
         }
