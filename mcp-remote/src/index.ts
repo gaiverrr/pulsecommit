@@ -2,7 +2,8 @@ import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { handleAuthorize } from './authorize.js';
 import { type Env, publicOrigin } from './env.js';
 import { handleIngest } from './ingest.js';
-import { handleMcp } from './mcp.js';
+import { handleMcp, type McpProps } from './mcp.js';
+import { guardRegistration } from './register.js';
 import { logEvent, runtime } from './runtime.js';
 
 export { PulseState } from './state.js';
@@ -21,8 +22,7 @@ function resourceMetadata(origin: string): { resource: string; authorization_ser
 
 const apiHandler = {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const props = (ctx as ExecutionContext & { props?: { principal?: unknown } }).props;
-    return handleMcp(request, env, typeof props?.principal === 'string' ? props.principal : undefined);
+    return handleMcp(request, env, (ctx as ExecutionContext & { props?: McpProps }).props);
   },
 };
 
@@ -67,6 +67,32 @@ function providerFor(origin: string): OAuthProvider<Env> {
   return provider;
 }
 
+async function serve(request: Request, env: Env, ctx: ExecutionContext, route: string): Promise<Response> {
+  if (route === '/' || route === '/healthz') return defaultHandler.fetch(request, env);
+  const origin = publicOrigin(env, request);
+  if (origin === undefined) {
+    logEvent({ event: 'config_error', code: 'public_url_missing' });
+    return text('PUBLIC_URL is not set. Set it to the public origin of the Worker.\n', 500);
+  }
+  if (new URL(request.url).origin !== origin) {
+    logEvent({ event: 'config_error', code: 'public_url_mismatch' });
+    return text('PUBLIC_URL does not match the address this request arrived at. Set PUBLIC_URL to the public origin of the Worker.\n', 500);
+  }
+  if (request.method === 'GET' && new URL(request.url).pathname === RESOURCE_METADATA_PATH) {
+    return Response.json(
+      { ...resourceMetadata(origin), bearer_methods_supported: ['header'] },
+      { headers: { 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } },
+    );
+  }
+  let forwarded = request;
+  if (route === '/register' && request.method === 'POST') {
+    const guarded = await guardRegistration(request, env);
+    if (guarded instanceof Response) return guarded;
+    forwarded = guarded;
+  }
+  return providerFor(origin).fetch(forwarded, env, ctx);
+}
+
 function routeLabel(pathname: string): string {
   if (KNOWN_ROUTES.has(pathname)) return pathname;
   if (pathname.startsWith('/.well-known/')) return '/.well-known';
@@ -79,19 +105,7 @@ export default {
     const route = routeLabel(new URL(request.url).pathname);
     let status = 500;
     try {
-      const origin = publicOrigin(env, request);
-      if (route !== '/' && route !== '/healthz' && new URL(request.url).origin !== origin) {
-        logEvent({ event: 'config_error', code: 'public_url_mismatch' });
-        status = 500;
-        return text('PUBLIC_URL does not match the address this request arrived at. Set PUBLIC_URL to the public origin of the Worker.\n', 500);
-      }
-      const response =
-        request.method === 'GET' && new URL(request.url).pathname === RESOURCE_METADATA_PATH
-          ? Response.json(
-              { ...resourceMetadata(origin), bearer_methods_supported: ['header'] },
-              { headers: { 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } },
-            )
-          : await providerFor(origin).fetch(request, env, ctx);
+      const response = await serve(request, env, ctx, route);
       status = response.status;
       return response;
     } catch {

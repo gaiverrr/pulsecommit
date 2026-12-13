@@ -24,6 +24,11 @@ export const stderrLogger: Logger = (line) => {
   process.stderr.write(`pulsecommit-mcp: ${line}\n`);
 };
 
+export interface OverviewCache {
+  get(revision: string): Promise<unknown | undefined>;
+  put(revision: string, overview: unknown): Promise<void>;
+}
+
 export interface ServerOptions {
   source: ExportSource;
   serverVersion: string;
@@ -31,6 +36,7 @@ export interface ServerOptions {
   logger?: Logger;
   instructions?: string;
   sourceNote?: string;
+  overviewCache?: OverviewCache;
 }
 
 const dateArg = z.string().max(32);
@@ -66,10 +72,21 @@ export function createServer(options: ServerOptions): McpServer {
     return result;
   }
 
+  async function overview(): Promise<unknown> {
+    const cache = options.overviewCache;
+    if (!cache || !options.source.revision) return getOverview(ctx);
+    const revision = await options.source.revision();
+    const cached = await cache.get(revision);
+    if (cached !== undefined) return cached;
+    const fresh = await getOverview(ctx);
+    await cache.put(revision, fresh);
+    return fresh;
+  }
+
   server.registerTool(
     'get_overview',
     { description: OVERVIEW_DESCRIPTION, inputSchema: z.strictObject({}), annotations },
-    () => run('get_overview', 'Raise PULSECOMMIT_MAX_RESULT_CHARS (default 40000). If it is already at the default, report this as a bug.', () => getOverview(ctx)),
+    () => run('get_overview', 'Raise PULSECOMMIT_MAX_RESULT_CHARS (default 40000). If it is already at the default, report this as a bug.', overview),
   );
 
   server.registerTool(

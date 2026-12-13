@@ -23,8 +23,11 @@ export function stateStub(env: Env): DurableObjectStub<PulseState> {
   return env.STATE.get(env.STATE.idFromName(STATE_OBJECT));
 }
 
-export function publicOrigin(env: Env, request: Request): string {
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function publicOrigin(env: Env, request: Request): string | undefined {
   const configured = env.PUBLIC_URL?.trim();
   if (configured) return new URL(configured).origin;
-  return new URL(request.url).origin;
+  const url = new URL(request.url);
+  return LOCAL_HOSTS.has(url.hostname) ? url.origin : undefined;
 }

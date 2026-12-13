@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { readLimited } from './body.js';
 import { canonicalJson, equalConstantTime, randomId, sha256Hex } from './crypto.js';
 import type { Env } from './env.js';
 import {
@@ -13,6 +14,15 @@ import {
 import { secretKey, signedHeaders } from './events/sign.js';
 import { checkCallbackUrl } from './events/url.js';
 import { logEvent, runtime } from './runtime.js';
+import {
+  decodeBlobEnvelope,
+  GITHUB_API,
+  githubHeaders,
+  repoPath,
+  summaryShas,
+  treeTruncated,
+  type WarmConfig,
+} from './sources/github-objects.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -32,15 +42,30 @@ export const MAX_RETRIES = 3;
 export const RETRY_DELAYS_MS = [30 * SECOND, 2 * MINUTE, 8 * MINUTE];
 export const MAX_EVENT_BYTES = 256 * 1024;
 export const LEDGER_TTL_MS = 7 * DAY;
-export const LOGIN_IP_LIMIT = 5;
-export const LOGIN_IP_WINDOW_MS = 15 * MINUTE;
-export const LOGIN_GLOBAL_LIMIT = 20;
-export const LOGIN_GLOBAL_WINDOW_MS = HOUR;
-export const CACHE_ENTRY_MAX_CHARS = 1_500_000;
-export const CACHE_TOTAL_MAX_BYTES = 200 * 1024 * 1024;
+export const CACHE_ENTRY_MAX_BYTES = 1_500_000;
 export const CACHE_TTL_MS = 30 * DAY;
+export const CACHE_TOUCH_INTERVAL_MS = DAY;
+export const CACHE_REPLY_MAX_BYTES = 8 * 1024 * 1024;
+export const CONSENT_TTL_MS = 10 * MINUTE;
+export const MAX_CALLBACK_RESPONSE_BYTES = 64 * 1024;
+export const WARM_STEP_DELAY_MS = 2 * SECOND;
+export const WARM_MAX_REQUESTS = 40;
+const WARM_CONCURRENCY = 6;
 const ATTEMPTS_PER_ALARM = 40;
-const MAX_CHALLENGE_RESPONSE_CHARS = 64 * 1024;
+
+export type RateBucket = 'login' | 'register' | 'authorize' | 'verify_fail';
+
+interface RateRule {
+  limit: number;
+  windowMs: number;
+}
+
+export const RATE_RULES: Record<RateBucket, { subject: RateRule; global?: RateRule }> = {
+  login: { subject: { limit: 5, windowMs: 15 * MINUTE }, global: { limit: 300, windowMs: HOUR } },
+  register: { subject: { limit: 10, windowMs: HOUR }, global: { limit: 100, windowMs: DAY } },
+  authorize: { subject: { limit: 30, windowMs: HOUR }, global: { limit: 500, windowMs: DAY } },
+  verify_fail: { subject: { limit: 10, windowMs: HOUR } },
+};
 
 interface SubscriptionRow extends Record<string, SqlStorageValue> {
   id: string;
@@ -61,11 +86,18 @@ interface DeliveryRow extends Record<string, SqlStorageValue> {
   attempts: number;
 }
 
-export interface LoginReservation {
+export interface RateReservation {
   allowed: boolean;
   id?: number;
   retryAfterSeconds?: number;
 }
+
+export interface CachedObject {
+  kind: 'blob' | 'tree';
+  text: string;
+}
+
+type PostOutcome = { kind: 'response'; status: number; text?: string; overflow: boolean } | { kind: 'error'; reason: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -88,6 +120,7 @@ export function grantedTtlMs(ttlMs: unknown): number | undefined {
 
 export class PulseState extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  private warmOverride?: WarmConfig;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -102,11 +135,19 @@ export class PulseState extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS ingest_keys (key TEXT PRIMARY KEY, date TEXT NOT NULL, received_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS pending_dates (date TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deliveries (
         event_id TEXT PRIMARY KEY, subscription_id TEXT NOT NULL, body TEXT NOT NULL, attempts INTEGER NOT NULL,
         next_attempt_at INTEGER, status TEXT NOT NULL, last_result TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS login_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT NOT NULL, at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS blob_cache (sha TEXT PRIMARY KEY, body TEXT NOT NULL, bytes INTEGER NOT NULL, stored_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS rate_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, bucket TEXT NOT NULL, subject TEXT NOT NULL, at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS rate_events_bucket ON rate_events (bucket, at);
+      CREATE TABLE IF NOT EXISTS consents (
+        handle_hash TEXT PRIMARY KEY, cookie_hash TEXT NOT NULL, description TEXT NOT NULL, expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS blob_cache (
+        sha TEXT PRIMARY KEY, bytes INTEGER NOT NULL, touched_at INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS blob_cache_touched ON blob_cache (touched_at);
+      CREATE TABLE IF NOT EXISTS derived (key TEXT PRIMARY KEY, touched_at INTEGER NOT NULL, value TEXT NOT NULL);
     `);
   }
 
@@ -119,8 +160,13 @@ export class PulseState extends DurableObject<Env> {
     this.sql.exec('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
   }
 
-  async ingest(key: string, date: string): Promise<{ duplicate: boolean }> {
+  private clearMeta(key: string): void {
+    this.sql.exec('DELETE FROM meta WHERE key = ?', key);
+  }
+
+  async ingest(key: string, date: string, warm?: WarmConfig): Promise<{ duplicate: boolean }> {
     const now = runtime.now();
+    if (warm) this.warmOverride = warm;
     this.sql.exec('DELETE FROM ingest_keys WHERE received_at <= ?', now - IDEMPOTENCY_TTL_MS);
     const seen = this.sql.exec('SELECT 1 FROM ingest_keys WHERE key = ?', key).toArray().length > 0;
     if (seen) return { duplicate: true };
@@ -132,57 +178,224 @@ export class PulseState extends DurableObject<Env> {
     return { duplicate: false };
   }
 
-  async reserveLogin(ip: string): Promise<LoginReservation> {
-    const now = runtime.now();
-    this.sql.exec('DELETE FROM login_attempts WHERE at <= ?', now - LOGIN_GLOBAL_WINDOW_MS);
-    const perIp = this.sql.exec<{ at: number }>('SELECT at FROM login_attempts WHERE ip = ? AND at > ? ORDER BY at', ip, now - LOGIN_IP_WINDOW_MS).toArray();
-    const global = this.sql.exec<{ at: number }>('SELECT at FROM login_attempts ORDER BY at').toArray();
+  private rateRetryAt(bucket: RateBucket, subject: string, now: number): number {
+    const rules = RATE_RULES[bucket];
     let retryAt = 0;
-    if (perIp.length >= LOGIN_IP_LIMIT) retryAt = Math.max(retryAt, (perIp[perIp.length - LOGIN_IP_LIMIT] as { at: number }).at + LOGIN_IP_WINDOW_MS);
-    if (global.length >= LOGIN_GLOBAL_LIMIT) {
-      retryAt = Math.max(retryAt, (global[global.length - LOGIN_GLOBAL_LIMIT] as { at: number }).at + LOGIN_GLOBAL_WINDOW_MS);
+    const own = this.sql
+      .exec<{ at: number }>('SELECT at FROM rate_events WHERE bucket = ? AND subject = ? AND at > ? ORDER BY at', bucket, subject, now - rules.subject.windowMs)
+      .toArray();
+    if (own.length >= rules.subject.limit) retryAt = (own[own.length - rules.subject.limit] as { at: number }).at + rules.subject.windowMs;
+    if (rules.global) {
+      const all = this.sql
+        .exec<{ at: number }>('SELECT at FROM rate_events WHERE bucket = ? AND at > ? ORDER BY at', bucket, now - rules.global.windowMs)
+        .toArray();
+      if (all.length >= rules.global.limit) {
+        retryAt = Math.max(retryAt, (all[all.length - rules.global.limit] as { at: number }).at + rules.global.windowMs);
+      }
     }
+    return retryAt;
+  }
+
+  private rateRecord(bucket: RateBucket, subject: string, now: number): number {
+    const rules = RATE_RULES[bucket];
+    const ttl = Math.max(rules.subject.windowMs, rules.global?.windowMs ?? 0);
+    return this.sql
+      .exec<{ id: number }>('INSERT INTO rate_events (bucket, subject, at, expires_at) VALUES (?, ?, ?, ?) RETURNING id', bucket, subject, now, now + ttl)
+      .one().id;
+  }
+
+  async takeRate(bucket: RateBucket, subject: string): Promise<RateReservation> {
+    const now = runtime.now();
+    this.sql.exec('DELETE FROM rate_events WHERE expires_at <= ?', now);
+    const retryAt = this.rateRetryAt(bucket, subject, now);
     if (retryAt > 0) return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now) / SECOND)) };
-    const row = this.sql.exec<{ id: number }>('INSERT INTO login_attempts (ip, at) VALUES (?, ?) RETURNING id', ip, now).one();
+    const id = this.rateRecord(bucket, subject, now);
     await this.scheduleAlarm();
-    return { allowed: true, id: row.id };
+    return { allowed: true, id };
   }
 
-  async clearLogin(id: number): Promise<void> {
-    this.sql.exec('DELETE FROM login_attempts WHERE id = ?', id);
+  async releaseRate(id: number): Promise<void> {
+    this.sql.exec('DELETE FROM rate_events WHERE id = ?', id);
     await this.scheduleAlarm();
   }
 
-  async cacheGet(shas: string[]): Promise<Record<string, string>> {
-    const found: Record<string, string> = {};
-    const cutoff = runtime.now() - CACHE_TTL_MS;
-    for (const sha of shas.slice(0, 100)) {
-      const row = this.sql.exec<{ body: string }>('SELECT body FROM blob_cache WHERE sha = ? AND stored_at > ?', sha, cutoff).toArray()[0];
-      if (row) found[sha] = row.body;
+  async consentBegin(handleHash: string, cookieHash: string, description: string): Promise<void> {
+    const now = runtime.now();
+    this.sql.exec('DELETE FROM consents WHERE expires_at <= ?', now);
+    this.sql.exec(
+      'INSERT OR REPLACE INTO consents (handle_hash, cookie_hash, description, expires_at) VALUES (?, ?, ?, ?)',
+      handleHash,
+      cookieHash,
+      description,
+      now + CONSENT_TTL_MS,
+    );
+    await this.scheduleAlarm();
+  }
+
+  async consentLookup(handleHash: string, cookieHashes: string[]): Promise<string | null> {
+    const row = this.sql
+      .exec<{ cookie_hash: string; description: string }>('SELECT cookie_hash, description FROM consents WHERE handle_hash = ? AND expires_at > ?', handleHash, runtime.now())
+      .toArray()[0];
+    if (!row) return null;
+    return cookieHashes.some((candidate) => equalConstantTime(candidate, row.cookie_hash)) ? row.description : null;
+  }
+
+  async consentEnd(handleHash: string): Promise<void> {
+    this.sql.exec('DELETE FROM consents WHERE handle_hash = ?', handleHash);
+  }
+
+  async cacheScope(fingerprint: string): Promise<{ wiped: boolean }> {
+    const current = this.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'cache_scope'").toArray()[0]?.value;
+    if (current === fingerprint) return { wiped: false };
+    const had = this.sql.exec<{ n: number }>('SELECT (SELECT COUNT(*) FROM blob_cache) + (SELECT COUNT(*) FROM derived) AS n').one().n;
+    this.sql.exec('DELETE FROM blob_cache');
+    this.sql.exec('DELETE FROM derived');
+    this.setMeta('cache_bytes', 0);
+    this.clearMeta('warm_at');
+    this.sql.exec("INSERT INTO settings (key, value) VALUES ('cache_scope', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", fingerprint);
+    await this.scheduleAlarm();
+    return { wiped: had > 0 };
+  }
+
+  async cacheGet(shas: string[]): Promise<Record<string, CachedObject>> {
+    const found: Record<string, CachedObject> = {};
+    const now = runtime.now();
+    let bytes = 0;
+    for (const sha of shas) {
+      const row = this.sql
+        .exec<{ kind: string; body: string; bytes: number; touched_at: number }>(
+          'SELECT kind, body, bytes, touched_at FROM blob_cache WHERE sha = ? AND touched_at > ?',
+          sha,
+          now - CACHE_TTL_MS,
+        )
+        .toArray()[0];
+      if (!row) continue;
+      if (bytes + row.bytes > CACHE_REPLY_MAX_BYTES && bytes > 0) break;
+      bytes += row.bytes;
+      found[sha] = { kind: row.kind === 'tree' ? 'tree' : 'blob', text: row.body };
+      if (row.touched_at <= now - CACHE_TOUCH_INTERVAL_MS) this.sql.exec('UPDATE blob_cache SET touched_at = ? WHERE sha = ?', now, sha);
     }
     return found;
   }
 
-  async cachePut(sha: string, body: string): Promise<boolean> {
-    if (!/^[0-9a-f]{40,64}$/.test(sha) || body.length > CACHE_ENTRY_MAX_CHARS) return false;
+  async cacheMissing(shas: string[]): Promise<number> {
+    const cutoff = runtime.now() - CACHE_TTL_MS;
+    let missing = 0;
+    for (const sha of shas) {
+      if (this.sql.exec('SELECT 1 FROM blob_cache WHERE sha = ? AND touched_at > ?', sha, cutoff).toArray().length === 0) missing += 1;
+    }
+    return missing;
+  }
+
+  async cachePut(sha: string, kind: 'blob' | 'tree', text: string): Promise<boolean> {
+    const stored = this.store(sha, kind, text);
+    if (stored) await this.scheduleAlarm();
+    return stored;
+  }
+
+  private store(sha: string, kind: 'blob' | 'tree', text: string): boolean {
+    if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(sha)) return false;
+    const bytes = Buffer.byteLength(text);
+    if (bytes > CACHE_ENTRY_MAX_BYTES) return false;
     const now = runtime.now();
-    this.sql.exec('DELETE FROM blob_cache WHERE stored_at <= ?', now - CACHE_TTL_MS);
-    this.sql.exec('INSERT OR REPLACE INTO blob_cache (sha, body, bytes, stored_at) VALUES (?, ?, ?, ?)', sha, body, body.length, now);
-    let total = this.sql.exec<{ total: number | null }>('SELECT SUM(bytes) AS total FROM blob_cache').one().total ?? 0;
-    if (total > CACHE_TOTAL_MAX_BYTES) {
-      for (const row of this.sql.exec<{ sha: string; bytes: number }>('SELECT sha, bytes FROM blob_cache ORDER BY stored_at, sha').toArray()) {
-        if (total <= CACHE_TOTAL_MAX_BYTES || row.sha === sha) break;
+    const previous = this.sql.exec<{ bytes: number }>('SELECT bytes FROM blob_cache WHERE sha = ?', sha).toArray()[0]?.bytes ?? 0;
+    this.sql.exec('INSERT OR REPLACE INTO blob_cache (sha, bytes, touched_at, kind, body) VALUES (?, ?, ?, ?, ?)', sha, bytes, now, kind, text);
+    let total = (this.meta('cache_bytes') ?? 0) - previous + bytes;
+    if (total > runtime.cacheMaxBytes) {
+      for (const row of this.sql.exec<{ sha: string; bytes: number }>('SELECT sha, bytes FROM blob_cache ORDER BY touched_at, sha').toArray()) {
+        if (total <= runtime.cacheMaxBytes) break;
+        if (row.sha === sha) continue;
         this.sql.exec('DELETE FROM blob_cache WHERE sha = ?', row.sha);
         total -= row.bytes;
       }
     }
-    await this.scheduleAlarm();
+    this.setMeta('cache_bytes', total);
     return true;
   }
 
-  async cacheStats(): Promise<{ entries: number; bytes: number }> {
+  async cacheStats(): Promise<{ entries: number; bytes: number; trackedBytes: number }> {
     const row = this.sql.exec<{ entries: number; bytes: number | null }>('SELECT COUNT(*) AS entries, SUM(bytes) AS bytes FROM blob_cache').one();
-    return { entries: row.entries, bytes: row.bytes ?? 0 };
+    return { entries: row.entries, bytes: row.bytes ?? 0, trackedBytes: this.meta('cache_bytes') ?? 0 };
+  }
+
+  async derivedGet(key: string): Promise<string | null> {
+    const row = this.sql.exec<{ value: string }>('SELECT value FROM derived WHERE key = ? AND touched_at > ?', key, runtime.now() - CACHE_TTL_MS).toArray()[0];
+    return row?.value ?? null;
+  }
+
+  async derivedPut(key: string, value: string): Promise<void> {
+    if (Buffer.byteLength(value) > CACHE_ENTRY_MAX_BYTES) return;
+    const prefix = key.split(':')[0] ?? '';
+    this.sql.exec("DELETE FROM derived WHERE key LIKE ? || ':%'", prefix);
+    this.sql.exec('INSERT OR REPLACE INTO derived (key, touched_at, value) VALUES (?, ?, ?)', key, runtime.now(), value);
+    await this.scheduleAlarm();
+  }
+
+  async requestWarm(config: WarmConfig): Promise<void> {
+    this.warmOverride = config;
+    if (this.meta('warm_at') === undefined) this.setMeta('warm_at', runtime.now());
+    await this.scheduleAlarm();
+  }
+
+  private warmConfig(): WarmConfig | undefined {
+    if (this.warmOverride) return this.warmOverride;
+    const repo = this.env.GITHUB_REPO?.trim();
+    const token = this.env.GITHUB_TOKEN?.trim();
+    if (!repo || !token) return undefined;
+    return { repo, token, ref: this.env.GITHUB_REF?.trim() || undefined, subdir: this.env.SUBDIR?.trim() || undefined, budget: WARM_MAX_REQUESTS };
+  }
+
+  private async warmGet(config: WarmConfig, path: string): Promise<string | undefined> {
+    try {
+      const response = await runtime.fetch(`${GITHUB_API}${path}`, { method: 'GET', redirect: 'manual', headers: githubHeaders(config.token) });
+      if (response.status !== 200) {
+        await response.body?.cancel().catch(() => {});
+        return undefined;
+      }
+      return await response.text();
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async warmStep(): Promise<void> {
+    this.clearMeta('warm_at');
+    const config = this.warmConfig();
+    if (!config) return;
+    let left = Math.max(3, Math.min(config.budget, WARM_MAX_REQUESTS));
+    let ref = config.ref;
+    if (ref === undefined) {
+      left -= 1;
+      const repo = await this.warmGet(config, `/repos/${repoPath(config.repo)}`);
+      try {
+        const branch = repo === undefined ? undefined : (JSON.parse(repo) as { default_branch?: unknown }).default_branch;
+        if (typeof branch === 'string' && /^[A-Za-z0-9._/-]+$/.test(branch)) ref = branch;
+      } catch {
+        ref = undefined;
+      }
+      if (ref === undefined) return;
+    }
+    left -= 1;
+    const tree = await this.warmGet(config, `/repos/${repoPath(config.repo)}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+    if (tree === undefined || treeTruncated(tree)) return;
+    const cutoff = runtime.now() - CACHE_TTL_MS;
+    const missing = summaryShas(tree, config.subdir).filter(
+      (sha) => this.sql.exec('SELECT 1 FROM blob_cache WHERE sha = ? AND touched_at > ?', sha, cutoff).toArray().length === 0,
+    );
+    const batch = missing.slice(0, left);
+    let stored = 0;
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < batch.length) {
+        const sha = batch[next++] as string;
+        const envelope = await this.warmGet(config, `/repos/${repoPath(config.repo)}/git/blobs/${sha}`);
+        const text = envelope === undefined ? undefined : decodeBlobEnvelope(envelope);
+        if (text !== undefined && this.store(sha, 'blob', text)) stored += 1;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(WARM_CONCURRENCY, batch.length) }, worker));
+    logEvent({ event: 'warm', stored, left: missing.length - stored });
+    if (stored > 0 && missing.length > stored) this.setMeta('warm_at', runtime.now() + WARM_STEP_DELAY_MS);
   }
 
   async subscribe(principal: string, params: unknown): Promise<RpcOutcome> {
@@ -211,17 +424,22 @@ export class PulseState extends DurableObject<Env> {
     const id = subscriptionId(principal, url, EVENT_NAME, args);
 
     this.purge(runtime.now());
-    const existing = this.subscription(id);
-    if (!existing) {
-      const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM subscriptions').one().n;
-      if (count >= MAX_SUBSCRIPTIONS) {
-        return failure(ERROR_LIMIT, 'Subscription limit reached', { limit: 'subscriptions', max: MAX_SUBSCRIPTIONS });
-      }
-    }
+    if (!this.subscription(id) && this.subscriptionCount() >= MAX_SUBSCRIPTIONS) return this.capReached();
 
     if (!this.recentlyVerified(principal, url)) {
+      const started = runtime.now();
+      const retryAt = this.rateRetryAt('verify_fail', principal, started);
+      if (retryAt > 0) {
+        return failure(ERROR_LIMIT, 'Too many failed callback verifications', {
+          limit: 'callback_verifications',
+          max: RATE_RULES.verify_fail.subject.limit,
+          retryAfterSeconds: Math.max(1, Math.ceil((retryAt - started) / SECOND)),
+        });
+      }
       const reason = await this.verifyCallback(id, url, secret);
       if (reason !== undefined) {
+        this.rateRecord('verify_fail', principal, runtime.now());
+        await this.scheduleAlarm();
         logEvent({ event: 'subscribe', result: 'callback_error', reason });
         return failure(ERROR_CALLBACK_ENDPOINT, 'CallbackEndpointError', { reason });
       }
@@ -248,10 +466,7 @@ export class PulseState extends DurableObject<Env> {
         id,
       );
     } else {
-      const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM subscriptions').one().n;
-      if (count >= MAX_SUBSCRIPTIONS) {
-        return failure(ERROR_LIMIT, 'Subscription limit reached', { limit: 'subscriptions', max: MAX_SUBSCRIPTIONS });
-      }
+      if (this.subscriptionCount() >= MAX_SUBSCRIPTIONS) return this.capReached();
       this.sql.exec(
         'INSERT INTO subscriptions (id, principal, name, arguments, url, secret, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         id,
@@ -270,6 +485,14 @@ export class PulseState extends DurableObject<Env> {
     return { ok: true, result: { id, refreshBefore: iso(expiresAt), cursor: null, truncated: false } };
   }
 
+  private subscriptionCount(): number {
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM subscriptions').one().n;
+  }
+
+  private capReached(): RpcOutcome {
+    return failure(ERROR_LIMIT, 'Subscription limit reached', { limit: 'subscriptions', max: MAX_SUBSCRIPTIONS });
+  }
+
   async unsubscribe(principal: string, params: unknown): Promise<RpcOutcome> {
     if (!isRecord(params)) return failure(ERROR_INVALID_PARAMS, 'params must be an object');
     if (typeof params.name !== 'string') return failure(ERROR_INVALID_PARAMS, 'name must be a string');
@@ -284,11 +507,11 @@ export class PulseState extends DurableObject<Env> {
     return { ok: true, result: {} };
   }
 
-  async listSubscriptions(): Promise<{ id: string; expiresAt: number; hasPreviousSecret: boolean }[]> {
+  async listSubscriptions(): Promise<{ id: string; principal: string; expiresAt: number; hasPreviousSecret: boolean }[]> {
     return this.sql
       .exec<SubscriptionRow>('SELECT * FROM subscriptions ORDER BY id')
       .toArray()
-      .map((row) => ({ id: row.id, expiresAt: row.expires_at, hasPreviousSecret: row.previous_secret !== null }));
+      .map((row) => ({ id: row.id, principal: row.principal, expiresAt: row.expires_at, hasPreviousSecret: row.previous_secret !== null }));
   }
 
   async listDeliveries(): Promise<{ eventId: string; subscriptionId: string; status: string; attempts: number; lastResult: string | null }[]> {
@@ -317,21 +540,13 @@ export class PulseState extends DurableObject<Env> {
   private async verifyCallback(id: string, url: string, secret: string): Promise<string | undefined> {
     const challenge = randomId(32);
     const body = JSON.stringify({ type: 'verification', challenge });
-    const outcome = await this.post(url, body, {
-      id: `msg_verification_${randomId(16)}`,
-      subscriptionId: id,
-      secrets: [secret],
-    });
+    const outcome = await this.post(url, body, { id: `msg_verification_${randomId(16)}`, subscriptionId: id, secrets: [secret] }, true);
     if (outcome.kind === 'error') return outcome.reason;
-    if (outcome.status < 200 || outcome.status > 299) {
-      await outcome.response.body?.cancel().catch(() => {});
-      return statusReason(outcome.status);
-    }
+    if (outcome.status < 200 || outcome.status > 299) return statusReason(outcome.status);
+    if (outcome.overflow || outcome.text === undefined) return 'challenge_failed';
     let echoed: unknown;
     try {
-      const text = await outcome.response.text();
-      if (text.length > MAX_CHALLENGE_RESPONSE_CHARS) return 'challenge_failed';
-      echoed = (JSON.parse(text) as { challenge?: unknown })?.challenge;
+      echoed = (JSON.parse(outcome.text) as { challenge?: unknown })?.challenge;
     } catch {
       return 'challenge_failed';
     }
@@ -342,7 +557,8 @@ export class PulseState extends DurableObject<Env> {
     url: string,
     body: string,
     signing: { id: string; subscriptionId: string; secrets: string[] },
-  ): Promise<{ kind: 'response'; status: number; response: Response } | { kind: 'error'; reason: string }> {
+    capture: boolean,
+  ): Promise<PostOutcome> {
     if (!checkCallbackUrl(url).ok) return { kind: 'error', reason: 'private_address' };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), runtime.callbackTimeoutMs);
@@ -354,7 +570,12 @@ export class PulseState extends DurableObject<Env> {
         headers: signedHeaders({ ...signing, timestampSeconds: Math.floor(runtime.now() / SECOND), body }),
         body,
       });
-      return { kind: 'response', status: response.status, response };
+      if (!capture || response.status < 200 || response.status > 299) {
+        await response.body?.cancel().catch(() => {});
+        return { kind: 'response', status: response.status, overflow: false };
+      }
+      const text = await readLimited(response.body, MAX_CALLBACK_RESPONSE_BYTES, controller.signal);
+      return { kind: 'response', status: response.status, text, overflow: text === undefined };
     } catch {
       return { kind: 'error', reason: controller.signal.aborted ? 'timeout' : 'connection_refused' };
     } finally {
@@ -369,8 +590,14 @@ export class PulseState extends DurableObject<Env> {
     this.sql.exec('UPDATE subscriptions SET previous_secret = NULL, previous_secret_until = NULL WHERE previous_secret_until <= ?', now);
     this.sql.exec('DELETE FROM verified_callbacks WHERE verified_at <= ?', now - VERIFICATION_TTL_MS);
     this.sql.exec('DELETE FROM ingest_keys WHERE received_at <= ?', now - IDEMPOTENCY_TTL_MS);
-    this.sql.exec('DELETE FROM login_attempts WHERE at <= ?', now - LOGIN_GLOBAL_WINDOW_MS);
-    this.sql.exec('DELETE FROM blob_cache WHERE stored_at <= ?', now - CACHE_TTL_MS);
+    this.sql.exec('DELETE FROM rate_events WHERE expires_at <= ?', now);
+    this.sql.exec('DELETE FROM consents WHERE expires_at <= ?', now);
+    this.sql.exec('DELETE FROM derived WHERE touched_at <= ?', now - CACHE_TTL_MS);
+    const expired = this.sql.exec<{ n: number; bytes: number | null }>('SELECT COUNT(*) AS n, SUM(bytes) AS bytes FROM blob_cache WHERE touched_at <= ?', now - CACHE_TTL_MS).one();
+    if (expired.n > 0) {
+      this.sql.exec('DELETE FROM blob_cache WHERE touched_at <= ?', now - CACHE_TTL_MS);
+      this.setMeta('cache_bytes', Math.max(0, (this.meta('cache_bytes') ?? 0) - (expired.bytes ?? 0)));
+    }
   }
 
   private windowDue(): number | undefined {
@@ -390,6 +617,7 @@ export class PulseState extends DurableObject<Env> {
     this.sql.exec("DELETE FROM meta WHERE key IN ('window_first', 'window_last')");
     const dates = all.slice(-MAX_EVENT_DATES);
     if (dates.length === 0) return;
+    if (this.warmConfig() && this.meta('warm_at') === undefined) this.setMeta('warm_at', now);
     const batch = sha256Hex(`${first}|${dates.join(',')}`).slice(0, 24);
     const timestamp = iso(last);
     const subscriptions = this.sql.exec<SubscriptionRow>('SELECT * FROM subscriptions WHERE expires_at > ? ORDER BY id', now).toArray();
@@ -416,7 +644,7 @@ export class PulseState extends DurableObject<Env> {
     logEvent({ event: 'flush', days: dates.length, subscriptions: subscriptions.length });
   }
 
-  private async attemptDue(now: number): Promise<void> {
+  private async attemptDue(now: number): Promise<number> {
     const due = this.sql
       .exec<DeliveryRow>(
         "SELECT event_id, subscription_id, body, attempts FROM deliveries WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?",
@@ -425,6 +653,7 @@ export class PulseState extends DurableObject<Env> {
       )
       .toArray();
     await Promise.all(due.map((delivery) => this.attempt(delivery)));
+    return due.length;
   }
 
   private async attempt(delivery: DeliveryRow): Promise<void> {
@@ -436,22 +665,17 @@ export class PulseState extends DurableObject<Env> {
     }
     const secrets = [subscription.secret];
     if (subscription.previous_secret !== null && (subscription.previous_secret_until ?? 0) > started) secrets.push(subscription.previous_secret);
-    const outcome = await this.post(subscription.url, delivery.body, { id: delivery.event_id, subscriptionId: subscription.id, secrets });
+    const outcome = await this.post(subscription.url, delivery.body, { id: delivery.event_id, subscriptionId: subscription.id, secrets }, false);
     const now = runtime.now();
     const attempts = delivery.attempts + 1;
-    let result: string;
-    if (outcome.kind === 'response') {
-      await outcome.response.body?.cancel().catch(() => {});
-      result = outcome.status >= 200 && outcome.status <= 299 ? 'delivered' : `http_${outcome.status}`;
-    } else {
-      result = outcome.reason;
-    }
+    const result = outcome.kind === 'error' ? outcome.reason : outcome.status >= 200 && outcome.status <= 299 ? 'delivered' : `http_${outcome.status}`;
+    const redirected = outcome.kind === 'response' && outcome.status >= 300 && outcome.status <= 399;
     if (result === 'delivered') {
       this.finish(delivery.event_id, 'delivered', attempts, result, now);
     } else if (result === 'http_410') {
       this.removeSubscription(subscription.id);
       this.sql.exec('DELETE FROM deliveries WHERE event_id = ?', delivery.event_id);
-    } else if (result === 'http_413' || attempts > MAX_RETRIES) {
+    } else if (result === 'http_413' || redirected || attempts > MAX_RETRIES) {
       this.finish(delivery.event_id, 'failed', attempts, result, now);
     } else {
       this.sql.exec(
@@ -482,11 +706,15 @@ export class PulseState extends DurableObject<Env> {
     const times: number[] = [];
     const window = this.windowDue();
     if (window !== undefined) times.push(window);
+    const warm = this.meta('warm_at');
+    if (warm !== undefined) times.push(warm);
     const retry = this.sql.exec<{ next: number | null }>("SELECT MIN(next_attempt_at) AS next FROM deliveries WHERE status = 'pending'").one().next;
     if (retry !== null) times.push(retry);
     const expiries: [string, number][] = [
-      ['SELECT MIN(stored_at) AS t FROM blob_cache', CACHE_TTL_MS],
-      ['SELECT MIN(at) AS t FROM login_attempts', LOGIN_GLOBAL_WINDOW_MS],
+      ['SELECT MIN(touched_at) AS t FROM blob_cache', CACHE_TTL_MS],
+      ['SELECT MIN(touched_at) AS t FROM derived', CACHE_TTL_MS],
+      ['SELECT MIN(expires_at) AS t FROM rate_events', 0],
+      ['SELECT MIN(expires_at) AS t FROM consents', 0],
       ['SELECT MIN(expires_at) AS t FROM subscriptions', 0],
       ['SELECT MIN(previous_secret_until) AS t FROM subscriptions', 0],
       ['SELECT MIN(verified_at) AS t FROM verified_callbacks', VERIFICATION_TTL_MS],
@@ -508,7 +736,12 @@ export class PulseState extends DurableObject<Env> {
     const now = runtime.now();
     this.purge(now);
     this.flushWindow(now);
-    await this.attemptDue(now);
+    const attempted = await this.attemptDue(now);
+    const warm = this.meta('warm_at');
+    if (warm !== undefined && warm <= now) {
+      if (attempted === 0) await this.warmStep();
+      else this.setMeta('warm_at', now + SECOND);
+    }
     await this.scheduleAlarm();
   }
 }

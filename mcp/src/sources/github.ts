@@ -138,6 +138,10 @@ export class GitHubSource implements ExportSource {
     return `${this.repo}@${this.ref}${root === '' ? '' : `/${root}`}`;
   }
 
+  async revision(): Promise<string> {
+    return (await this.snapshot()).rootSha;
+  }
+
   async listDays(): Promise<string[]> {
     const snapshot = await this.snapshot();
     if (this.index && this.index.rootSha === snapshot.rootSha) return this.index.days;

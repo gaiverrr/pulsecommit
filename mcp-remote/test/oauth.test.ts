@@ -7,12 +7,15 @@ import {
   MCP_URL,
   obtainToken,
   openConsent,
+  dumpState,
+  harness,
   ORIGIN,
   PASSPHRASE,
   pkce,
   REDIRECT_URI,
   registerClient,
   rpc,
+  state,
   submitConsent,
   tokenRequest,
 } from './helpers';
@@ -40,9 +43,23 @@ describe('PUBLIC_URL', () => {
     expect((await app(new Request('https://other-host.example.net/'))).status).toBe(200);
   });
 
-  test('without PUBLIC_URL the request origin is used', async () => {
-    const response = await app(new Request('https://other-host.example.net/.well-known/oauth-protected-resource'), { PUBLIC_URL: undefined });
-    expect(((await response.json()) as { resource: string }).resource).toBe('https://other-host.example.net/mcp');
+  test('without PUBLIC_URL every route but the status ones answers 500', async () => {
+    for (const path of ['/mcp', '/authorize', '/token', '/register', '/ingest', '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource']) {
+      for (const value of [undefined, '', '  ']) {
+        const response = await app(new Request(`${ORIGIN}${path}`), { PUBLIC_URL: value });
+        expect(response.status).toBe(500);
+        expect(await response.text()).toContain('PUBLIC_URL is not set');
+      }
+    }
+    expect((await app(new Request(`${ORIGIN}/healthz`), { PUBLIC_URL: undefined })).status).toBe(200);
+  });
+
+  test('without PUBLIC_URL a local address still works for wrangler dev', async () => {
+    for (const origin of ['http://localhost:8787', 'http://127.0.0.1:8787']) {
+      const response = await app(new Request(`${origin}/.well-known/oauth-protected-resource`), { PUBLIC_URL: undefined });
+      expect(response.status).toBe(200);
+      expect(((await response.json()) as { resource: string }).resource).toBe(`${origin}/mcp`);
+    }
   });
 });
 
@@ -268,32 +285,118 @@ describe('owner passphrase', () => {
   });
 
   test('the per-IP block lifts after 15 minutes', async () => {
-    const { harness } = await import('./helpers');
     const client = await registerClient();
     const { challenge } = await pkce();
     const page = await openConsent(authorizeUrl(client.client_id, challenge));
     for (let i = 0; i < 5; i++) await submitConsent(page, { decision: 'approve', passphrase: 'wrong' }, { ip: '203.0.113.9' });
     expect((await submitConsent(page, { decision: 'approve', passphrase: 'wrong' }, { ip: '203.0.113.9' })).status).toBe(429);
     harness.clock.now += 15 * 60 * 1000 + 1000;
-    expect((await submitConsent(page, { decision: 'approve', passphrase: 'wrong' }, { ip: '203.0.113.9' })).status).toBe(401);
+    const fresh = await openConsent(authorizeUrl(client.client_id, challenge));
+    expect((await submitConsent(fresh, { decision: 'approve', passphrase: 'wrong' }, { ip: '203.0.113.9' })).status).toBe(401);
   });
 
-  test('20 failures in an hour block every IP', async () => {
+  test('20 failures from 4 addresses do not lock the owner out', async () => {
     const client = await registerClient();
     const { challenge } = await pkce();
     const page = await openConsent(authorizeUrl(client.client_id, challenge));
     for (let i = 0; i < 20; i++) {
-      expect((await submitConsent(page, { decision: 'approve', passphrase: 'wrong' }, { ip: `198.51.100.${i}` })).status).toBe(401);
+      expect((await submitConsent(page, { decision: 'approve', passphrase: 'wrong' }, { ip: `198.51.100.${i % 4}` })).status).toBe(401);
     }
-    const blocked = await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE }, { ip: '192.0.2.200' });
+    const owner = await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE }, { ip: '192.0.2.200' });
+    expect(owner.status).toBe(302);
+  });
+
+  test('guesses without a live form and its cookie are refused and never counted', async () => {
+    const client = await registerClient();
+    const { challenge } = await pkce();
+    const page = await openConsent(authorizeUrl(client.client_id, challenge));
+    for (let i = 0; i < 30; i++) {
+      const bogus = await submitConsent({ ...page, handle: `bogus-${i}` }, { decision: 'approve', passphrase: 'x' }, { ip: '203.0.113.40' });
+      expect(bogus.status).toBe(400);
+      const noCookie = await submitConsent(page, { decision: 'approve', passphrase: 'x' }, { ip: '203.0.113.40', cookie: '' });
+      expect(noCookie.status).toBe(400);
+    }
+    expect(JSON.parse(await dumpState()).rate_events.filter((row: { bucket: string }) => row.bucket === 'login')).toEqual([]);
+    expect(harness.sleeps).toEqual([]);
+    const owner = await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE }, { ip: '203.0.113.40' });
+    expect(owner.status).toBe(302);
+  });
+
+  test('a correct passphrase on a used form is refused and not counted', async () => {
+    const client = await registerClient();
+    const { challenge } = await pkce();
+    const page = await openConsent(authorizeUrl(client.client_id, challenge));
+    expect((await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE })).status).toBe(302);
+    for (let i = 0; i < 8; i++) {
+      const replay = await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE }, { ip: '203.0.113.41' });
+      expect(replay.status).toBe(400);
+      expect(replay.headers.get('Location')).toBeNull();
+    }
+    expect(JSON.parse(await dumpState()).rate_events.filter((row: { bucket: string }) => row.bucket === 'login')).toEqual([]);
+  });
+
+  test('a form older than 10 minutes is refused and not counted', async () => {
+    const client = await registerClient();
+    const { challenge } = await pkce();
+    const page = await openConsent(authorizeUrl(client.client_id, challenge));
+    harness.clock.now += 10 * 60 * 1000 + 1000;
+    expect((await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE })).status).toBe(400);
+    expect(JSON.parse(await dumpState()).rate_events.filter((row: { bucket: string }) => row.bucket === 'login')).toEqual([]);
+  });
+
+  test('every counted attempt waits a fixed 500 ms', async () => {
+    const client = await registerClient();
+    const { challenge } = await pkce();
+    const page = await openConsent(authorizeUrl(client.client_id, challenge));
+    await submitConsent(page, { decision: 'approve', passphrase: 'wrong' });
+    await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE });
+    expect(harness.sleeps).toEqual([500, 500]);
+  });
+
+  test('the ceiling for all addresses together is 300 failures per hour', async () => {
+    const client = await registerClient();
+    const { challenge } = await pkce();
+    const page = await openConsent(authorizeUrl(client.client_id, challenge));
+    for (let i = 0; i < 299; i++) expect((await state().takeRate('login', `10.9.${Math.floor(i / 200)}.${i % 200}`)).allowed).toBe(true);
+    expect((await submitConsent(page, { decision: 'approve', passphrase: 'wrong' }, { ip: '203.0.113.50' })).status).toBe(401);
+    const blocked = await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE }, { ip: '203.0.113.51' });
     expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
+    harness.clock.now += 60 * 60 * 1000 + 1000;
+    const fresh = await openConsent(authorizeUrl(client.client_id, challenge));
+    expect((await submitConsent(fresh, { decision: 'approve', passphrase: PASSPHRASE }, { ip: '203.0.113.51' })).status).toBe(302);
+  });
+
+  test('a wrong passphrase re-renders the client the form was issued for, whatever URL it is posted to', async () => {
+    const x = await registerClient({ client_name: 'Client X', redirect_uris: ['https://x.example.com/cb'] });
+    const y = await registerClient({ client_name: 'Client Y', redirect_uris: ['https://y.example.com/cb'] });
+    const { challenge } = await pkce();
+    const pageX = await openConsent(authorizeUrl(x.client_id, challenge, { redirect_uri: 'https://x.example.com/cb' }));
+    const urlY = authorizeUrl(y.client_id, challenge, { redirect_uri: 'https://y.example.com/cb' });
+    const wrong = await submitConsent({ ...pageX, url: urlY }, { decision: 'approve', passphrase: 'wrong' });
+    expect(wrong.status).toBe(401);
+    const html = await wrong.text();
+    expect(html).toContain('Client X');
+    expect(html).toContain('x.example.com');
+    expect(html).not.toContain('Client Y');
+    expect(html).not.toContain('y.example.com');
   });
 
   test('a success does not count against the limit', async () => {
     for (let i = 0; i < 7; i++) await obtainToken();
   });
 
-  test.each([undefined, '', 'plaintext', 'pbkdf2-sha256$1000$UhlrnhsCfZ9HRXcng5ugxg==$utvx+sj7Pd5atnVPPQtSt+DQmO6yhpl9lIr8d0xRoVw='])(
+  test.each([
+    undefined,
+    '',
+    'plaintext',
+    'pbkdf2-sha256$1000$l5YwABKfgo0/i5XiTTscDQ==$SAkDVL6piLABSOtW4MXWUcIDc0hzMDnInNNNYbrN2nM=$chosen-28',
+    'pbkdf2-sha256$100000$l5YwABKfgo0/i5XiTTscDQ==$SAkDVL6piLABSOtW4MXWUcIDc0hzMDnInNNNYbrN2nM=',
+    'pbkdf2-sha256$100000$l5YwABKfgo0/i5XiTTscDQ==$SAkDVL6piLABSOtW4MXWUcIDc0hzMDnInNNNYbrN2nM=$chosen-23',
+    'pbkdf2-sha256$100000$l5YwABKfgo0/i5XiTTscDQ==$SAkDVL6piLABSOtW4MXWUcIDc0hzMDnInNNNYbrN2nM=$chosen',
+    'pbkdf2-sha256$1000001$l5YwABKfgo0/i5XiTTscDQ==$SAkDVL6piLABSOtW4MXWUcIDc0hzMDnInNNNYbrN2nM=$generated',
+    'pbkdf2-sha256$999999999$l5YwABKfgo0/i5XiTTscDQ==$SAkDVL6piLABSOtW4MXWUcIDc0hzMDnInNNNYbrN2nM=$generated',
+  ])(
     'fails closed when OWNER_PASSPHRASE_HASH is %j',
     async (hash) => {
       const token = await obtainToken();

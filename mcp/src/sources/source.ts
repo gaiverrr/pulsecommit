@@ -54,6 +54,7 @@ export interface ExportSource {
   readonly kind: 'local' | 'github' | 'demo';
   readonly openWorld: boolean;
   describe(): Promise<string>;
+  revision?(): Promise<string>;
   listDays(): Promise<string[]>;
   readJson(date: string, file: 'summary.json'): Promise<JsonRead>;
   readText(date: string, file: 'summary.md'): Promise<string | undefined>;

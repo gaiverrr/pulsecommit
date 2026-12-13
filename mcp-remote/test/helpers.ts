@@ -1,9 +1,10 @@
-import { createExecutionContext, reset, runDurableObjectAlarm, waitOnExecutionContext } from 'cloudflare:test';
+import { abortAllDurableObjects, createExecutionContext, reset, runDurableObjectAlarm, runInDurableObject, waitOnExecutionContext } from 'cloudflare:test';
 import { env as workerEnv } from 'cloudflare:workers';
 import { afterEach, beforeEach } from 'vitest';
 import type { Env } from '../src/env';
 import { stateStub } from '../src/env';
 import worker from '../src/index';
+import { resetScopeMemo } from '../src/mcp';
 import { resetRuntime, runtime } from '../src/runtime';
 
 export const ORIGIN = 'https://mcp.example.com';
@@ -19,12 +20,14 @@ export interface Recorded {
   method: string;
   headers: Record<string, string>;
   body: string;
+  redirect?: string;
 }
 
 export interface Harness {
   logs: string[];
   calls: Recorded[];
   clock: { now: number };
+  sleeps: number[];
   respond: (call: Recorded) => Response | Promise<Response>;
 }
 
@@ -32,6 +35,7 @@ export const harness: Harness = {
   logs: [],
   calls: [],
   clock: { now: 0 },
+  sleeps: [],
   respond: () => new Response('no handler', { status: 500 }),
 };
 
@@ -40,6 +44,11 @@ export function installHarness(): void {
     harness.logs = [];
     harness.calls = [];
     harness.clock = { now: Date.now() + 60_000 };
+    harness.sleeps = [];
+    resetScopeMemo();
+    runtime.sleep = async (ms) => {
+      harness.sleeps.push(ms);
+    };
     harness.respond = () => new Response('no handler', { status: 500 });
     runtime.now = () => harness.clock.now;
     runtime.log = (line) => harness.logs.push(line);
@@ -50,6 +59,7 @@ export function installHarness(): void {
         method: request.method,
         headers: Object.fromEntries(request.headers),
         body: request.method === 'GET' ? '' : await request.text(),
+        redirect: init?.redirect,
       };
       harness.calls.push(call);
       const signal = init?.signal;
@@ -63,6 +73,7 @@ export function installHarness(): void {
   afterEach(async () => {
     resetRuntime();
     await reset();
+    await abortAllDurableObjects();
   });
 }
 
@@ -87,11 +98,14 @@ export async function pkce(): Promise<{ verifier: string; challenge: string }> {
   return { verifier, challenge: base64url(new Uint8Array(digest)) };
 }
 
-export async function registerClient(metadata: Record<string, unknown> = {}): Promise<{ client_id: string; [key: string]: unknown }> {
+let registrations = 0;
+
+export async function registerClient(metadata: Record<string, unknown> = {}, ip?: string): Promise<{ client_id: string; [key: string]: unknown }> {
+  registrations += 1;
   const response = await app(
     new Request(`${ORIGIN}/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip ?? `192.0.2.${registrations % 250}` },
       body: JSON.stringify({
         client_name: 'Synthetic Test Client',
         redirect_uris: [REDIRECT_URI],
@@ -128,8 +142,9 @@ export function authorizeUrl(clientId: string, challenge: string, extra: Record<
   return `${ORIGIN}/authorize?${params}`;
 }
 
-export async function openConsent(url: string, overrides: Partial<Record<keyof Env, unknown>> = {}): Promise<ConsentPage> {
-  const response = await app(new Request(url, { redirect: 'manual' }), overrides);
+export async function openConsent(url: string, overrides: Partial<Record<keyof Env, unknown>> = {}, ip?: string): Promise<ConsentPage> {
+  registrations += 1;
+  const response = await app(new Request(url, { redirect: 'manual', headers: { 'CF-Connecting-IP': ip ?? `192.0.2.${registrations % 250}` } }), overrides);
   const html = await response.clone().text();
   const handle = /name="handle" value="([^"]*)"/.exec(html)?.[1] ?? '';
   const cookie = (response.headers.getSetCookie?.() ?? [])
@@ -233,10 +248,17 @@ export function state() {
   return stateStub(env);
 }
 
-export function ingest(body: unknown, options: { token?: string | null; raw?: string } = {}): Promise<Response> {
+export function ingest(
+  body: unknown,
+  options: { token?: string | null; raw?: string; overrides?: Partial<Record<keyof Env, unknown>> } = {},
+): Promise<Response> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (options.token !== null) headers.Authorization = `Bearer ${options.token ?? INGEST_TOKEN}`;
-  return app(new Request(`${ORIGIN}/ingest`, { method: 'POST', headers, body: options.raw ?? JSON.stringify(body) }));
+  return app(new Request(`${ORIGIN}/ingest`, { method: 'POST', headers, body: options.raw ?? JSON.stringify(body) }), options.overrides);
+}
+
+export async function alarmAt(): Promise<number | null> {
+  return runInDurableObject(state(), (_instance, durable) => durable.storage.getAlarm());
 }
 
 export function dailyExport(date: string, key = `pc-${date}-0123456789ab`): Record<string, unknown> {
@@ -286,7 +308,6 @@ export function subscribeParams(extra: Record<string, unknown> = {}, delivery: R
 }
 
 export async function dumpState(): Promise<string> {
-  const { runInDurableObject } = await import('cloudflare:test');
   return runInDurableObject(state(), (_instance, durable) => {
     const sql = durable.storage.sql;
     const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'").toArray();
@@ -294,4 +315,21 @@ export async function dumpState(): Promise<string> {
     for (const { name } of tables) dump[name] = sql.exec(`SELECT * FROM ${name}`).toArray();
     return JSON.stringify(dump);
   });
+}
+
+export async function obtainTokenFor(name: string): Promise<{ token: string; clientId: string }> {
+  const client = await registerClient({ client_name: name });
+  const { verifier, challenge } = await pkce();
+  const page = await openConsent(authorizeUrl(client.client_id, challenge));
+  const approved = await submitConsent(page, { decision: 'approve', passphrase: PASSPHRASE });
+  const code = new URL(approved.headers.get('Location') as string).searchParams.get('code') ?? '';
+  const response = await tokenRequest({
+    grant_type: 'authorization_code',
+    code,
+    client_id: client.client_id,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier,
+    resource: MCP_URL,
+  });
+  return { token: ((await response.json()) as { access_token: string }).access_token, clientId: client.client_id };
 }

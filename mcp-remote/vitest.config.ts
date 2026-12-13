@@ -11,7 +11,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           PUBLIC_URL: 'https://mcp.example.com',
-          OWNER_PASSPHRASE_HASH: 'pbkdf2-sha256$100000$UhlrnhsCfZ9HRXcng5ugxg==$utvx+sj7Pd5atnVPPQtSt+DQmO6yhpl9lIr8d0xRoVw=',
+          OWNER_PASSPHRASE_HASH: 'pbkdf2-sha256$100000$l5YwABKfgo0/i5XiTTscDQ==$SAkDVL6piLABSOtW4MXWUcIDc0hzMDnInNNNYbrN2nM=$chosen-28',
           INGEST_TOKEN: TEST_INGEST_TOKEN,
         },
       },

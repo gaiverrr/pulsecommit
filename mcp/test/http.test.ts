@@ -4,7 +4,7 @@ import { createHttpHandler } from '../src/http.js';
 import { INSTRUCTIONS } from '../src/server.js';
 import { GitHubSource } from '../src/sources/github.js';
 import { LocalSource } from '../src/sources/local.js';
-import { FAKE_REPO, FAKE_TOKEN } from './githubFake.js';
+import { FAKE_REPO, FAKE_TOKEN, fakeGitHub } from './githubFake.js';
 import { connectSource, EXPORT_V1 } from './helpers.js';
 
 const URL_ = 'http://localhost/mcp';
@@ -103,5 +103,54 @@ describe('source note and budget errors', () => {
     expect(r.isError).toBe(true);
     expect((r.json.error as { code: string }).code).toBe('read_budget_exhausted');
     await h.close();
+  });
+});
+
+describe('overview cache', () => {
+  test('a source without a revision never touches the cache', async () => {
+    const calls: string[] = [];
+    const cache = {
+      get: async (revision: string) => {
+        calls.push(`get ${revision}`);
+        return undefined;
+      },
+      put: async (revision: string) => {
+        calls.push(`put ${revision}`);
+      },
+    };
+    const handler = createHttpHandler(baseOptions({ overviewCache: cache }));
+    const called = await message(await rpc(handler, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'get_overview', arguments: {} } }));
+    expect(JSON.parse(called.result.content[0].text).days.count).toBe(13);
+    expect(calls).toEqual([]);
+  });
+
+  test('a GitHub source stores the overview under the root tree SHA and serves it without reading blobs', async () => {
+    const fake = fakeGitHub(EXPORT_V1);
+    const stored = new Map<string, unknown>();
+    const cache = {
+      get: async (revision: string) => stored.get(revision),
+      put: async (revision: string, overview: unknown) => {
+        stored.set(revision, JSON.parse(JSON.stringify(overview)));
+      },
+    };
+    const options = () => ({
+      source: new GitHubSource({ repo: FAKE_REPO, token: FAKE_TOKEN, fetch: fake.fetch }),
+      serverVersion: '0.0.0-test',
+      maxResultChars: 40_000,
+      logger: () => {},
+      overviewCache: cache,
+    });
+    const call = { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'get_overview', arguments: {} } };
+    const first = await message(await rpc(createHttpHandler(options), call));
+    expect([...stored.keys()]).toEqual([fake.rootSha]);
+    const blobsAfterFirst = fake.count('blob');
+    expect(blobsAfterFirst).toBeGreaterThan(0);
+    const second = await message(await rpc(createHttpHandler(options), call));
+    expect(second.result.content[0].text).toBe(first.result.content[0].text);
+    expect(fake.count('blob')).toBe(blobsAfterFirst);
+
+    const plain = await connectSource(new GitHubSource({ repo: FAKE_REPO, token: FAKE_TOKEN, fetch: fake.fetch }));
+    expect((await plain.call('get_overview')).text).toBe(first.result.content[0].text);
+    await plain.close();
   });
 });

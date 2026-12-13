@@ -121,7 +121,8 @@ describe('events/subscribe', () => {
     expect(body.type).toBe('verification');
     expect(body.challenge.length).toBeGreaterThanOrEqual(32);
 
-    expect(await state().listSubscriptions()).toEqual([{ id: result.id, expiresAt: harness.clock.now + 7 * DAY, hasPreviousSecret: false }]);
+    expect(await state().listSubscriptions()).toMatchObject([{ id: result.id, expiresAt: harness.clock.now + 7 * DAY, hasPreviousSecret: false }]);
+    expect(call.redirect).toBe('manual');
   });
 
   test('is idempotent, uses a fresh challenge per verification, and caches verification for 24 hours', async () => {
@@ -524,8 +525,13 @@ describe('delivery', () => {
     harness.clock.now += 31_000;
     await fireAlarm();
     expect(harness.calls.filter((call) => call.url.includes('elsewhere'))).toEqual([]);
-    expect((await state().listDeliveries())[0]).toMatchObject({ status: 'pending', lastResult: 'http_307' });
+    expect(harness.calls).toHaveLength(2);
+    expect(harness.calls.map((call) => call.redirect)).toEqual(['manual', 'manual']);
+    expect((await state().listDeliveries())[0]).toMatchObject({ status: 'failed', attempts: 1, lastResult: 'http_307' });
     expect(seen.events).toHaveLength(0);
+    harness.clock.now += DAY;
+    await fireAlarm();
+    expect(harness.calls).toHaveLength(2);
   });
 });
 
@@ -643,17 +649,18 @@ describe('retention without any traffic', () => {
     const token = await obtainToken();
     await rpc(token, 'events/subscribe', subscribeParams({ ttlMs: 2 * HOUR }));
     await rpc(token, 'events/subscribe', subscribeParams({ ttlMs: 2 * HOUR }, { secret: SECRET_B }));
-    await state().reserveLogin('203.0.113.77');
-    await state().cachePut('c'.repeat(40), '{"content":"c3ludGhldGlj"}');
+    await state().takeRate('login', '203.0.113.77');
+    await state().cachePut('c'.repeat(40), 'blob', 'synthetic');
     await exportDays(['2026-05-14']);
     harness.clock.now += 31_000;
     await fireAlarm();
     expect(seen.events).toHaveLength(1);
 
     const filled = JSON.parse(await dumpState());
-    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'deliveries', 'login_attempts', 'blob_cache']) {
+    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'deliveries', 'blob_cache']) {
       expect(filled[table]).toHaveLength(1);
     }
+    expect(filled.rate_events.map((row: { bucket: string }) => row.bucket).sort()).toEqual(['authorize', 'login', 'register']);
     expect(filled.subscriptions[0].previous_secret).not.toBeNull();
 
     harness.clock.now += 11 * 60_000;
@@ -662,7 +669,7 @@ describe('retention without any traffic', () => {
 
     harness.clock.now += HOUR;
     expect(await fireAlarm()).toBe(true);
-    expect(JSON.parse(await dumpState()).login_attempts).toEqual([]);
+    expect(JSON.parse(await dumpState()).rate_events.map((row: { bucket: string }) => row.bucket).sort()).toEqual(['authorize', 'register']);
 
     harness.clock.now += HOUR;
     expect(await fireAlarm()).toBe(true);
@@ -682,7 +689,7 @@ describe('retention without any traffic', () => {
     harness.clock.now += 23 * DAY;
     expect(await fireAlarm()).toBe(true);
     const empty = JSON.parse(await dumpState());
-    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'pending_dates', 'deliveries', 'login_attempts', 'blob_cache']) {
+    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'pending_dates', 'deliveries', 'rate_events', 'consents', 'blob_cache', 'derived']) {
       expect(empty[table]).toEqual([]);
     }
     expect(await fireAlarm()).toBe(false);

@@ -125,43 +125,6 @@ describe('GitHub source on the Worker', () => {
     expect(github.count('blob')).toBe(14);
   });
 
-  test('cache lookups are batched, entries expire after 30 days, and only immutable objects are cached', async () => {
-    const lookups: string[][] = [];
-    const stored = new Map<string, string>();
-    const cache = {
-      cacheGet: async (shas: string[]) => {
-        lookups.push(shas);
-        return Object.fromEntries(shas.filter((sha) => stored.has(sha)).map((sha) => [sha, stored.get(sha) as string]));
-      },
-      cachePut: async (sha: string, body: string) => {
-        stored.set(sha, body);
-        return true;
-      },
-    };
-    runtime.fetch = (async () => Response.json({ ok: true })) as typeof fetch;
-    const budget = newBudget(40);
-    const fetcher = cachingFetch(cache, budget);
-    const shas = ['a', 'b', 'c', 'd', 'e', 'f'].map((letter) => letter.repeat(40));
-    await Promise.all(shas.map((sha) => fetcher(`https://api.github.com/repos/o/r/git/blobs/${sha}`)));
-    expect(lookups).toHaveLength(1);
-    expect(lookups[0]).toHaveLength(6);
-    expect(budget.used).toBe(6);
-    await fetcher('https://api.github.com/repos/o/r/git/trees/main?recursive=1');
-    await fetcher('https://api.github.com/repos/o/r');
-    expect(stored.size).toBe(6);
-    expect(budget.used).toBe(8);
-    await fetcher(`https://api.github.com/repos/o/r/git/blobs/${shas[0]}`);
-    expect(budget.used).toBe(8);
-    expect(budget.cacheHits).toBe(1);
-
-    expect(await state().cachePut('a'.repeat(40), '{"content":""}')).toBe(true);
-    expect(await state().cachePut('not-a-sha', '{}')).toBe(false);
-    expect(await state().cachePut('b'.repeat(40), 'x'.repeat(1_500_001))).toBe(false);
-    expect(Object.keys(await state().cacheGet(['a'.repeat(40)]))).toHaveLength(1);
-    harness.clock.now += 30 * 24 * 3600 * 1000 + 1000;
-    expect(await state().cacheGet(['a'.repeat(40)])).toEqual({});
-  });
-
   test('the GitHub token is not stored in the Durable Object', async () => {
     const github = fakeGitHub();
     harness.respond = (request) => github.respond(request);
