@@ -157,6 +157,7 @@ struct SettingsView: View {
         container.preferences.reset()
         container.consentStore.reset()
         _ = await container.automaticWorkoutAttempts.reset()
+        _ = await container.automaticWorkoutWebhookAttempts.reset()
         try? container.history.deleteAll()
         await refresh()
     }

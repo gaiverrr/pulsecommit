@@ -118,6 +118,32 @@ final class AutomaticWorkoutTelegramSenderTests: XCTestCase {
         XCTAssertNil(StubProtocol.request)
     }
 
+    func test_telegramSenderNeverReportsTheNonCountingResult() async {
+        var results: [AutomaticWorkoutSendResult] = []
+        for (status, json) in [
+            (200, #"{"ok":true,"result":{"message_id":1}}"#), (200, #"{"ok":true}"#), (400, #"{"ok":false}"#),
+            (401, #"{"ok":false}"#), (408, #"{"ok":false}"#), (429, #"{"ok":false,"parameters":{"retry_after":120}}"#),
+            (500, #"{"ok":false}"#), (503, #"{"ok":false}"#)
+        ] {
+            let sender = makeSender(session: makeSession(status: status, json: json))
+            results.append(await sender.send(candidate(), scopeID: "scope", timeZoneIdentifier: "UTC"))
+        }
+        for code in [URLError.Code.notConnectedToInternet, .cannotFindHost, .timedOut, .networkConnectionLost] {
+            let sender = makeSender(session: makeSession(status: 0, json: "", failure: URLError(code)))
+            results.append(await sender.send(candidate(), scopeID: "scope", timeZoneIdentifier: "UTC"))
+        }
+        let unauthorized = AutomaticWorkoutTelegramSender(
+            session: makeSession(status: 200, json: "{}"),
+            currentCredentials: { nil }
+        )
+        results.append(await unauthorized.send(candidate(), scopeID: "scope", timeZoneIdentifier: "UTC"))
+
+        XCTAssertEqual(results.count, 13)
+        for result in results {
+            if case .notSent = result { XCTFail("Telegram must keep its 1.1.0 outcomes") }
+        }
+    }
+
     private func makeSession(status: Int, json: String, failure: Error? = nil) -> URLSession {
         StubProtocol.status = status
         StubProtocol.data = Data(json.utf8)
