@@ -14,6 +14,7 @@ import { DEMO_FINGERPRINT, sourceFingerprint, type WarmConfig } from './sources/
 
 export const MAX_MCP_BODY_BYTES = 1024 * 1024;
 const MAX_RESULT_CHARS = 40_000;
+export const OVERVIEW_CACHE_SCHEMA = 1;
 const MODERN_VERSION = '2026-07-28';
 const VERSION_META_KEY = 'io.modelcontextprotocol/protocolVersion';
 const ERROR_INVALID_REQUEST = -32600;
@@ -83,7 +84,7 @@ async function ensureCacheScope(env: Env, config: SourceConfig): Promise<void> {
 }
 
 function overviewCache(env: Env): OverviewCache {
-  const key = (revision: string): string => `overview:${SERVER_VERSION}:${revision}`;
+  const key = (revision: string): string => `overview:${OVERVIEW_CACHE_SCHEMA}:${SERVER_VERSION}:${revision}`;
   return {
     async get(revision) {
       const stored = await stateStub(env).derivedGet(key(revision));

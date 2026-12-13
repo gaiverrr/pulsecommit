@@ -39,6 +39,7 @@ export const MAX_TTL_MS = 30 * DAY;
 export const SECRET_OVERLAP_MS = 10 * MINUTE;
 export const VERIFICATION_TTL_MS = DAY;
 export const MAX_SUBSCRIPTIONS = 25;
+export const MAX_SUBSCRIPTIONS_PER_CLIENT = 5;
 export const MAX_RETRIES = 3;
 export const RETRY_DELAYS_MS = [30 * SECOND, 2 * MINUTE, 8 * MINUTE];
 export const MAX_EVENT_BYTES = 256 * 1024;
@@ -46,12 +47,12 @@ export const LEDGER_TTL_MS = 7 * DAY;
 export const CACHE_ENTRY_MAX_BYTES = 1_500_000;
 export const CACHE_TTL_MS = 30 * DAY;
 export const CACHE_TOUCH_INTERVAL_MS = DAY;
-export const CACHE_REPLY_MAX_BYTES = 8 * 1024 * 1024;
 export const CONSENT_TTL_MS = 10 * MINUTE;
 export const MAX_CALLBACK_RESPONSE_BYTES = 64 * 1024;
 export const WARM_STEP_DELAY_MS = 2 * SECOND;
 export const WARM_MAX_REQUESTS = 40;
 const WARM_CONCURRENCY = 6;
+const WARM_RESPONSE_MAX_BYTES = 16 * 1024 * 1024;
 const ATTEMPTS_PER_ALARM = 40;
 
 export type RateBucket = 'login' | 'register' | 'authorize' | 'verify_fail';
@@ -61,11 +62,23 @@ interface RateRule {
   windowMs: number;
 }
 
-export const RATE_RULES: Record<RateBucket, { subject: RateRule; global?: RateRule }> = {
-  login: { subject: { limit: 5, windowMs: 15 * MINUTE }, global: { limit: 300, windowMs: HOUR } },
-  register: { subject: { limit: 10, windowMs: HOUR }, global: { limit: 100, windowMs: DAY } },
-  authorize: { subject: { limit: 30, windowMs: HOUR }, global: { limit: 500, windowMs: DAY } },
-  verify_fail: { subject: { limit: 10, windowMs: HOUR } },
+export const RATE_RULES: Record<RateBucket, { subject: RateRule[]; global?: RateRule }> = {
+  login: { subject: [{ limit: 5, windowMs: 15 * MINUTE }], global: { limit: 300, windowMs: HOUR } },
+  register: {
+    subject: [
+      { limit: 10, windowMs: HOUR },
+      { limit: 20, windowMs: DAY },
+    ],
+    global: { limit: 100, windowMs: DAY },
+  },
+  authorize: {
+    subject: [
+      { limit: 30, windowMs: HOUR },
+      { limit: 60, windowMs: DAY },
+    ],
+    global: { limit: 500, windowMs: DAY },
+  },
+  verify_fail: { subject: [{ limit: 10, windowMs: HOUR }] },
 };
 
 interface SubscriptionRow extends Record<string, SqlStorageValue> {
@@ -96,6 +109,11 @@ export interface RateReservation {
 export interface CachedObject {
   kind: 'blob' | 'tree';
   text: string;
+}
+
+export interface CacheReply {
+  found: Record<string, CachedObject>;
+  deferred: string[];
 }
 
 type PostOutcome = { kind: 'response'; status: number; text?: string; overflow: boolean } | { kind: 'error'; reason: string };
@@ -182,10 +200,12 @@ export class PulseState extends DurableObject<Env> {
   private rateRetryAt(bucket: RateBucket, subject: string, now: number): number {
     const rules = RATE_RULES[bucket];
     let retryAt = 0;
-    const own = this.sql
-      .exec<{ at: number }>('SELECT at FROM rate_events WHERE bucket = ? AND subject = ? AND at > ? ORDER BY at', bucket, subject, now - rules.subject.windowMs)
-      .toArray();
-    if (own.length >= rules.subject.limit) retryAt = (own[own.length - rules.subject.limit] as { at: number }).at + rules.subject.windowMs;
+    for (const rule of rules.subject) {
+      const own = this.sql
+        .exec<{ at: number }>('SELECT at FROM rate_events WHERE bucket = ? AND subject = ? AND at > ? ORDER BY at', bucket, subject, now - rule.windowMs)
+        .toArray();
+      if (own.length >= rule.limit) retryAt = Math.max(retryAt, (own[own.length - rule.limit] as { at: number }).at + rule.windowMs);
+    }
     if (rules.global) {
       const all = this.sql
         .exec<{ at: number }>('SELECT at FROM rate_events WHERE bucket = ? AND at > ? ORDER BY at', bucket, now - rules.global.windowMs)
@@ -199,7 +219,7 @@ export class PulseState extends DurableObject<Env> {
 
   private rateRecord(bucket: RateBucket, subject: string, now: number): number {
     const rules = RATE_RULES[bucket];
-    const ttl = Math.max(rules.subject.windowMs, rules.global?.windowMs ?? 0);
+    const ttl = Math.max(...rules.subject.map((rule) => rule.windowMs), rules.global?.windowMs ?? 0);
     return this.sql
       .exec<{ id: number }>('INSERT INTO rate_events (bucket, subject, at, expires_at) VALUES (?, ?, ?, ?) RETURNING id', bucket, subject, now, now + ttl)
       .one().id;
@@ -265,11 +285,11 @@ export class PulseState extends DurableObject<Env> {
     return had > 0;
   }
 
-  async cacheGet(shas: string[]): Promise<Record<string, CachedObject>> {
+  async cacheGet(shas: string[]): Promise<CacheReply> {
     const found: Record<string, CachedObject> = {};
     const now = runtime.now();
     let bytes = 0;
-    for (const sha of shas) {
+    for (const [index, sha] of shas.entries()) {
       const row = this.sql
         .exec<{ kind: string; body: string; bytes: number; touched_at: number }>(
           'SELECT kind, body, bytes, touched_at FROM blob_cache WHERE sha = ? AND touched_at > ?',
@@ -278,12 +298,12 @@ export class PulseState extends DurableObject<Env> {
         )
         .toArray()[0];
       if (!row) continue;
-      if (bytes + row.bytes > CACHE_REPLY_MAX_BYTES && bytes > 0) break;
+      if (bytes + row.bytes > runtime.cacheReplyMaxBytes && bytes > 0) return { found, deferred: shas.slice(index) };
       bytes += row.bytes;
       found[sha] = { kind: row.kind === 'tree' ? 'tree' : 'blob', text: row.body };
       if (row.touched_at <= now - CACHE_TOUCH_INTERVAL_MS) this.sql.exec('UPDATE blob_cache SET touched_at = ? WHERE sha = ?', now, sha);
     }
-    return found;
+    return { found, deferred: [] };
   }
 
   async cacheMissing(shas: string[]): Promise<number> {
@@ -327,8 +347,16 @@ export class PulseState extends DurableObject<Env> {
   }
 
   async derivedGet(key: string): Promise<string | null> {
-    const row = this.sql.exec<{ value: string }>('SELECT value FROM derived WHERE key = ? AND touched_at > ?', key, runtime.now() - CACHE_TTL_MS).toArray()[0];
-    return row?.value ?? null;
+    const now = runtime.now();
+    const row = this.sql
+      .exec<{ value: string; touched_at: number }>('SELECT value, touched_at FROM derived WHERE key = ? AND touched_at > ?', key, now - CACHE_TTL_MS)
+      .toArray()[0];
+    if (!row) return null;
+    if (row.touched_at <= now - CACHE_TOUCH_INTERVAL_MS) {
+      this.sql.exec('UPDATE derived SET touched_at = ? WHERE key = ?', now, key);
+      await this.scheduleAlarm();
+    }
+    return row.value;
   }
 
   async derivedPut(key: string, value: string): Promise<void> {
@@ -353,14 +381,15 @@ export class PulseState extends DurableObject<Env> {
     return { repo, token, ref: this.env.GITHUB_REF?.trim() || undefined, subdir: this.env.SUBDIR?.trim() || undefined, budget: WARM_MAX_REQUESTS };
   }
 
-  private async warmGet(config: WarmConfig, path: string): Promise<string | undefined> {
+  private async warmGet(config: WarmConfig, path: string, signal: AbortSignal): Promise<string | undefined> {
+    if (signal.aborted) return undefined;
     try {
-      const response = await runtime.fetch(`${GITHUB_API}${path}`, { method: 'GET', redirect: 'manual', headers: githubHeaders(config.token) });
+      const response = await runtime.fetch(`${GITHUB_API}${path}`, { method: 'GET', redirect: 'manual', signal, headers: githubHeaders(config.token) });
       if (response.status !== 200) {
         await response.body?.cancel().catch(() => {});
         return undefined;
       }
-      return await response.text();
+      return await readLimited(response.body, WARM_RESPONSE_MAX_BYTES, signal);
     } catch {
       return undefined;
     }
@@ -370,23 +399,37 @@ export class PulseState extends DurableObject<Env> {
     this.clearMeta('warm_at');
     const config = this.warmConfig();
     if (!config) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), runtime.warmTimeoutMs);
+    try {
+      const outcome = await this.warmRead(config, controller.signal);
+      if (!outcome) return;
+      const stalled = controller.signal.aborted;
+      logEvent({ event: 'warm', stored: outcome.stored, left: outcome.missing - outcome.stored, result: stalled ? 'timeout' : 'ok' });
+      if (!stalled && outcome.stored > 0 && outcome.missing > outcome.stored) this.setMeta('warm_at', runtime.now() + WARM_STEP_DELAY_MS);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async warmRead(config: WarmConfig, signal: AbortSignal): Promise<{ stored: number; missing: number } | undefined> {
     this.applyScope(sourceFingerprint(config.repo, config.ref, config.subdir));
     let left = Math.max(3, Math.min(config.budget, WARM_MAX_REQUESTS));
     let ref = config.ref;
     if (ref === undefined) {
       left -= 1;
-      const repo = await this.warmGet(config, `/repos/${repoPath(config.repo)}`);
+      const repo = await this.warmGet(config, `/repos/${repoPath(config.repo)}`, signal);
       try {
         const branch = repo === undefined ? undefined : (JSON.parse(repo) as { default_branch?: unknown }).default_branch;
         if (typeof branch === 'string' && /^[A-Za-z0-9._/-]+$/.test(branch)) ref = branch;
       } catch {
         ref = undefined;
       }
-      if (ref === undefined) return;
+      if (ref === undefined) return undefined;
     }
     left -= 1;
-    const tree = await this.warmGet(config, `/repos/${repoPath(config.repo)}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
-    if (tree === undefined || treeTruncated(tree)) return;
+    const tree = await this.warmGet(config, `/repos/${repoPath(config.repo)}/git/trees/${encodeURIComponent(ref)}?recursive=1`, signal);
+    if (tree === undefined || treeTruncated(tree)) return undefined;
     const cutoff = runtime.now() - CACHE_TTL_MS;
     const missing = summaryShas(tree, config.subdir).filter(
       (sha) => this.sql.exec('SELECT 1 FROM blob_cache WHERE sha = ? AND touched_at > ?', sha, cutoff).toArray().length === 0,
@@ -395,16 +438,15 @@ export class PulseState extends DurableObject<Env> {
     let stored = 0;
     let next = 0;
     const worker = async (): Promise<void> => {
-      while (next < batch.length) {
+      while (next < batch.length && !signal.aborted) {
         const sha = batch[next++] as string;
-        const envelope = await this.warmGet(config, `/repos/${repoPath(config.repo)}/git/blobs/${sha}`);
+        const envelope = await this.warmGet(config, `/repos/${repoPath(config.repo)}/git/blobs/${sha}`, signal);
         const text = envelope === undefined ? undefined : decodeBlobEnvelope(envelope);
         if (text !== undefined && this.store(sha, 'blob', text)) stored += 1;
       }
     };
     await Promise.all(Array.from({ length: Math.min(WARM_CONCURRENCY, batch.length) }, worker));
-    logEvent({ event: 'warm', stored, left: missing.length - stored });
-    if (stored > 0 && missing.length > stored) this.setMeta('warm_at', runtime.now() + WARM_STEP_DELAY_MS);
+    return { stored, missing: missing.length };
   }
 
   async subscribe(principal: string, params: unknown): Promise<RpcOutcome> {
@@ -433,7 +475,10 @@ export class PulseState extends DurableObject<Env> {
     const id = subscriptionId(principal, url, EVENT_NAME, args);
 
     this.purge(runtime.now());
-    if (!this.subscription(id) && this.subscriptionCount() >= MAX_SUBSCRIPTIONS) return this.capReached();
+    if (!this.subscription(id)) {
+      const refused = this.capReached(principal);
+      if (refused) return refused;
+    }
 
     if (!this.recentlyVerified(principal, url)) {
       const started = runtime.now();
@@ -441,7 +486,7 @@ export class PulseState extends DurableObject<Env> {
       if (retryAt > 0) {
         return failure(ERROR_LIMIT, 'Too many failed callback verifications', {
           limit: 'callback_verifications',
-          max: RATE_RULES.verify_fail.subject.limit,
+          max: (RATE_RULES.verify_fail.subject[0] as RateRule).limit,
           retryAfterSeconds: Math.max(1, Math.ceil((retryAt - started) / SECOND)),
         });
       }
@@ -475,7 +520,8 @@ export class PulseState extends DurableObject<Env> {
         id,
       );
     } else {
-      if (this.subscriptionCount() >= MAX_SUBSCRIPTIONS) return this.capReached();
+      const refused = this.capReached(principal);
+      if (refused) return refused;
       this.sql.exec(
         'INSERT INTO subscriptions (id, principal, name, arguments, url, secret, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         id,
@@ -494,12 +540,14 @@ export class PulseState extends DurableObject<Env> {
     return { ok: true, result: { id, refreshBefore: iso(expiresAt), cursor: null, truncated: false } };
   }
 
-  private subscriptionCount(): number {
-    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM subscriptions').one().n;
-  }
-
-  private capReached(): RpcOutcome {
-    return failure(ERROR_LIMIT, 'Subscription limit reached', { limit: 'subscriptions', max: MAX_SUBSCRIPTIONS });
+  private capReached(principal: string): RpcOutcome | undefined {
+    const own = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM subscriptions WHERE principal = ?', principal).one().n;
+    if (own >= MAX_SUBSCRIPTIONS_PER_CLIENT) {
+      return failure(ERROR_LIMIT, 'Subscription limit reached for this client', { limit: 'subscriptions_per_client', max: MAX_SUBSCRIPTIONS_PER_CLIENT });
+    }
+    const all = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM subscriptions').one().n;
+    if (all >= MAX_SUBSCRIPTIONS) return failure(ERROR_LIMIT, 'Subscription limit reached', { limit: 'subscriptions', max: MAX_SUBSCRIPTIONS });
+    return undefined;
   }
 
   async unsubscribe(principal: string, params: unknown): Promise<RpcOutcome> {

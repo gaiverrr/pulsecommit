@@ -15,7 +15,12 @@ function refuse(status: number, description: string, extra?: Record<string, stri
   );
 }
 
-export async function guardRegistration(request: Request, env: Env): Promise<Request | Response> {
+export interface GuardedRegistration {
+  request: Request;
+  slot?: number;
+}
+
+export async function guardRegistration(request: Request, env: Env): Promise<GuardedRegistration | Response> {
   const text = await readRequestLimited(request, MAX_REGISTRATION_BYTES);
   if (text === undefined) return refuse(413, `The registration body is limited to ${MAX_REGISTRATION_BYTES} bytes.`);
   let metadata: unknown;
@@ -40,5 +45,5 @@ export async function guardRegistration(request: Request, env: Env): Promise<Req
     logEvent({ event: 'register', result: 'rate_limited' });
     return refuse(429, 'Too many client registrations. Try again later.', { 'Retry-After': String(taken.retryAfterSeconds ?? 60) });
   }
-  return new Request(request.url, { method: 'POST', headers: request.headers, body: text });
+  return { request: new Request(request.url, { method: 'POST', headers: request.headers, body: text }), slot: taken.id };
 }

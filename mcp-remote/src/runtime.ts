@@ -3,6 +3,8 @@ export interface Runtime {
   now: () => number;
   log: (line: string) => void;
   callbackTimeoutMs: number;
+  warmTimeoutMs: number;
+  cacheReplyMaxBytes: number;
   cacheMaxBytes: number;
   loginDelayMs: number;
   sleep: (ms: number) => Promise<void>;
@@ -14,6 +16,8 @@ const defaults: Runtime = {
   // eslint-disable-next-line no-console
   log: (line) => console.log(line),
   callbackTimeoutMs: 10_000,
+  warmTimeoutMs: 10_000,
+  cacheReplyMaxBytes: 8 * 1024 * 1024,
   cacheMaxBytes: 200 * 1024 * 1024,
   loginDelayMs: 500,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

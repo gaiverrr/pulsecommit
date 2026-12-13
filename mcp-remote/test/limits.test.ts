@@ -102,6 +102,32 @@ describe('/register is bounded', () => {
     expect((await register(client(), '203.0.113.60')).status).toBe(201);
   });
 
+  test('one address gets 20 registrations per day, far below the total of 100', async () => {
+    for (let hour = 0; hour < 2; hour++) {
+      for (let i = 0; i < 10; i++) expect((await register(client(), '203.0.113.63')).status).toBe(201);
+      harness.clock.now += 60 * 60 * 1000 + 1000;
+    }
+    for (let hour = 0; hour < 20; hour++) {
+      const blocked = await register(client(), '203.0.113.63');
+      expect(blocked.status).toBe(429);
+      harness.clock.now += 60 * 60 * 1000;
+    }
+    expect((await register(client(), '203.0.113.64')).status).toBe(201);
+    expect(JSON.parse(await dumpState()).rate_events.filter((row: { bucket: string }) => row.bucket === 'register')).toHaveLength(21);
+    harness.clock.now += 3 * 60 * 60 * 1000;
+    expect((await register(client(), '203.0.113.63')).status).toBe(201);
+  });
+
+  test('a registration the library refuses does not use a slot', async () => {
+    for (let i = 0; i < 15; i++) {
+      const refused = await register(client({ redirect_uris: ['http://client.example.com/cb'] }), '203.0.113.65');
+      expect(refused.status).toBe(400);
+    }
+    expect(JSON.parse(await dumpState()).rate_events).toEqual([]);
+    expect((await register(client(), '203.0.113.65')).status).toBe(201);
+    expect(JSON.parse(await dumpState()).rate_events).toHaveLength(1);
+  });
+
   test('allows 100 registrations per day from all addresses together', async () => {
     for (let i = 0; i < 100; i++) expect((await state().takeRate('register', `10.1.0.${i}`)).allowed).toBe(true);
     expect((await register(client(), '203.0.113.62')).status).toBe(429);
@@ -125,6 +151,21 @@ describe('GET /authorize is bounded', () => {
 
     for (let i = 0; i < 469; i++) await state().takeRate('authorize', `10.2.${Math.floor(i / 200)}.${i % 200}`);
     expect((await openConsent(url, {}, '203.0.113.72')).response.status).toBe(429);
+  });
+
+  test('one address gets 60 consent pages per day, far below the total of 500', async () => {
+    const registered = await registerClient();
+    const { challenge } = await pkce();
+    const url = authorizeUrl(registered.client_id, challenge);
+    for (let hour = 0; hour < 2; hour++) {
+      for (let i = 0; i < 30; i++) expect((await openConsent(url, {}, '203.0.113.73')).response.status).toBe(200);
+      harness.clock.now += 60 * 60 * 1000 + 1000;
+    }
+    for (let hour = 0; hour < 20; hour++) {
+      expect((await openConsent(url, {}, '203.0.113.73')).response.status).toBe(429);
+      harness.clock.now += 60 * 60 * 1000;
+    }
+    expect((await openConsent(url, {}, '203.0.113.74')).response.status).toBe(200);
   });
 
   test('a form posted with a body over 16 KiB or a stream with no length is refused', async () => {

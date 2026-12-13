@@ -2,7 +2,7 @@
 
 A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends a `day.exported` [MCP Event](https://developers.openai.com/plugins/build/mcp-events) when the Pulse Commit app finishes an export. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 196 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
+Status: 205 tests pass against a local Workers runtime. It has not been deployed or connected to a real client yet. See [Not yet verified](#not-yet-verified).
 
 ```
 Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported)
@@ -36,7 +36,7 @@ The Cloudflare free plan allows 50 subrequests per invocation, and one GitHub AP
 1. Every file it reads is stored in the Durable Object as decoded text, keyed by its Git SHA. A SHA never changes content, so a cached file is not requested again while it is read at least once every 30 days.
 2. Each tool call may make at most `SUBREQUEST_BUDGET` GitHub requests (default 40, minimum 5, maximum 900). The budget counts requests to `api.github.com` only. Calls to the Durable Object and to KV fall under Cloudflare's separate limit of 1,000 internal subrequests per invocation. For `get_overview` all day summaries come from the cache in 1 Durable Object call per 100 days; other tools look files up in batches of up to 6.
 3. When the budget runs out, the tool returns error code `read_budget_exhausted`. The message says how many day summaries are still missing and about how many more calls that takes; the hint says to repeat the same call.
-4. After a budget error, and after every `/ingest` flush, a Durable Object alarm reads the missing day summaries in the background, one budget's worth (at most 40 requests) per step, 2 seconds apart, until all are cached.
+4. After a budget error, and after every `/ingest` flush, a Durable Object alarm reads the missing day summaries in the background, one budget's worth (at most 40 requests) per step, 2 seconds apart, until all are cached. A step runs only when no delivery is due, is aborted after 10 seconds in total, and is not repeated after a timeout or after a step that stored nothing. While a step runs, the window flush and deliveries wait for it, so they can be up to 10 seconds late.
 5. A finished `get_overview` is stored under the root tree SHA. Until the next commit, `get_overview` costs 1 GitHub request and reads no files.
 
 Cost of the first `get_overview` on a history of N days, with the default budget and `GITHUB_REF` set (39 files per call):
@@ -170,7 +170,7 @@ A task can start without the payload, so the server instructions tell the model 
 - Before a subscription is stored, the Worker posts a signed `{"type":"verification","challenge":"..."}` to the callback and requires a `2xx` JSON answer with the same challenge. The timeout of 10 seconds covers the response body too, and at most 64 KiB of it is read. Redirects are not followed. Failure is `-32015` with `data.reason` one of `challenge_failed`, `timeout`, `connection_refused`, `redirect`, `http_4xx`, `http_5xx`. A successful verification is remembered per callback URL for 24 hours.
 - The subscription id is derived from the owner, the OAuth client, the callback URL, the event name and the canonical-JSON arguments. Repeating a subscribe from the same client updates the same subscription. Another client cannot replace or remove it, even with the same callback URL, and its callback is verified separately.
 - After 10 failed callback verifications in 1 hour from one client, further subscribes to unverified URLs get `-32000` with `data.limit: "callback_verifications"` and no request is sent.
-- Lifetime: 7 days by default; `ttlMs` is clamped to 1 hour to 30 days; `ttlMs: null` gets 30 days. Delivery stops at expiry. At most 25 subscriptions (`-32000` beyond that).
+- Lifetime: 7 days by default; `ttlMs` is clamped to 1 hour to 30 days; `ttlMs: null` gets 30 days. Delivery stops at expiry. At most 5 subscriptions per client and 25 in total (`-32000` beyond either, with `data.limit` naming which).
 - A refresh with a new secret keeps the old one for 10 minutes; deliveries in that time carry both signatures, separated by a space.
 - Each delivery is one JSON object, serialized once, signed with Standard Webhooks: HMAC-SHA256 over `<eventId>.<timestamp>.<body>`, header value `v1,<base64>`. Headers: `Content-Type`, `webhook-id` (the `eventId`), `webhook-timestamp`, `webhook-signature`, `X-MCP-Subscription-Id`.
 - Retries: up to 3, after 30 seconds, 2 minutes and 8 minutes, with the same `eventId` and a new timestamp and signature. `410` deletes the subscription. `413` and any `3xx` are not retried.
@@ -184,13 +184,15 @@ What the Worker stores, where and for how long. Expired rows are deleted by a Du
 | Data | Where | Kept |
 | --- | --- | --- |
 | Decoded text of your own repository files, keyed by Git SHA. This is health data. | Durable Object | 30 days after the last read (the date moves at most once a day), at most 200 MB, files over 1.5 MB are not stored |
-| The last finished `get_overview` result, keyed by tree SHA. This is health data. | Durable Object | 30 days, replaced by the next one |
+| The last finished `get_overview` result, keyed by tree SHA. This is health data. | Durable Object | 30 days after the last read, replaced by the next one |
 | Ingest idempotency key, date, receive time | Durable Object | 7 days |
 | Subscription: OAuth client id, callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days), unsubscribe, or a `410` |
 | Delivery ledger: event id, subscription id, attempt count, last status | Durable Object | 7 days; the event body is erased once delivery finishes |
 | Open consent forms: hash of the form handle and its cookie, client name, redirect host | Durable Object | 10 minutes |
 | Rate limit records: IP address and time for failed passphrase attempts, registrations and opened consent pages; client id and time for failed callback verifications | Durable Object | 1 hour for passphrase attempts and verifications, 1 day for registrations and consent pages |
 | OAuth clients, grants, hashes of tokens and codes | KV `OAUTH_KV` | access tokens 1 hour, grants 30 days, registered clients 90 days |
+
+While exports continue, the background fill after each `/ingest` flush reads any expired day summaries again, so the 30-day rule empties the cache only when both tool calls and exports stop.
 
 The file cache and the stored overview are wiped on the next `/mcp` request after `GITHUB_REPO`, `GITHUB_REF` or `SUBDIR` changes, and when the Worker runs in demo mode.
 
@@ -218,7 +220,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 
 - Single owner. Everyone who knows the passphrase gets the same access.
 - Sign-in limits. A passphrase attempt is counted only when it comes with a consent form that is still open and with that form's cookie; anything else is refused with `400` and not counted. Counted attempts: 5 failures per IP address per 15 minutes, 300 failures per hour from all addresses together, 500 ms delay each. Someone who keeps 300 counted failures per hour going from at least 15 addresses blocks new sign-ins for as long as they continue; existing tokens keep working.
-- Registration limits. `/register` accepts a body of at most 16 KiB, a `client_name` of at most 200 characters and at most 10 redirect URIs of at most 512 characters each. It allows 10 registrations per IP address per hour and 100 per day in total. `GET /authorize` opens at most 30 consent pages per IP address per hour and 500 per day in total. Someone with many addresses can use up a daily total, and then no new client can register or sign in until the next day. Add a Cloudflare rate limiting rule for `/register` and `/authorize` in front of the Worker; these built-in limits only bound KV writes.
+- Registration limits. `/register` accepts a body of at most 16 KiB, a `client_name` of at most 200 characters and at most 10 redirect URIs of at most 512 characters each. It allows 10 registrations per IP address per hour, 20 per address per day and 100 per day in total; a registration that is refused does not count. `GET /authorize` opens at most 30 consent pages per IP address per hour, 60 per address per day and 500 per day in total. One address cannot use up a daily total. 5 addresses can use up the registration total and 9 the consent page total, and then no new client can register or sign in until records older than a day expire. Add a Cloudflare rate limiting rule for `/register` and `/authorize` in front of the Worker; these built-in limits only bound KV writes.
 - The passphrase hash uses PBKDF2-SHA256 with 100 000 iterations. That is below current general guidance for PBKDF2. The count is kept low because of the CPU limit below and because higher counts have been reported to be refused by the production Workers runtime; Cloudflare's Web Crypto page does not state a limit, and this was not tested on a deployed Worker. To compensate, `--generate` produces a 32-character random passphrase and failed attempts are rate limited.
 - Callback addresses are checked as written in the URL. A Worker cannot resolve a hostname and pin the connection to the checked address, so a hostname that resolves to a private address is not caught by this check. Requests leave from Cloudflare's network over the public internet, not from a private network of yours, and the `global_fetch_strictly_public` flag stops requests to this account's own zones from skipping the public route.
 - Client ID Metadata Documents are off. Clients register through `/register`.
@@ -243,7 +245,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 196 tests
+npm test              # vitest inside workerd, 205 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 

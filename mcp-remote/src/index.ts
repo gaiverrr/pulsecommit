@@ -1,6 +1,6 @@
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { handleAuthorize } from './authorize.js';
-import { type Env, publicOrigin } from './env.js';
+import { type Env, publicOrigin, stateStub } from './env.js';
 import { handleIngest } from './ingest.js';
 import { handleMcp, type McpProps } from './mcp.js';
 import { guardRegistration } from './register.js';
@@ -84,13 +84,19 @@ async function serve(request: Request, env: Env, ctx: ExecutionContext, route: s
       { headers: { 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } },
     );
   }
-  let forwarded = request;
   if (route === '/register' && request.method === 'POST') {
     const guarded = await guardRegistration(request, env);
     if (guarded instanceof Response) return guarded;
-    forwarded = guarded;
+    let created = false;
+    try {
+      const response = await providerFor(origin).fetch(guarded.request, env, ctx);
+      created = response.status === 201;
+      return response;
+    } finally {
+      if (!created && guarded.slot !== undefined) await stateStub(env).releaseRate(guarded.slot);
+    }
   }
-  return providerFor(origin).fetch(forwarded, env, ctx);
+  return providerFor(origin).fetch(request, env, ctx);
 }
 
 function routeLabel(pathname: string): string {

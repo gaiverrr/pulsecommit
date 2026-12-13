@@ -1,17 +1,34 @@
 import { ToolError } from '../../../mcp/src/errors.js';
 import { runtime } from '../runtime.js';
-import type { CachedObject } from '../state.js';
+import type { CachedObject, CacheReply } from '../state.js';
 import { decodeBlobEnvelope, summaryShas, treeTruncated, type WarmConfig } from './github-objects.js';
 
 export const DEFAULT_SUBREQUEST_BUDGET = 40;
 export const MIN_SUBREQUEST_BUDGET = 5;
 export const MAX_SUBREQUEST_BUDGET = 900;
 const LOOKUP_CHUNK = 100;
+async function getAll(cache: BlobCache, shas: string[]): Promise<Record<string, CachedObject>> {
+  const found: Record<string, CachedObject> = {};
+  let pending = shas;
+  while (pending.length > 0) {
+    let reply: CacheReply;
+    try {
+      reply = await cache.cacheGet(pending);
+    } catch {
+      return found;
+    }
+    Object.assign(found, reply.found);
+    if (reply.deferred.length >= pending.length) return found;
+    pending = reply.deferred;
+  }
+  return found;
+}
+
 const IMMUTABLE_OBJECT = /\/git\/(blobs|trees)\/([0-9a-f]{40}(?:[0-9a-f]{24})?)$/;
 const REF_TREE = /\/git\/trees\/[^/?]+\?recursive=1$/;
 
 export interface BlobCache {
-  cacheGet(shas: string[]): Promise<Record<string, CachedObject>>;
+  cacheGet(shas: string[]): Promise<CacheReply>;
   cachePut(sha: string, kind: 'blob' | 'tree', text: string): Promise<boolean>;
   cacheMissing(shas: string[]): Promise<number>;
   requestWarm(config: WarmConfig): Promise<void>;
@@ -61,12 +78,7 @@ class LookupBatcher {
     const batch = this.waiting;
     this.waiting = [];
     this.scheduled = false;
-    let found: Record<string, CachedObject> = {};
-    try {
-      found = await this.cache.cacheGet([...new Set(batch.map((entry) => entry.sha))]);
-    } catch {
-      found = {};
-    }
+    const found = await getAll(this.cache, [...new Set(batch.map((entry) => entry.sha))]);
     for (const entry of batch) entry.resolve(found[entry.sha]);
   }
 }
@@ -94,15 +106,11 @@ export function cachingFetch(cache: BlobCache, budget: ReadBudget, options: Cach
   let summarySet = new Set<string>();
   let prefetch: Promise<void> | undefined;
   let exhaustion: Promise<ToolError> | undefined;
+  const inFlight = new Set<Promise<void>>();
 
   async function loadSummaries(shas: string[]): Promise<void> {
     for (let start = 0; start < shas.length; start += LOOKUP_CHUNK) {
-      let found: Record<string, CachedObject> = {};
-      try {
-        found = await cache.cacheGet(shas.slice(start, start + LOOKUP_CHUNK));
-      } catch {
-        found = {};
-      }
+      const found = await getAll(cache, shas.slice(start, start + LOOKUP_CHUNK));
       for (const [sha, object] of Object.entries(found)) local.set(sha, object);
     }
   }
@@ -118,6 +126,7 @@ export function cachingFetch(cache: BlobCache, budget: ReadBudget, options: Cach
 
   async function describeExhaustion(): Promise<ToolError> {
     if (options.warm) await cache.requestWarm(options.warm).catch(() => {});
+    await Promise.allSettled([...inFlight]);
     if (budget.stored === 0 && budget.cacheHits === 0) {
       return new ToolError(
         'read_budget_exhausted',
@@ -143,7 +152,7 @@ export function cachingFetch(cache: BlobCache, budget: ReadBudget, options: Cach
     );
   }
 
-  return async (input, init) => {
+  async function read(input: RequestInfo | URL, init: RequestInit | undefined): Promise<Response> {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const immutable = IMMUTABLE_OBJECT.exec(url);
     const kind = immutable?.[1] === 'blobs' ? 'blob' : 'tree';
@@ -162,6 +171,26 @@ export function cachingFetch(cache: BlobCache, budget: ReadBudget, options: Cach
     }
     budget.used += 1;
     if (sha === undefined) budget.overhead += 1;
+    let release: () => void = () => {};
+    const marker = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    inFlight.add(marker);
+    try {
+      return await fetchAndStore(input, init, url, sha, kind);
+    } finally {
+      release();
+      inFlight.delete(marker);
+    }
+  }
+
+  async function fetchAndStore(
+    input: RequestInfo | URL,
+    init: RequestInit | undefined,
+    url: string,
+    sha: string | undefined,
+    kind: 'blob' | 'tree',
+  ): Promise<Response> {
     const response = await runtime.fetch(input, init);
     if (response.status !== 200) return response;
     if (sha === undefined) {
@@ -182,5 +211,7 @@ export function cachingFetch(cache: BlobCache, budget: ReadBudget, options: Cach
       // The cache is an optimisation; a failed write must not fail the read.
     }
     return kind === 'blob' ? blobResponse(text) : new Response(body, { status: 200, headers: response.headers });
-  };
+  }
+
+  return read;
 }

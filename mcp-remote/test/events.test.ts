@@ -14,6 +14,7 @@ import {
   installHarness,
   MCP_URL,
   obtainToken,
+  obtainTokenFor,
   type Recorded,
   rpc,
   SECRET_A,
@@ -377,37 +378,62 @@ describe('events/subscribe', () => {
     expect((await state().listSubscriptions())[0]!.expiresAt).toBe(harness.clock.now + expected);
   });
 
+  async function fill(clients: number, each: number): Promise<string[]> {
+    const tokens: string[] = [];
+    for (let c = 0; c < clients; c++) {
+      const { token } = await obtainTokenFor(`Client ${c}`);
+      tokens.push(token);
+      for (let i = 0; i < each; i++) {
+        expect((await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/${c}/${i}` }))).body.result.id).toBeTruthy();
+      }
+    }
+    return tokens;
+  }
+
+  test('one client holds at most 5 subscriptions and cannot use up the total', async () => {
+    subscriber();
+    const [first] = await fill(1, 5);
+    const over = await rpc(first!, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/0/5` }));
+    expect(over.body.error.code).toBe(-32000);
+    expect(over.body.error.data).toEqual({ limit: 'subscriptions_per_client', max: 5 });
+    expect((await rpc(first!, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/0/2` }))).body.result.id).toBeTruthy();
+    const other = await obtainTokenFor('Another client');
+    expect((await rpc(other.token, 'events/subscribe', subscribeParams())).body.result.id).toBeTruthy();
+    expect(await state().listSubscriptions()).toHaveLength(6);
+  });
+
   test('the cap is checked again after the verification round trip', async () => {
     const seen = subscriber();
-    const token = await obtainToken();
-    for (let i = 0; i < 24; i++) await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/${i}` }));
+    const tokens = await fill(4, 5);
+    const fifth = await obtainTokenFor('Client 4');
+    for (let i = 0; i < 4; i++) await rpc(fifth.token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/4/${i}` }));
+    const sixth = await obtainTokenFor('Client 5');
     const answer = harness.respond;
     let nested: Promise<unknown> | undefined;
     harness.respond = (call) => {
       if (call.url.endsWith('/slow') && nested === undefined) {
-        nested = rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/fast` }));
+        nested = rpc(fifth.token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/fast` }));
         return nested.then(() => answer(call));
       }
       return answer(call);
     };
-    const slow = await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/slow` }));
+    const slow = await rpc(sixth.token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/slow` }));
     expect(slow.body.error.code).toBe(-32000);
     expect(slow.body.error.data).toEqual({ limit: 'subscriptions', max: 25 });
     expect(seen.verifications).toHaveLength(26);
     expect(await state().listSubscriptions()).toHaveLength(25);
+    expect(tokens).toHaveLength(4);
   });
 
-  test('caps subscriptions at 25, while refreshes still work', async () => {
+  test('caps subscriptions at 25 in total, while refreshes still work', async () => {
     subscriber();
-    const token = await obtainToken();
-    for (let i = 0; i < 25; i++) {
-      expect((await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/${i}` }))).body.result.id).toBeTruthy();
-    }
-    const over = await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/25` }));
+    const tokens = await fill(5, 5);
+    const sixth = await obtainTokenFor('Client 5');
+    const over = await rpc(sixth.token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/25` }));
     expect(over.body.error.code).toBe(-32000);
     expect(over.body.error.data).toEqual({ limit: 'subscriptions', max: 25 });
     expect(await state().listSubscriptions()).toHaveLength(25);
-    expect((await rpc(token, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/3` }))).body.result.id).toBeTruthy();
+    expect((await rpc(tokens[2]!, 'events/subscribe', subscribeParams({}, { url: `${CALLBACK}/2/3` }))).body.result.id).toBeTruthy();
   });
 });
 

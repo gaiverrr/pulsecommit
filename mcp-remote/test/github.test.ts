@@ -157,6 +157,8 @@ describe('GitHub source on the Worker', () => {
     let attempts = 0;
     while (result.isError) {
       expect(result.json.error.code).toBe('read_budget_exhausted');
+      expect(result.json.error.message).toContain('3 files read in this call are cached');
+      expect(result.json.error.hint).toContain('Repeat the same call now');
       expect(++attempts).toBeLessThan(8);
       result = await call(token, 'get_overview', {}, tiny);
     }
@@ -166,7 +168,7 @@ describe('GitHub source on the Worker', () => {
 
   test('when nothing could be read or cached the error says repeating will not help', async () => {
     const cache = {
-      cacheGet: async () => ({}),
+      cacheGet: async () => ({ found: {}, deferred: [] }),
       cachePut: async () => false,
       cacheMissing: async (shas: string[]) => shas.length,
       requestWarm: async () => {},
@@ -188,7 +190,7 @@ describe('GitHub source on the Worker', () => {
     const cache = {
       cacheGet: async (asked: string[]) => {
         lookups.push(asked.length);
-        return Object.fromEntries(asked.map((sha) => [sha, { kind: 'blob' as const, text: `{"sha":"${sha}"}` }]));
+        return { found: Object.fromEntries(asked.map((sha) => [sha, { kind: 'blob' as const, text: `{"sha":"${sha}"}` }])), deferred: [] };
       },
       cachePut: async () => true,
       cacheMissing: async () => 0,
@@ -210,12 +212,38 @@ describe('GitHub source on the Worker', () => {
     expect(bodies[7]).toEqual({ encoding: 'utf-8', content: `{"sha":"${shas[7]}"}` });
   });
 
+  test('a cache reply cut at its size cap is asked for the rest, not treated as missing', async () => {
+    const github = fakeGitHub();
+    harness.respond = (request) => github.respond(request);
+    const token = await obtainToken();
+    await call(token, 'get_overview', {}, GITHUB);
+    expect(github.count('blob')).toBe(13);
+
+    runtime.cacheReplyMaxBytes = 6000;
+    const shas = (JSON.parse(await dumpState()).blob_cache as { sha: string }[]).map((row) => row.sha);
+    const reply = await state().cacheGet(shas);
+    expect(Object.keys(reply.found).length).toBeGreaterThan(0);
+    expect(Object.keys(reply.found).length).toBeLessThan(13);
+    expect(reply.deferred).toEqual(shas.slice(Object.keys(reply.found).length));
+
+    github.files['2026-05-15/summary.json'] = (github.files['2026-05-14/summary.json'] as string).replaceAll('2026-05-14', '2026-05-15');
+    const before = github.requests.length;
+    const again = await call(token, 'get_overview', {}, GITHUB);
+    expect(again.json.days.count).toBe(14);
+    expect(github.requests.length - before).toBe(2);
+    expect(github.count('blob')).toBe(14);
+
+    const day = await call(token, 'get_daily_metrics', { metrics: ['steps.total'], start_date: '2026-05-01', end_date: '2026-05-15' }, GITHUB);
+    expect(day.isError).toBe(false);
+    expect(github.count('blob')).toBe(14);
+  });
+
   test('other tools batch their lookups and do not load every summary', async () => {
     const lookups: number[] = [];
     const cache = {
       cacheGet: async (asked: string[]) => {
         lookups.push(asked.length);
-        return {};
+        return { found: {}, deferred: [] };
       },
       cachePut: async () => true,
       cacheMissing: async () => 0,
@@ -254,16 +282,16 @@ describe('GitHub source on the Worker', () => {
     expect(JSON.parse(await dumpState()).blob_cache[0].touched_at).toBe(stored);
 
     harness.clock.now = stored + 29 * DAY;
-    expect(Object.keys(await state().cacheGet([sha]))).toEqual([sha]);
+    expect(Object.keys((await state().cacheGet([sha])).found)).toEqual([sha]);
     expect(JSON.parse(await dumpState()).blob_cache[0].touched_at).toBe(stored + 29 * DAY);
 
     harness.clock.now = stored + 31 * DAY;
     await fireAlarm();
-    expect(Object.keys(await state().cacheGet([sha]))).toEqual([sha]);
+    expect(Object.keys((await state().cacheGet([sha])).found)).toEqual([sha]);
 
     harness.clock.now = stored + 62 * DAY;
     await fireAlarm();
-    expect(await state().cacheGet([sha])).toEqual({});
+    expect((await state().cacheGet([sha])).found).toEqual({});
     expect(await state().cacheStats()).toEqual({ entries: 0, bytes: 0, trackedBytes: 0 });
   });
 
@@ -281,7 +309,7 @@ describe('GitHub source on the Worker', () => {
       harness.clock.now += 1000;
       expect(await state().cachePut(letter.repeat(40), 'blob', String(index).repeat(40))).toBe(true);
     }
-    expect(Object.keys(await state().cacheGet(['a', 'b', 'c', 'd'].map((letter) => letter.repeat(40)))).map((sha) => sha[0])).toEqual(['c', 'd']);
+    expect(Object.keys((await state().cacheGet(['a', 'b', 'c', 'd'].map((letter) => letter.repeat(40)))).found).map((sha) => sha[0])).toEqual(['c', 'd']);
     expect(await state().cacheStats()).toEqual({ entries: 2, bytes: 80, trackedBytes: 80 });
     expect(await state().cachePut('c'.repeat(40), 'blob', 'x'.repeat(60))).toBe(true);
     expect(await state().cacheStats()).toEqual({ entries: 2, bytes: 100, trackedBytes: 100 });
@@ -324,6 +352,23 @@ describe('GitHub source on the Worker', () => {
     github.files['2026-05-15/summary.json'] = (github.files['2026-05-14/summary.json'] as string).replaceAll('2026-05-14', '2026-05-15');
     const third = await call(token, 'get_overview', {}, GITHUB);
     expect(third.json.days.count).toBe(14);
+    const rows = JSON.parse(await dumpState()).derived as { key: string }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.key).toMatch(/^overview:1:0\.1\.0:[0-9a-f]{40}$/);
+  });
+
+  test('a daily get_overview with no new commit keeps working past 30 days', async () => {
+    const github = fakeGitHub();
+    harness.respond = (request) => github.respond(request);
+    const token = await obtainToken();
+    for (let day = 0; day < 45; day++) {
+      const result = await call(token, 'get_overview', {}, GITHUB);
+      expect(result.isError).toBe(false);
+      harness.clock.now += DAY;
+      await fireAlarm();
+    }
+    expect(github.count('blob')).toBe(13);
+    expect(github.count('tree')).toBe(45);
     expect(JSON.parse(await dumpState()).derived).toHaveLength(1);
   });
 });
@@ -347,7 +392,7 @@ describe('cache warming from the alarm', () => {
     const second = await call(token, 'get_overview', {}, limited);
     expect(second.isError).toBe(false);
     expect(github.requests.length - before).toBe(1);
-    expect(harness.logs).toContain('event=warm stored=4 left=0');
+    expect(harness.logs).toContain('event=warm stored=4 left=0 result=ok');
   });
 
   test('warming continues in steps within the budget until every summary is cached', async () => {
@@ -395,6 +440,61 @@ describe('cache warming from the alarm', () => {
     const overview = await call(token, 'get_overview', {}, GITHUB);
     expect(overview.isError).toBe(false);
     expect(github.requests.length - before).toBe(1);
+  });
+
+  test('a fill whose file reads all fail makes one step and is not re-armed', async () => {
+    const github = fakeGitHub();
+    github.failBlobs = 1000;
+    harness.respond = (request) => github.respond(request);
+    await state().requestWarm({ repo: FAKE_REPO, token: FAKE_GITHUB_TOKEN, ref: 'main', budget: 8 });
+    await fireAlarm();
+    expect(github.requests).toHaveLength(8);
+    expect((await state().cacheStats()).entries).toBe(0);
+    expect(await alarmAt()).toBeNull();
+    harness.clock.now += DAY;
+    await fireAlarm();
+    expect(github.requests).toHaveLength(8);
+    expect(harness.logs).toContain('event=warm stored=0 left=13 result=ok');
+  });
+
+  test('a stalled fill is aborted after its time limit and does not hold up deliveries', async () => {
+    runtime.warmTimeoutMs = 60;
+    const github = fakeGitHub();
+    const token = await obtainToken();
+    const events: Recorded[] = [];
+    let stalledRequests = 0;
+    harness.respond = (request) => {
+      if (request.url.includes('/git/blobs/')) {
+        stalledRequests += 1;
+        return new Promise<Response>(() => {});
+      }
+      if (request.url.startsWith('https://api.github.com/')) return github.respond(request);
+      const body = JSON.parse(request.body) as { type?: string; challenge?: string };
+      if (body.type === 'verification') return Response.json({ challenge: body.challenge });
+      events.push(request);
+      return new Response(null, { status: 204 });
+    };
+    await rpc(token, 'events/subscribe', subscribeParams());
+    await state().requestWarm({ repo: FAKE_REPO, token: FAKE_GITHUB_TOKEN, ref: 'main', budget: 40 });
+    expect(await fireAlarm()).toBe(true);
+    expect(stalledRequests).toBe(6);
+    expect(harness.logs).toContain('event=warm stored=0 left=13 result=timeout');
+    expect((JSON.parse(await dumpState()).meta as { key: string }[]).map((row) => row.key)).not.toContain('warm_at');
+
+    expect((await ingest(dailyExport('2026-05-14'))).status).toBe(200);
+    harness.clock.now += 31_000;
+    await fireAlarm();
+    expect(events).toHaveLength(1);
+    expect(stalledRequests).toBe(6);
+  });
+
+  test('a fill that stalls on the tree request stops there', async () => {
+    runtime.warmTimeoutMs = 60;
+    harness.respond = () => new Promise<Response>(() => {});
+    await state().requestWarm({ repo: FAKE_REPO, token: FAKE_GITHUB_TOKEN, ref: 'main', budget: 40 });
+    expect(await fireAlarm()).toBe(true);
+    expect(harness.calls).toHaveLength(1);
+    expect(await alarmAt()).toBeNull();
   });
 
   test('warming stops when GitHub refuses, and does nothing without a GitHub source', async () => {
