@@ -199,3 +199,11 @@ enum AgentDay {
         return isPartial(date: start, timezone: timezone, generatedAt: generatedAt)
     }
 }
+
+/// Remembers, across runs, the days a multi-day run committed before the
+/// agent files were uploaded. Dates only: the rows are rebuilt from the
+/// committed `summary.json` of each day.
+public protocol AgentFilesPendingStore: Sendable {
+    func pendingDays() async -> [String]
+    func setPendingDays(_ days: [String]) async
+}
