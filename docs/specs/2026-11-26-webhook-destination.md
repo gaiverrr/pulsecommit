@@ -82,6 +82,66 @@ Tests to write first:
 - Error descriptions never contain the token or URL path.
 - `authorizePayload == false` sends nothing; `both` never includes the webhook.
 
+## Finished workout event (1.2.0)
+
+When a workout is saved to Apple Health, the webhook can receive one extra `POST`, so an agent reacts right away and not once a day. The observer, background delivery and reconciliation are the ones the Telegram workout message already uses.
+
+```json
+{
+  "schema_version": "1.0",
+  "event_type": "workout",
+  "date": "2026-11-23",
+  "idempotency_key": "pc-workout-666ff6ccaa5b",
+  "workout": {
+    "type": "outdoor_run",
+    "start_date": "2026-11-23T17:30:00Z",
+    "end_date": "2026-11-23T18:05:00Z",
+    "timezone": "Europe/Lisbon",
+    "duration_minutes": 30,
+    "duration_seconds": 1845.4,
+    "elapsed_seconds": 2100,
+    "moving_seconds": 1700,
+    "distance_km": 5.01,
+    "distance_meters": 5010,
+    "average_pace_seconds_per_km": 368.343313,
+    "active_energy_kcal": 412.4,
+    "avg_hr": 151.2,
+    "max_hr": 174.7,
+    "heart_rate_method": "workout_statistics",
+    "recorded_intervals": [
+      { "kind": "lap", "start_date": "2026-11-23T17:30:00Z", "end_date": "2026-11-23T17:35:00Z", "duration_seconds": 300 }
+    ]
+  },
+  "workout_text": "🏁 Workout finished\nOutdoor Run\nTime (Europe/Lisbon): 2026-11-23 17:30–2026-11-23 18:05\n..."
+}
+```
+
+- `date` is the local day of the workout end in the iPhone's timezone at send time.
+- `idempotency_key` is `pc-workout-` plus the first 12 hex characters of SHA-256 over the workout id, the uppercase UUID string that `summary.json` carries as `workouts[].id`. It is the same on every attempt and every retry, and a receiver that also gets daily exports can compute it from `workouts[].id` to join the two. The workout id itself is not in the event.
+- `workout` has the field set of the instant Telegram message (`workout-text-v1`) and uses the `summary.json` workout key names and values: `type`, `start_date`, `end_date`, `duration_minutes` always; `duration_seconds`, `elapsed_seconds`, `moving_seconds`, `distance_km`, `distance_meters`, `average_pace_seconds_per_km` or `average_speed_kph`, `active_energy_kcal`, `avg_hr`, `max_hr`, `heart_rate_method` and `recorded_intervals` when available. `timezone` is the one key that `summary.json` workouts do not have; it is the zone the text uses. Not sent: `id`, `source_name`, `source_bundle_id`, `effort_score`, `effort_score_kind`, `heart_rate_recovery_one_minute_bpm`, `heart_rate_zones`, `heart_rate_sample_count`, `moving_time_method`, `has_route`, routes and raw samples. All recorded laps and segments are in `recorded_intervals`; the text lists the first four.
+- `workout_text` is the Telegram message without MarkdownV2 markup or escaping.
+- No `summary`, `summary_markdown` or `files`.
+
+Consent and toggle:
+
+- Off by default. The Webhook screen has a "Send finished workouts" toggle with its own consent sheet, payload version `workout-event-v1`, stored separately from the daily export consent and from the Telegram workout consent.
+- The consent is bound to the same identity as the daily one (scheme, host, port, path and query). Changing the URL, removing the webhook, turning the Webhook destination off, adding or removing the Workouts category, or Reset all data turns it off until confirmed again. Rotating the token or the header name does not. Other category changes do not.
+- The toggle needs the webhook to be set up (daily consent given once, destination on) and Workouts enabled.
+- Right before each request the app checks again that the toggle, the consent record and the endpoint identity are unchanged.
+
+Transport:
+
+- Same headers, token, HTTPS and redirect rules as the daily request, same retry rule (3 attempts, 1 s then 2 s backoff, on transport errors, 408, 429 and 5xx, `Retry-After` up to 5 s). The request timeout is 10 s, not 30 s, and the whole background pass is cancelled after 15 s, so retries end when the pass ends.
+- One delivery per workout per consent activation. The attempt record lives in its own file (`AutomaticWorkout/attempts-webhook-v1.json`), next to the Telegram one, so Telegram and webhook deliveries do not see or block each other. The two reconcile concurrently.
+- Outcome mapping: 2xx is delivered (the HTTP status is stored). An HTTP error answer or a refused redirect is a known rejection, tried again after 15 minutes. A failure before any connection (offline, DNS, connect, TLS) is tried again after 5 minutes. Both count towards 3 attempts per workout. A timeout, a lost connection or a cancelled pass is "delivery unknown": no automatic resend, and the Webhook screen offers a manual retry that warns about a duplicate.
+- Workouts saved in the last 72 hours after the opt-in time are checked, as for Telegram.
+
+Receiver notes:
+
+- Receivers must ignore an `event_type` they do not know and answer 2xx. New event types can appear in later versions with `schema_version` "1.0".
+- Deduplicate workout events on `idempotency_key`. The daily export for the same day still contains the workout, with more fields.
+- Agent templates that read `summary_markdown` get nothing from this event; use `workout_text`.
+
 ## Reference receiver and App Review endpoint
 
 A small open-source Cloudflare Worker in a separate repository (not `pulsecommit-web`), https://github.com/gaiverrr/pulsecommit-webhook-receiver. Its `review` environment is the App Review endpoint:

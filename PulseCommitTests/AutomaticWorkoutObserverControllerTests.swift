@@ -30,6 +30,31 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         XCTAssertEqual(store.disableCount, 1)
     }
 
+    func test_webhookOnlyOptInRegistersAndObserverStopsOnlyWhenBothAreOff() {
+        let preferences = makePreferences(enabled: false)
+        let store = RecordingObserverHealthStore()
+        let controller = AutomaticWorkoutObserverController(
+            store: store,
+            preferences: preferences,
+            reconcileAction: {}
+        )
+
+        preferences.automaticWorkoutWebhookEnabled = true
+        controller.registerSynchronouslyIfOptedIn()
+        XCTAssertEqual(store.executeCount, 1)
+        XCTAssertEqual(store.enableCount, 1)
+
+        preferences.automaticWorkoutTelegramEnabled = true
+        preferences.automaticWorkoutWebhookEnabled = false
+        controller.refreshRegistration()
+        XCTAssertEqual(store.stopCount, 0)
+
+        preferences.automaticWorkoutTelegramEnabled = false
+        controller.refreshRegistration()
+        XCTAssertEqual(store.stopCount, 1)
+        XCTAssertEqual(store.disableCount, 1)
+    }
+
     func test_observerErrorCompletesOnceWithoutStartingReconciliation() async {
         let preferences = makePreferences(enabled: true)
         let store = RecordingObserverHealthStore()

@@ -46,6 +46,11 @@ extension WebhookSinkError: LocalizedError {
 public struct WebhookDelivery: Equatable, Sendable {
     public let statusCode: Int
     public let idempotencyKey: String
+
+    public init(statusCode: Int, idempotencyKey: String) {
+        self.statusCode = statusCode
+        self.idempotencyKey = idempotencyKey
+    }
 }
 
 public final class WebhookSink: Sink {

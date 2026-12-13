@@ -47,6 +47,7 @@ struct WebhookDestinationView: View {
                     testCard.id("test")
                     continueButton
                     consentCard
+                    workoutEventsCard.id("workouts")
                     removeButton
                 }
                 .padding(16)
@@ -63,6 +64,13 @@ struct WebhookDestinationView: View {
             model.attach(container)
             await model.load()
         }
+        .task(id: container.automaticWorkoutStateRevision) {
+            model.attach(container)
+            await model.refreshWorkoutEvents()
+        }
+        .onChange(of: container.webhookRevision) { _, _ in
+            Task { @MainActor in await model.refreshWorkoutEvents() }
+        }
         .onDisappear { model.leave() }
         .onChange(of: model.endpoint) { _, _ in copied = false }
         .onChange(of: model.token) { _, _ in copied = false }
@@ -74,6 +82,32 @@ struct WebhookDestinationView: View {
                     Task { @MainActor in await model.allowConsent(scope) }
                 },
                 onDecline: { model.declineConsent() }
+            )
+        }
+        .sheet(item: $model.presentedWorkoutConsent) { scope in
+            AutomaticWorkoutWebhookConsentSheet(
+                scope: scope,
+                onAllow: {
+                    Task { @MainActor in await model.allowWorkoutConsent(scope) }
+                },
+                onDecline: { model.declineWorkoutConsent() }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var workoutEventsCard: some View {
+        if model.hasStoredSettings {
+            AutomaticWorkoutDeliveryCard(
+                copy: .webhook,
+                isOn: model.workoutEventsEnabled,
+                state: model.workoutEventsState,
+                onToggle: { enabled in
+                    Task { @MainActor in await model.setWorkoutEvents(enabled: enabled) }
+                },
+                onRetry: { id in
+                    Task { @MainActor in await model.retryWorkoutEvent(id) }
+                }
             )
         }
     }

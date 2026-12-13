@@ -73,10 +73,14 @@ final class AutomaticWorkoutObserverController {
     convenience init(
         store: any AutomaticWorkoutObserverHealthStore,
         preferences: PreferencesStore,
-        coordinator: AutomaticWorkoutDeliveryCoordinator
+        coordinators: [AutomaticWorkoutDeliveryCoordinator]
     ) {
         self.init(store: store, preferences: preferences, reconcileAction: {
-            await coordinator.reconcile()
+            await withTaskGroup(of: Void.self) { group in
+                for coordinator in coordinators {
+                    group.addTask { await coordinator.reconcile() }
+                }
+            }
         })
     }
 
@@ -84,13 +88,13 @@ final class AutomaticWorkoutObserverController {
     /// Query registration itself is synchronous so HealthKit can deliver a
     /// background launch before SwiftUI creates its first scene.
     func registerSynchronouslyIfOptedIn() {
-        guard preferences.automaticWorkoutTelegramEnabled else { return }
+        guard preferences.automaticWorkoutDeliveryEnabled else { return }
         registerObserverIfNeeded()
         enableBackgroundDelivery()
     }
 
     func refreshRegistration() {
-        if preferences.automaticWorkoutTelegramEnabled {
+        if preferences.automaticWorkoutDeliveryEnabled {
             registerObserverIfNeeded()
             enableBackgroundDelivery()
             reconcile()
@@ -100,7 +104,7 @@ final class AutomaticWorkoutObserverController {
     }
 
     func reconcile() {
-        guard preferences.automaticWorkoutTelegramEnabled,
+        guard preferences.automaticWorkoutDeliveryEnabled,
               protectedDataAvailable() else { return }
         Task { await reconcileAction() }
     }
@@ -112,7 +116,7 @@ final class AutomaticWorkoutObserverController {
             guard error == nil else { once.call(); return }
             Task { @MainActor [weak self] in
                 guard let self else { once.call(); return }
-                guard self.preferences.automaticWorkoutTelegramEnabled,
+                guard self.preferences.automaticWorkoutDeliveryEnabled,
                       self.protectedDataAvailable() else {
                     once.call()
                     return

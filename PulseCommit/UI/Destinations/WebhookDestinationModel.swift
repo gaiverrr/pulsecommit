@@ -17,6 +17,7 @@ final class WebhookDestinationModel: ObservableObject {
         case reviewRequired
     }
 
+    static let workoutEventsUnavailableMessage = "Unavailable. Finish webhook setup with Continue and turn on Workouts"
     static let loadErrorMessage = "Could not read the webhook settings from Keychain. Go back and open Webhook again."
 
     @Published var endpoint: String { didSet { draftChanged() } }
@@ -30,6 +31,9 @@ final class WebhookDestinationModel: ObservableObject {
     @Published private(set) var consentIsCurrent = false
     @Published private(set) var stored: WebhookSettingsDraft?
     @Published private(set) var loaded: Bool
+    @Published var presentedWorkoutConsent: AutomaticWorkoutWebhookConsentScope?
+    @Published private(set) var workoutEventsEnabled = false
+    @Published private(set) var workoutEventsState: AutomaticWorkoutCardState = .off
 
     private let sendTestRequest: TestSender
     private let appVersion: String
@@ -37,6 +41,7 @@ final class WebhookDestinationModel: ObservableObject {
     private var generation: UInt64 = 0
     private var testRun = 0
     private var applyingLoad = false
+    private var workoutEventsNotice: String?
 
     init(
         initialDraft: WebhookSettingsDraft? = nil,
@@ -174,8 +179,88 @@ final class WebhookDestinationModel: ObservableObject {
         presentedConsent = nil
     }
 
+    func setWorkoutEvents(enabled: Bool) async {
+        guard let container else { return }
+        workoutEventsNotice = nil
+        guard enabled else {
+            container.disableAutomaticWorkoutWebhookDelivery()
+            workoutEventsEnabled = false
+            workoutEventsState = .off
+            return
+        }
+        guard canContinue, await persist(),
+              let scope = await container.automaticWorkoutWebhookDraftScope() else {
+            showWorkoutEventsNotice(Self.workoutEventsUnavailableMessage)
+            return
+        }
+        presentedWorkoutConsent = scope
+    }
+
+    func allowWorkoutConsent(_ scope: AutomaticWorkoutWebhookConsentScope) async {
+        guard let container else { return }
+        let enabled = await container.enableAutomaticWorkoutWebhookDelivery(ifCurrent: scope)
+        presentedWorkoutConsent = nil
+        guard enabled else {
+            showWorkoutEventsNotice("Settings changed. Review again")
+            return
+        }
+        workoutEventsNotice = nil
+        await refreshWorkoutEvents()
+    }
+
+    func declineWorkoutConsent() {
+        presentedWorkoutConsent = nil
+    }
+
+    func retryWorkoutEvent(_ id: UUID) async {
+        guard let container else { return }
+        await container.automaticWorkoutWebhookCoordinator?.retryUnknown(
+            workoutID: id,
+            duplicateRiskAcknowledged: true
+        )
+        await refreshWorkoutEvents()
+    }
+
+    func refreshWorkoutEvents() async {
+        guard let container else { return }
+        workoutEventsEnabled = container.preferences.automaticWorkoutWebhookEnabled
+        guard workoutEventsEnabled else {
+            workoutEventsState = workoutEventsNotice.map(AutomaticWorkoutCardState.blocked) ?? .off
+            return
+        }
+        if container.preferences.automaticWorkoutRegistrationFailed {
+            workoutEventsState = .blocked("Background registration failed. Open the app to retry")
+            return
+        }
+        guard let configuration = await container.currentAutomaticWorkoutWebhookConfiguration() else {
+            workoutEventsState = .blocked(Self.workoutEventsUnavailableMessage)
+            return
+        }
+        switch await container.automaticWorkoutWebhookAttempts.latest(scopeID: configuration.scopeID) {
+        case .unavailable:
+            workoutEventsState = .blocked("Delivery state unavailable. Automatic sending is paused")
+        case .missing:
+            workoutEventsState = .on
+        case .found(let record):
+            switch record.state {
+            case .delivered: workoutEventsState = .delivered(record.updatedAt)
+            case .deliveryUnknown, .sending: workoutEventsState = .deliveryUnknown(record.workoutID)
+            case .rejected: workoutEventsState = .blocked("Last delivery was rejected. Pulse Commit will retry when allowed")
+            }
+        }
+    }
+
+    private func showWorkoutEventsNotice(_ message: String) {
+        workoutEventsNotice = message
+        workoutEventsEnabled = false
+        workoutEventsState = .blocked(message)
+    }
+
     func remove() async {
         guard let container else { return }
+        workoutEventsNotice = nil
+        workoutEventsEnabled = false
+        workoutEventsState = .off
         endpoint = ""
         token = ""
         tokenHeader = WebhookConfiguration.defaultTokenHeader
@@ -222,6 +307,7 @@ final class WebhookDestinationModel: ObservableObject {
         }
         consentScope = await container.webhookConsentScope()
         consentIsCurrent = await container.webhookExportIsReady()
+        await refreshWorkoutEvents()
     }
 
     private func draftChanged() {
