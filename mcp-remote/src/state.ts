@@ -27,7 +27,6 @@ export const MIN_TTL_MS = HOUR;
 export const MAX_TTL_MS = 30 * DAY;
 export const SECRET_OVERLAP_MS = 10 * MINUTE;
 export const VERIFICATION_TTL_MS = DAY;
-export const CALLBACK_TIMEOUT_MS = 10 * SECOND;
 export const MAX_SUBSCRIPTIONS = 25;
 export const MAX_RETRIES = 3;
 export const RETRY_DELAYS_MS = [30 * SECOND, 2 * MINUTE, 8 * MINUTE];
@@ -341,7 +340,7 @@ export class PulseState extends DurableObject<Env> {
   ): Promise<{ kind: 'response'; status: number; response: Response } | { kind: 'error'; reason: string }> {
     if (!checkCallbackUrl(url).ok) return { kind: 'error', reason: 'private_address' };
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), CALLBACK_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), runtime.callbackTimeoutMs);
     try {
       const response = await runtime.fetch(url, {
         method: 'POST',

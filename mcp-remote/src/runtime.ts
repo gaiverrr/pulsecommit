@@ -2,6 +2,7 @@ export interface Runtime {
   fetch: typeof fetch;
   now: () => number;
   log: (line: string) => void;
+  callbackTimeoutMs: number;
 }
 
 const defaults: Runtime = {
@@ -9,6 +10,7 @@ const defaults: Runtime = {
   now: () => Date.now(),
   // eslint-disable-next-line no-console
   log: (line) => console.log(line),
+  callbackTimeoutMs: 10_000,
 };
 
 export const runtime: Runtime = { ...defaults };

@@ -52,7 +52,12 @@ export function installHarness(): void {
         body: request.method === 'GET' ? '' : await request.text(),
       };
       harness.calls.push(call);
-      return harness.respond(call);
+      const signal = init?.signal;
+      if (!signal) return harness.respond(call);
+      return Promise.race([
+        Promise.resolve(harness.respond(call)),
+        new Promise<Response>((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
+      ]);
     }) as typeof fetch;
   });
   afterEach(async () => {
@@ -244,4 +249,49 @@ export function dailyExport(date: string, key = `pc-${date}-0123456789ab`): Reco
     summary_markdown: 'SYNTHETIC-MARKDOWN-CANARY steps 424242',
     files: [{ path: 'samples/steps.json', bytes: 10 }],
   };
+}
+
+export const SECRET_A = `whsec_${btoa('synthetic-signing-key-A-0123456789')}`;
+export const SECRET_B = `whsec_${btoa('synthetic-signing-key-B-9876543210')}`;
+export const CALLBACK = 'https://receiver.example.com/mcp-events/callback_1';
+
+export interface Subscriber {
+  verifications: Recorded[];
+  events: Recorded[];
+  status: number;
+}
+
+export function subscriber(): Subscriber {
+  const seen: Subscriber = { verifications: [], events: [], status: 204 };
+  harness.respond = (call) => {
+    const body = JSON.parse(call.body) as { type?: string; challenge?: string };
+    if (body.type === 'verification') {
+      seen.verifications.push(call);
+      return Response.json({ challenge: body.challenge });
+    }
+    seen.events.push(call);
+    return new Response(null, { status: seen.status });
+  };
+  return seen;
+}
+
+export function subscribeParams(extra: Record<string, unknown> = {}, delivery: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    name: 'day.exported',
+    arguments: {},
+    delivery: { mode: 'webhook', url: CALLBACK, secret: SECRET_A, ...delivery },
+    cursor: null,
+    ...extra,
+  };
+}
+
+export async function dumpState(): Promise<string> {
+  const { runInDurableObject } = await import('cloudflare:test');
+  return runInDurableObject(state(), (_instance, durable) => {
+    const sql = durable.storage.sql;
+    const tables = sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'").toArray();
+    const dump: Record<string, unknown> = {};
+    for (const { name } of tables) dump[name] = sql.exec(`SELECT * FROM ${name}`).toArray();
+    return JSON.stringify(dump);
+  });
 }
