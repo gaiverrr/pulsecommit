@@ -552,7 +552,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         await model.setWorkoutEvents(enabled: true)
 
         XCTAssertNil(model.presentedWorkoutConsent)
-        XCTAssertEqual(model.workoutEventsState, .blocked("Not turned on. Save the URL change with Continue first"))
+        XCTAssertEqual(model.workoutEventsState, .blocked("Not turned on. Save your changes with Continue first"))
         let stored = await fixture.container.storedWebhookSettings()
         XCTAssertEqual(stored?.endpoint, endpoint)
         let dailyConsentKept = await fixture.container.webhookExportIsReady()
@@ -619,6 +619,10 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(expired, .blocked("Not delivered within 72 hours. This workout will not be sent"))
         let almostExpired = await status(.rejected(retryAfter: nil), attempts: 0, endedAgo: 71 * 3_600)
         XCTAssertEqual(almostExpired, .blocked("Not delivered yet. Next try on the next background check"))
+        let staleSending = await status(.sending, attempts: 1, endedAgo: 73 * 3_600)
+        XCTAssertEqual(staleSending, .blocked("Result unknown. This workout will not be sent"))
+        let staleUnknown = await status(.deliveryUnknown, attempts: 1, endedAgo: 73 * 3_600)
+        XCTAssertEqual(staleUnknown, .blocked("Result unknown. This workout will not be sent"))
         let sending = await status(.sending, attempts: 1)
         XCTAssertEqual(sending, .blocked("Sending now"))
         let unknown = await status(.deliveryUnknown, attempts: limit)
@@ -686,12 +690,16 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertTrue(disclosure.fields.contains("No source app or device, effort, heart rate recovery, route, GPS"))
         XCTAssertTrue(disclosure.timing.contains("Sent in the background without asking again each time."))
         XCTAssertTrue(disclosure.timing.contains("Only workouts that end after you turn this on are sent, and only within 72 hours of ending."))
-        XCTAssertTrue(disclosure.timing.contains("given up after 3 failed attempts"))
+        XCTAssertTrue(disclosure.timing.hasSuffix("A workout is given up after the server refuses it or fails to answer 3 times, or when the 72 hours have passed. While the server cannot be reached or answers with a temporary error, Pulse Commit keeps trying."))
+        XCTAssertFalse(disclosure.timing.contains("3 failed attempts"))
         XCTAssertTrue(disclosure.separation.contains("separate from daily exports and from Telegram workout messages"))
         XCTAssertTrue(disclosure.separation.contains("It applies only to the webhook URL saved on this screen; changing the URL turns it off."))
         XCTAssertFalse(disclosure.separation.contains("exact"))
         XCTAssertEqual(AutomaticWorkoutCardCopy.webhook.title, "Send finished workouts")
-        XCTAssertTrue(AutomaticWorkoutCardCopy.webhook.detail.contains("given up after 3 failed attempts"))
+        XCTAssertEqual(
+            AutomaticWorkoutCardCopy.webhook.detail,
+            "One JSON request per saved workout. Best effort: iPhone lock, sync, background time and network can delay it. A workout is given up after 3 refused or unanswered attempts, or after 72 hours."
+        )
         XCTAssertEqual(AutomaticWorkoutCardCopy.telegram.title, "Send finished workouts automatically")
         XCTAssertEqual(
             AutomaticWorkoutCardCopy.telegram.detail,

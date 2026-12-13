@@ -196,7 +196,7 @@ final class WebhookDestinationModel: ObservableObject {
             return
         }
         if let stored, draft.normalized != stored.normalized {
-            showWorkoutEventsNotice("Not turned on. Save the URL change with Continue first")
+            showWorkoutEventsNotice("Not turned on. Save your changes with Continue first")
             return
         }
         guard stored != nil,
@@ -258,18 +258,25 @@ final class WebhookDestinationModel: ObservableObject {
         guard run == workoutRefresh else { return }
         switch latest {
         case .unavailable:
-            workoutEventsState = .blocked("Delivery state unavailable. Unlock the iPhone and open this screen again")
+            workoutEventsState = .blocked("Delivery state unavailable. Close and reopen Pulse Commit")
         case .missing:
             workoutEventsState = .on
         case .found(let record):
+            let expired = record.workoutEndDate < Date().addingTimeInterval(-AutomaticWorkoutDeliveryCoordinator.catchUpInterval)
             switch record.state {
             case .delivered: workoutEventsState = .delivered(record.updatedAt)
-            case .deliveryUnknown: workoutEventsState = .deliveryUnknown(record.workoutID)
-            case .sending: workoutEventsState = .blocked("Sending now")
+            case .deliveryUnknown, .sending:
+                if expired {
+                    workoutEventsState = .blocked("Result unknown. This workout will not be sent")
+                } else if record.state == .sending {
+                    workoutEventsState = .blocked("Sending now")
+                } else {
+                    workoutEventsState = .deliveryUnknown(record.workoutID)
+                }
             case .rejected(let retryAfter):
                 if AutomaticWorkoutCardState.isExhausted(record) {
                     workoutEventsState = .blocked(AutomaticWorkoutCardState.exhaustedMessage)
-                } else if record.workoutEndDate < Date().addingTimeInterval(-AutomaticWorkoutDeliveryCoordinator.catchUpInterval) {
+                } else if expired {
                     workoutEventsState = .blocked("Not delivered within 72 hours. This workout will not be sent")
                 } else if let retryAfter, retryAfter > Date() {
                     workoutEventsState = .blocked("Not delivered yet. Next try after \(retryAfter.formatted(date: .omitted, time: .shortened))")

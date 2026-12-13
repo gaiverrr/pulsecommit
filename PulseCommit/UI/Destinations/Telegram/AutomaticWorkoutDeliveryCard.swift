@@ -58,7 +58,7 @@ struct AutomaticWorkoutCardCopy: Equatable {
 
     static let webhook = AutomaticWorkoutCardCopy(
         title: "Send finished workouts",
-        detail: "One JSON request per saved workout. Best effort: iPhone lock, sync, background time and network can delay it, and a workout is given up after 3 failed attempts or 72 hours.",
+        detail: "One JSON request per saved workout. Best effort: iPhone lock, sync, background time and network can delay it. A workout is given up after 3 refused or unanswered attempts, or after 72 hours.",
         footnote: "Covers workouts that end after you turned this on, up to 72 hours back. Each workout keeps one idempotency key across attempts. The sent-once record lives only in this app installation.",
         unknownStatus: "Delivery unknown. Check your endpoint",
         retryButton: "Retry request",
