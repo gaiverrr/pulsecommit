@@ -13,6 +13,7 @@ struct AutomaticWorkoutWebhookConsentSheet: View {
                     Text(disclosure.title)
                         .font(.pcLargeTitle)
                         .foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
                     disclosureRow("TARGET", disclosure.target, mono: true)
                     disclosureRow("FIELDS", disclosure.fields)
                     disclosureRow("WHO MAY READ IT", disclosure.readers)
@@ -25,10 +26,12 @@ struct AutomaticWorkoutWebhookConsentSheet: View {
                     Button("Allow finished workout requests", action: onAllow)
                         .buttonStyle(DSPrimaryButtonStyle())
                         .accessibilityIdentifier("webhookWorkout.consent.allow")
-                    Button("Not now", action: onDecline)
-                        .frame(maxWidth: .infinity)
-                        .foregroundStyle(Theme.muted)
-                        .padding(.vertical, 12)
+                    Button(action: onDecline) {
+                        Text("Not now")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Theme.muted)
                 }
                 .padding(20)
             }
@@ -43,5 +46,6 @@ struct AutomaticWorkoutWebhookConsentSheet: View {
             Text(title).font(.pcLabel).tracking(1.2).foregroundStyle(Theme.dim)
             Text(body).font(mono ? .pcMonoDetail : .pcBody).foregroundStyle(Theme.muted)
         }
+        .accessibilityElement(children: .combine)
     }
 }

@@ -378,7 +378,7 @@ struct TelegramDestinationView: View {
             switch record.state {
             case .delivered: automaticWorkoutState = .delivered(record.updatedAt)
             case .deliveryUnknown, .sending: automaticWorkoutState = .deliveryUnknown(record.workoutID)
-            case .rejected: automaticWorkoutState = .blocked("Last delivery was rejected — Pulse Commit will retry when allowed")
+            case .rejected: automaticWorkoutState = AutomaticWorkoutCardState.telegramRejectedStatus(for: record)
             }
         }
     }

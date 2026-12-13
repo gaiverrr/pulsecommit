@@ -2,7 +2,7 @@ import XCTest
 @testable import PulseCommit
 
 final class InfoPlistTests: XCTestCase {
-    private let expectedHealthUsage = "Pulse Commit reads Apple Health data you select for manual exports to your GitHub repository, Telegram chat or HTTPS webhook. If you separately turn on finished-workout messages, it also reads recently saved workouts and their heart-rate readings in the background and sends one workout summary to the Telegram chat and optional topic, or the HTTPS webhook, you approve."
+    private let expectedHealthUsage = "Pulse Commit reads Apple Health data you select for manual exports to your GitHub repository, Telegram chat or HTTPS webhook. If you separately turn on finished-workout delivery, it also reads recently saved workouts and their heart-rate readings in the background and sends one summary per workout to each destination you approved for it: a Telegram chat and optional topic, an HTTPS webhook, or both."
 
     private func hostInfoDictionary() -> [String: Any] {
         if let testHostPath = Bundle(for: type(of: self)).infoDictionary?["BUNDLE_LOADER"] as? String {

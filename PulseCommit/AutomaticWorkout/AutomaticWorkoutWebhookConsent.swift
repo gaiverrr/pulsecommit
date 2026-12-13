@@ -82,12 +82,12 @@ final class AutomaticWorkoutWebhookConsentStore: @unchecked Sendable {
 struct AutomaticWorkoutWebhookDisclosure: Equatable, Sendable {
     let title = "Send finished workouts to this webhook?"
     let target: String
-    let fields = "One JSON request per finished workout: workout type, start and end time with timezone, recorded duration, elapsed and moving time, and available distance, energy, pace or speed, average and maximum heart rate (from the workout, or from heart-rate readings recorded during it when the workout has none), laps and segments, plus the same details as one text field. No source app or device, effort, heart rate recovery, route, GPS, raw heart-rate samples, custom zones, full-day totals or files."
+    let fields = "One JSON request per finished workout: workout type, start and end time with timezone, the local day, recorded duration, elapsed and moving time, and available distance, energy, pace or speed, average and maximum heart rate (from the workout, or from heart-rate readings recorded during it when the workout has none), laps and segments, plus the same details as one text field and an identifier made from a hash of the workout's Health ID. A failed or unanswered request is repeated with the same identifier, so the server can receive a workout more than once. No source app or device, effort, heart rate recovery, route, GPS, raw heart-rate samples, custom zones, full-day totals or files."
     let readers = "Pulse Commit does not run this server. Whoever operates it can read, keep and share what it receives. If this address belongs to an AI agent or an automation service, that service will process each workout."
     let retention = "The server keeps what it receives according to its operator's settings. Pulse Commit cannot delete data after it is sent."
-    let timing = "After you opt in, Pulse Commit checks workouts saved to Apple Health during the last 72 hours. Delivery can be delayed while the iPhone is locked, offline, or not given background time."
+    let timing = "Sent in the background without asking again each time. Only workouts that end after you turn this on are sent, and only within 72 hours of ending. Delivery can be delayed while the iPhone is locked, offline, or not given background time. A workout is given up after 3 failed attempts or when the 72 hours have passed."
     let revocation = "Turn this off to stop future attempts. Requests already sent or in flight cannot be recalled; ask the server operator to delete them."
-    let separation = "This permission is separate from daily exports and from Telegram workout messages. It applies only to this exact webhook URL."
+    let separation = "This permission is separate from daily exports and from Telegram workout messages. It applies only to the webhook URL saved on this screen; changing the URL turns it off."
 
     init(scope: AutomaticWorkoutWebhookConsentScope) { target = scope.targetDisplayName }
 }

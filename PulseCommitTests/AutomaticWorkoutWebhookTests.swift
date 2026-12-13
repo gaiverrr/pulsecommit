@@ -15,7 +15,10 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         let webhookConsent: AutomaticWorkoutWebhookConsentStore
     }
 
-    private func makeFixture(categories: Set<String> = ["steps", "workouts"]) async throws -> Fixture {
+    private func makeFixture(
+        categories: Set<String> = ["steps", "workouts"],
+        dailyConsent: Bool = true
+    ) async throws -> Fixture {
         let suite = "AutomaticWorkoutWebhookTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
@@ -36,7 +39,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         )
         preferences.enabledCategoryIds = categories
         try await container.saveWebhookSettings(endpoint: endpoint, token: "token-one", tokenHeader: "Authorization")
-        if let scope = await container.currentConsentScope(for: .webhook) {
+        if dailyConsent, let scope = await container.currentConsentScope(for: .webhook) {
             _ = await container.acceptConsentIfCurrent(scope)
         }
         return Fixture(
@@ -135,8 +138,12 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertTrue(fixture.container.preferences.automaticWorkoutWebhookEnabled)
         XCTAssertNotNil(fixture.webhookConsent.currentRecord(for: scope))
         XCTAssertEqual(fixture.container.preferences.automaticWorkoutWebhookConfigurationRevision, revision)
+        let dailyConsentAfterCategoryChange = await fixture.container.webhookExportIsReady()
+        XCTAssertFalse(dailyConsentAfterCategoryChange, "the category change reset the daily export consent")
         let stillConfigured = await fixture.container.currentAutomaticWorkoutWebhookConfiguration()
-        XCTAssertNotNil(stillConfigured)
+        XCTAssertNotNil(stillConfigured, "D4: workout events continue until the daily consent is reviewed")
+        let stillTargeted = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNotNil(stillTargeted)
 
         fixture.container.preferences.enabledCategoryIds = ["steps", "basal_energy"]
 
@@ -269,22 +276,28 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
 
         let delivered = await result { WebhookDelivery(statusCode: 202, idempotencyKey: "pc-workout-x") }
         XCTAssertEqual(delivered, .delivered(messageID: 202))
-        for error in [WebhookSinkError.httpStatus(401), .httpStatus(503), .httpStatus(429), .redirectRefused(302)] {
+        for error in [WebhookSinkError.httpStatus(400), .httpStatus(401), .httpStatus(404), .redirectRefused(302)] {
             let rejected = await result { throw error }
             XCTAssertEqual(rejected, .rejected(retryAfter: clock.addingTimeInterval(15 * 60)), "\(error)")
         }
+        for error in [WebhookSinkError.httpStatus(408), .httpStatus(429), .httpStatus(500), .httpStatus(503)] {
+            let refused = await result { throw error }
+            XCTAssertEqual(refused, .notSent(retryAfter: clock.addingTimeInterval(15 * 60)), "\(error)")
+        }
         for code in [URLError.Code.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .serverCertificateUntrusted] {
             let unreachable = await result { throw WebhookSinkError.transportFailure(code: code.rawValue) }
-            XCTAssertEqual(unreachable, .rejected(retryAfter: clock.addingTimeInterval(5 * 60)), "\(code)")
+            XCTAssertEqual(unreachable, .notSent(retryAfter: clock.addingTimeInterval(5 * 60)), "\(code)")
         }
+        let neverLeft = await result { throw WebhookSinkError.notSent }
+        XCTAssertEqual(neverLeft, .notSent(retryAfter: clock.addingTimeInterval(5 * 60)))
         for code in [URLError.Code.timedOut, .networkConnectionLost] {
             let ambiguous = await result { throw WebhookSinkError.transportFailure(code: code.rawValue) }
-            XCTAssertEqual(ambiguous, .deliveryUnknown, "\(code)")
+            XCTAssertEqual(ambiguous, .rejected(retryAfter: clock.addingTimeInterval(5 * 60)), "\(code)")
         }
-        let cancelled = await result { throw CancellationError() }
-        XCTAssertEqual(cancelled, .deliveryUnknown)
+        let cancelledInFlight = await result { throw CancellationError() }
+        XCTAssertEqual(cancelledInFlight, .rejected(retryAfter: clock.addingTimeInterval(5 * 60)))
         let revoked = await result { throw HealthExportAuthorizationError.consentRequired }
-        XCTAssertEqual(revoked, .rejected(retryAfter: nil))
+        XCTAssertEqual(revoked, .notSent(retryAfter: clock))
     }
 
     func test_senderSendsNothingWithoutCurrentTargetAndRechecksAuthorizationPerAttempt() async throws {
@@ -299,7 +312,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
                 return WebhookDelivery(statusCode: 200, idempotencyKey: "k")
             }
         ).send(candidate, scopeID: "scope", timeZoneIdentifier: "UTC")
-        XCTAssertEqual(missing, .rejected(retryAfter: nil))
+        guard case .notSent = missing else { return XCTFail("\(missing)") }
 
         let otherScope = await AutomaticWorkoutWebhookSender(
             currentTarget: {
@@ -310,7 +323,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
                 return WebhookDelivery(statusCode: 200, idempotencyKey: "k")
             }
         ).send(candidate, scopeID: "scope", timeZoneIdentifier: "UTC")
-        XCTAssertEqual(otherScope, .rejected(retryAfter: nil))
+        guard case .notSent = otherScope else { return XCTFail("\(otherScope)") }
         XCTAssertEqual(calls.values, [])
 
         let targets = LockedValues<AutomaticWorkoutWebhookTarget?>()
@@ -441,7 +454,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(webhookLookup, .found(record))
     }
 
-    func test_modelToggleSavesDraftPresentsConsentAndReportsUnavailable() async throws {
+    func test_modelTogglePresentsConsentAndReportsWhatIsMissing() async throws {
         let fixture = try await makeFixture()
         let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
         model.attach(fixture.container)
@@ -468,9 +481,38 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         await model.setWorkoutEvents(enabled: true)
         XCTAssertNil(model.presentedWorkoutConsent)
         XCTAssertFalse(model.workoutEventsEnabled)
-        XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsUnavailableMessage))
+        XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsNotTurnedOnMessage))
+        XCTAssertEqual(
+            WebhookDestinationModel.workoutEventsNotTurnedOnMessage,
+            "Not turned on. Needs a saved URL with current export consent, the Webhook destination on and the Workouts category on"
+        )
         await model.refreshWorkoutEvents()
-        XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsUnavailableMessage))
+        XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsNotTurnedOnMessage))
+    }
+
+    func test_enablingRequiresCurrentDailyWebhookConsent() async throws {
+        let fixture = try await makeFixture(dailyConsent: false)
+        fixture.container.preferences.webhookExportEnabled = true
+        let draft = await fixture.container.automaticWorkoutWebhookDraftScope()
+        let scope = try XCTUnwrap(draft)
+
+        let enabled = await fixture.container.enableAutomaticWorkoutWebhookDelivery(ifCurrent: scope)
+        XCTAssertFalse(enabled)
+        XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+        XCTAssertNil(fixture.webhookConsent.record())
+
+        let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
+        model.attach(fixture.container)
+        await model.load()
+        await model.setWorkoutEvents(enabled: true)
+        XCTAssertNil(model.presentedWorkoutConsent)
+        XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsNotTurnedOnMessage))
+
+        let dailyScope = await fixture.container.currentConsentScope(for: .webhook)
+        let accepted = await fixture.container.acceptConsentIfCurrent(try XCTUnwrap(dailyScope))
+        XCTAssertTrue(accepted)
+        await model.setWorkoutEvents(enabled: true)
+        XCTAssertNotNil(model.presentedWorkoutConsent)
     }
 
     func test_modelDeclinedConsentLeavesDeliveryOffAndStaleScopeIsRefused() async throws {
@@ -494,7 +536,133 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         await model.allowWorkoutConsent(scope)
         XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
         XCTAssertNil(fixture.webhookConsent.record())
-        XCTAssertEqual(model.workoutEventsState, .blocked("Settings changed. Review again"))
+        XCTAssertEqual(
+            model.workoutEventsState,
+            .blocked("Webhook settings changed while the sheet was open. Turn this on again to review")
+        )
+    }
+
+    func test_toggleWithUnsavedEditsSavesNothingAndAsksToContinueFirst() async throws {
+        let fixture = try await makeFixture()
+        let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
+        model.attach(fixture.container)
+        await model.load()
+        model.endpoint = "https://hooks.example.com/pulse/edited"
+
+        await model.setWorkoutEvents(enabled: true)
+
+        XCTAssertNil(model.presentedWorkoutConsent)
+        XCTAssertEqual(model.workoutEventsState, .blocked("Not turned on. Save the URL change with Continue first"))
+        let stored = await fixture.container.storedWebhookSettings()
+        XCTAssertEqual(stored?.endpoint, endpoint)
+        let dailyConsentKept = await fixture.container.webhookExportIsReady()
+        XCTAssertTrue(dailyConsentKept)
+    }
+
+    func test_continueWithChangedURLTurnsDeliveryOffAndSaysSo() async throws {
+        let fixture = try await makeFixture()
+        _ = try await enable(fixture)
+        let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
+        model.attach(fixture.container)
+        await model.load()
+        XCTAssertTrue(model.workoutEventsEnabled)
+        model.endpoint = "https://hooks.example.com/pulse/edited"
+
+        await model.continueToConsent()
+
+        XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+        XCTAssertFalse(model.workoutEventsEnabled)
+        XCTAssertEqual(
+            model.workoutEventsState,
+            .blocked("Turned off: the webhook URL changed. Turn on to review again")
+        )
+    }
+
+    func test_cardStatusForEachAttemptState() async throws {
+        let fixture = try await makeFixture()
+        _ = try await enable(fixture)
+        let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
+        model.attach(fixture.container)
+        await model.load()
+        let current = await fixture.container.currentAutomaticWorkoutWebhookConfiguration()
+        let configuration = try XCTUnwrap(current)
+        let workoutID = UUID()
+        let limit = AutomaticWorkoutDeliveryCoordinator.maximumConfirmedAttempts
+
+        func status(_ state: AutomaticWorkoutAttemptState, attempts: Int) async -> AutomaticWorkoutCardState {
+            _ = await fixture.container.automaticWorkoutWebhookAttempts.save(AutomaticWorkoutAttemptRecord(
+                workoutID: workoutID,
+                workoutEndDate: now,
+                scopeID: configuration.scopeID,
+                attemptCount: attempts,
+                updatedAt: now,
+                state: state
+            ))
+            await model.refreshWorkoutEvents()
+            return model.workoutEventsState
+        }
+
+        let exhausted = await status(.rejected(retryAfter: nil), attempts: limit)
+        XCTAssertEqual(exhausted, .blocked("Not delivered after 3 attempts. This workout will not be sent"))
+        let waiting = await status(.rejected(retryAfter: Date().addingTimeInterval(600)), attempts: 1)
+        guard case .blocked(let waitingText) = waiting else { return XCTFail("\(waiting)") }
+        XCTAssertTrue(waitingText.hasPrefix("Not delivered yet. Next try after "), waitingText)
+        let due = await status(.rejected(retryAfter: Date().addingTimeInterval(-600)), attempts: 0)
+        XCTAssertEqual(due, .blocked("Not delivered yet. Next try on the next background check"))
+        let dueWithoutTime = await status(.rejected(retryAfter: nil), attempts: 2)
+        XCTAssertEqual(dueWithoutTime, .blocked("Not delivered yet. Next try on the next background check"))
+        let sending = await status(.sending, attempts: 1)
+        XCTAssertEqual(sending, .blocked("Sending now"))
+        let unknown = await status(.deliveryUnknown, attempts: limit)
+        XCTAssertEqual(unknown, .deliveryUnknown(workoutID))
+        let delivered = await status(.delivered(messageID: 200), attempts: 1)
+        XCTAssertEqual(delivered, .delivered(now))
+
+        fixture.container.preferences.webhookPausedByInvalidEdit = true
+        await model.refreshWorkoutEvents()
+        XCTAssertEqual(model.workoutEventsState, .blocked("Paused. The webhook URL on this screen is not valid"))
+        XCTAssertTrue(model.workoutEventsEnabled)
+        fixture.container.preferences.webhookPausedByInvalidEdit = false
+        fixture.webhookConsent.accept(AutomaticWorkoutWebhookConsentScope(
+            identity: configurationIdentity(),
+            payloadVersion: "workout-event-v0"
+        ))
+        await model.refreshWorkoutEvents()
+        XCTAssertEqual(model.workoutEventsState, .blocked("Paused. Turn this off and on to review again"))
+    }
+
+    private func configurationIdentity() -> WebhookConsentIdentity {
+        try! WebhookConfiguration(endpoint: URL(string: endpoint)!, token: nil).consentIdentity
+    }
+
+    func test_exhaustedTextIsSharedWithTheTelegramCard() {
+        let record = AutomaticWorkoutAttemptRecord(
+            workoutID: UUID(),
+            workoutEndDate: now,
+            scopeID: "scope",
+            attemptCount: 3,
+            updatedAt: now,
+            state: .rejected(retryAfter: nil)
+        )
+        var retrying = record
+        retrying.attemptCount = 2
+        var unknownAtCap = record
+        unknownAtCap.state = .deliveryUnknown
+        XCTAssertTrue(AutomaticWorkoutCardState.isExhausted(record))
+        XCTAssertFalse(AutomaticWorkoutCardState.isExhausted(retrying))
+        XCTAssertFalse(AutomaticWorkoutCardState.isExhausted(unknownAtCap))
+        XCTAssertEqual(
+            AutomaticWorkoutCardState.exhaustedMessage,
+            "Not delivered after 3 attempts. This workout will not be sent"
+        )
+        XCTAssertEqual(
+            AutomaticWorkoutCardState.telegramRejectedStatus(for: record),
+            .blocked(AutomaticWorkoutCardState.exhaustedMessage)
+        )
+        XCTAssertEqual(
+            AutomaticWorkoutCardState.telegramRejectedStatus(for: retrying),
+            .blocked("Last delivery was rejected \u{2014} Pulse Commit will retry when allowed")
+        )
     }
 
     func test_disclosureNamesHostFieldsAndExclusions() throws {
@@ -504,10 +672,27 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         )
         XCTAssertEqual(disclosure.target, "hooks.example.com")
         XCTAssertTrue(disclosure.fields.contains("One JSON request per finished workout"))
+        XCTAssertTrue(disclosure.fields.contains("the local day"))
+        XCTAssertTrue(disclosure.fields.contains("an identifier made from a hash of the workout's Health ID"))
+        XCTAssertTrue(disclosure.fields.contains("so the server can receive a workout more than once"))
         XCTAssertTrue(disclosure.fields.contains("No source app or device, effort, heart rate recovery, route, GPS"))
+        XCTAssertTrue(disclosure.timing.contains("Sent in the background without asking again each time."))
+        XCTAssertTrue(disclosure.timing.contains("Only workouts that end after you turn this on are sent, and only within 72 hours of ending."))
+        XCTAssertTrue(disclosure.timing.contains("given up after 3 failed attempts"))
         XCTAssertTrue(disclosure.separation.contains("separate from daily exports and from Telegram workout messages"))
+        XCTAssertTrue(disclosure.separation.contains("It applies only to the webhook URL saved on this screen; changing the URL turns it off."))
+        XCTAssertFalse(disclosure.separation.contains("exact"))
         XCTAssertEqual(AutomaticWorkoutCardCopy.webhook.title, "Send finished workouts")
+        XCTAssertTrue(AutomaticWorkoutCardCopy.webhook.detail.contains("given up after 3 failed attempts"))
         XCTAssertEqual(AutomaticWorkoutCardCopy.telegram.title, "Send finished workouts automatically")
+        XCTAssertEqual(
+            AutomaticWorkoutCardCopy.telegram.detail,
+            "One text-only message per saved workout. Best effort; iPhone lock, sync, background time, and network can delay it."
+        )
+        XCTAssertEqual(AutomaticWorkoutWebhookConsentScope.currentDisclosureVersion, "1")
+        XCTAssertTrue(WebhookTokenFormatting.workoutPayloadPreview.contains("\"event_type\": \"workout\""))
+        XCTAssertEqual(WebhookTokenFormatting.payloadHint(workoutEvents: false), "1 request per day")
+        XCTAssertEqual(WebhookTokenFormatting.payloadHint(workoutEvents: true), "1 per day + 1 per workout")
         for text in [
             disclosure.title, disclosure.fields, disclosure.readers, disclosure.retention, disclosure.timing,
             disclosure.revocation, disclosure.separation, AutomaticWorkoutCardCopy.webhook.detail,

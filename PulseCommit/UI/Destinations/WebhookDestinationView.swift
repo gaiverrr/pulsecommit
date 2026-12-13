@@ -109,6 +109,8 @@ struct WebhookDestinationView: View {
                     Task { @MainActor in await model.retryWorkoutEvent(id) }
                 }
             )
+            PCCodeBlock(content: WebhookTokenFormatting.workoutPayloadPreview)
+                .accessibilityIdentifier("webhookWorkout.payload")
         }
     }
 
@@ -282,7 +284,7 @@ struct WebhookDestinationView: View {
 
     private var payloadCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PCSectionHeader(title: "Payload", hint: "1 request per day")
+            PCSectionHeader(title: "Payload", hint: WebhookTokenFormatting.payloadHint(workoutEvents: model.workoutEventsEnabled))
             PCCodeBlock(content: WebhookTokenFormatting.payloadPreview(header: model.tokenHeader, hasToken: !model.token.isEmpty))
         }
     }
@@ -422,6 +424,21 @@ enum WebhookTokenFormatting {
         guard token.count > 8 else { return String(repeating: "•", count: 12) }
         return String(repeating: "•", count: 12) + token.suffix(4)
     }
+
+    static func payloadHint(workoutEvents: Bool) -> String {
+        workoutEvents ? "1 per day + 1 per workout" : "1 request per day"
+    }
+
+    static let workoutPayloadPreview = [
+        "{",
+        "  \"schema_version\": \"1.0\",",
+        "  \"event_type\": \"workout\",",
+        "  \"date\": \"2026-11-23\",",
+        "  \"idempotency_key\": \"pc-workout-…\",",
+        "  \"workout\": { type, start_date, end_date, … },",
+        "  \"workout_text\": \"…\"",
+        "}"
+    ].joined(separator: "\n")
 
     static func payloadPreview(header: String, hasToken: Bool) -> String {
         var lines = [
