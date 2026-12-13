@@ -15,7 +15,9 @@ public struct AgentFilesBuilder: Sendable {
 
     public func build(records: [AgentDayRecord], state: AgentFilesState) -> Output {
         var next = state
+        var newestRecord: AgentDayRecord?
         for record in records {
+            if newestRecord.map({ record.date >= $0.date }) ?? true { newestRecord = record }
             next.indexEntries[record.date] = record.indexEntry
             next.csvRows[record.date] = DailyCSVFile.row(cells: record.cells, header: next.csvHeader)
             next.dayFolders.insert(record.date)
@@ -23,7 +25,7 @@ public struct AgentFilesBuilder: Sendable {
         guard let newest = next.newestDay,
               let first = next.dayFolders.min(),
               let last = next.dayFolders.max(),
-              let candidate = records.max(by: { $0.date < $1.date }),
+              let candidate = newestRecord,
               let generatedAt = records.map(\.generatedAt).max() else {
             return Output(files: [], deletions: [], state: state)
         }

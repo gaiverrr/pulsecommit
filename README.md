@@ -139,7 +139,7 @@ README.md      what to read first, layout, units and reading rules, with day cou
 
 An agent or a spreadsheet reads one file instead of walking the tree. The setting is on for new installs and off after an update until you turn it on. It adds no data: the same destination, the same categories, values already in `summary.json`. Telegram and the webhook are unchanged. Turning it off leaves the files as they are; they are then out of date.
 
-A one-day export writes them in the day's commit. A multi-day export writes them once, in the commit of its last day, and every 30 days in a longer run. If such a run stops early, the next export with the setting on adds the missing days from the `summary.json` files already in the repository.
+A one-day export writes them in the day's commit. A multi-day export writes them once, in the commit of its last day, and whenever 30 days are waiting in a longer run. If such a run stops early, the next export from the same iPhone with the setting on adds the missing days from the `summary.json` files already in the repository.
 
 `daily.csv` is RFC 4180 (CRLF line breaks, comma separated), `.` decimal separator, units in the column names. An empty cell is missing data, never 0. The column set is fixed; later versions only add columns at the end.
 
@@ -176,9 +176,9 @@ Rules:
 - `walk_run_distance_km` is walking and running only. `stand_time_h` is minutes of standing divided by 60, not the Stand ring's hour count. `sleep_min` is time asleep; `sleep_awake_min` is not included.
 - `vo2_max_ml_per_kg_min` and `weight_kg` are measurements taken that day. The carried-forward VO2 max and the baselines stay in `summary.json`.
 - `workouts_count` and `workouts_min` are empty, and `workouts` in `index.json` is 0, on a day without workouts and on a day when Workouts was off or unreadable. The export cannot tell these apart.
-- Nothing of yours is replaced. If the export folder already has an `index.json`, `daily.csv` or `latest.json` that Pulse Commit did not write (also under another letter case), or one with another major `schema_version`, the export stops before the commit and History names the file. Move or rename it, set a subdir, or turn Agent files off. A `README` you wrote, under any extension, is left unchanged and Pulse Commit then writes no README of its own.
-- A file written by a newer 1.x version is kept: extra columns and extra keys of other days survive, and `schema_version` is never lowered. Rows or entries without a valid date are left out, and History shows a note on that run.
-- Spreadsheets: with a decimal-comma system locale, import with locale English (United States) and delimiter comma. Do not save `daily.csv` back from a spreadsheet: with reformatted dates the export stops until the file is moved.
+- Nothing of yours is replaced. If the export folder already has an `index.json`, `daily.csv` or `latest.json` that Pulse Commit did not write (also under another letter case), or one with another major `schema_version`, the export stops before the commit and History names the file. Move or rename it, change Subdir, or turn Agent files off. A `README` you wrote, under any extension, is left unchanged and Pulse Commit then writes no README of its own.
+- A file written by a newer 1.x version is kept: extra columns and extra keys of other days survive, and `schema_version` is never lowered. Rows or entries with a missing, invalid or repeated date are left out, and History shows a note on that run.
+- Spreadsheets: with a decimal-comma system locale, import with locale English (United States) and delimiter comma. Do not save `daily.csv` back from a spreadsheet: with reformatted dates the export stops until the file is moved. To recover, restore `daily.csv` from the commit before the edit.
 - If the files cannot be read from GitHub, the day is not committed. Turning Agent files off exports without them.
 - Upload size: `index.json` is about 315 bytes and `daily.csv` about 80 bytes per listed day with all categories on, sent whole (base64, so a third more) each time they are written. With three years of history that is about 580 KB per export, one-day or multi-day.
 

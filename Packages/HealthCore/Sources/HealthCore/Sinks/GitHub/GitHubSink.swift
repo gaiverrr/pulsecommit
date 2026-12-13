@@ -52,7 +52,7 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
     // Merged index.json / daily.csv state as of the commit this sink pushed
     // last. Valid only while the next parent is that same commit, so days
     // 2..N of a run add no read requests and a 422 forces a fresh read.
-    private var agentFilesCarry: (commitSha: String, state: AgentFilesState, unreported: [String])?
+    private var agentFilesCarry: (commitSha: String, state: AgentFilesState, unreported: [String], recovery: PendingRecovery)?
     private var notices: [String] = []
 
     // In a multi-day run the four agent files are uploaded with the last day
@@ -60,13 +60,22 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
     // index.json and daily.csv are uploaded whole. Days committed in between
     // wait in `pendingRecords`; their dates are also saved in `pendingStore`
     // before the commit, so a run that stops early is completed by the next
-    // run from the committed summary.json files.
+    // run from the committed summary.json files. Saved dates are looked up on
+    // every fresh read of the repository, and the store is emptied only by a
+    // commit that uploaded the files: a date is then either merged in that
+    // commit or was absent from the tree the commit was built on.
     public static let agentFilesUploadInterval = 30
     private let pendingStore: (any AgentFilesPendingStore)?
     private var runDayCount: Int?
     private var runDelivered = 0
     private var pendingRecords: [AgentDayRecord] = []
-    private var reconciledThisRun = false
+
+    private struct PendingRecovery {
+        var savedDays: [String] = []
+        var records: [AgentDayRecord] = []
+        var unreadable: [String] = []
+    }
+    private static let maxRecoveryReads = 4
 
     public init(
         id: String = "github",
@@ -221,29 +230,34 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
         let parent = try await getCommit(owner: owner, repo: repo, token: token, sha: parentSha)
         var allFiles = files
         var deletions: [String] = []
-        var agent: (record: AgentDayRecord, state: AgentFilesState, unreported: [String], output: AgentFilesBuilder.Output?)?
+        var agent: (record: AgentDayRecord, state: AgentFilesState, unreported: [String], recovery: PendingRecovery, output: AgentFilesBuilder.Output?)?
         if let agentFiles {
             let record = try AgentDayRecord(snapshot: snapshot)
             let state: AgentFilesState
-            var unreported: [String]
+            let unreported: [String]
+            let recovery: PendingRecovery
             if let carry = agentFilesCarry, carry.commitSha == parentSha {
                 state = carry.state
                 unreported = carry.unreported
+                recovery = carry.recovery
             } else {
                 let read = try await readAgentFiles(owner: owner, repo: repo, token: token, treeSha: parent.tree.sha)
                 (state, unreported) = try AgentFilesState.load(read.existing)
-                try await reconcilePendingDays(owner: owner, repo: repo, token: token, dayTrees: read.dayTrees)
+                recovery = try await recoverPendingDays(owner: owner, repo: repo, token: token, dayTrees: read.dayTrees)
             }
-            let position = runDelivered + 1
-            let uploads = runDayCount.map { position >= $0 || position % Self.agentFilesUploadInterval == 0 } ?? true
+            let own = pendingRecords.filter { $0.date != record.date } + [record]
+            let ownDays = Set(own.map(\.date))
+            let recovered = recovery.records.filter { !ownDays.contains($0.date) }
+            let waiting = recovered.count + own.count
+            let uploads = runDayCount.map { runDelivered + 1 >= $0 || waiting >= Self.agentFilesUploadInterval } ?? true
             if uploads {
-                let output = agentFiles.build(records: pendingRecords + [record], state: state)
+                let output = agentFiles.build(records: recovered + own, state: state)
                 allFiles += applySubdir(output.files)
                 deletions = applySubdir(output.deletions.map { FileEntry(path: $0, data: Data()) }).map(\.path)
-                agent = (record, state, unreported, output)
+                agent = (record, state, unreported, recovery, output)
             } else {
-                await pendingStore?.setPendingDays(Self.uniqueDays(pendingRecords.map(\.date) + [record.date]))
-                agent = (record, state, unreported, nil)
+                await pendingStore?.setPendingDays(Self.uniqueDays(recovery.savedDays + own.map(\.date)))
+                agent = (record, state, unreported, recovery, nil)
             }
         }
         let commit = try await attemptCommit(
@@ -261,12 +275,17 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
         if let agent {
             runDelivered += 1
             if let output = agent.output {
-                agentFilesCarry = (commit.sha, output.state, [])
+                agentFilesCarry = (commit.sha, output.state, [], PendingRecovery())
                 notices += agent.unreported
-                if !pendingRecords.isEmpty || reconciledThisRun { await pendingStore?.setPendingDays([]) }
+                let unreadable = agent.recovery.unreadable.filter { $0 != agent.record.date && !pendingRecords.map(\.date).contains($0) }
+                if !unreadable.isEmpty {
+                    let one = unreadable.count == 1
+                    notices.append("\(unreadable.joined(separator: ", ")): summary.json in the repository could not be read as a Pulse Commit summary, so index.json and daily.csv do not list \(one ? "this day" : "these days"). Export \(one ? "it" : "them") again to add \(one ? "it" : "them").")
+                }
+                if !pendingRecords.isEmpty || !agent.recovery.savedDays.isEmpty { await pendingStore?.setPendingDays([]) }
                 pendingRecords = []
             } else {
-                agentFilesCarry = (commit.sha, agent.state, agent.unreported)
+                agentFilesCarry = (commit.sha, agent.state, agent.unreported, agent.recovery)
                 pendingRecords.removeAll { $0.date == agent.record.date }
                 pendingRecords.append(agent.record)
             }
@@ -324,36 +343,50 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
         }
     }
 
-    private func reconcilePendingDays(owner: String, repo: String, token: String, dayTrees: [String: String]) async throws {
-        guard let pendingStore, !reconciledThisRun else { return }
+    private enum RecoveredDay {
+        case record(AgentDayRecord)
+        case unreadable(String)
+    }
+
+    private func recoverPendingDays(owner: String, repo: String, token: String, dayTrees: [String: String]) async throws -> PendingRecovery {
+        guard let pendingStore else { return PendingRecovery() }
+        let saved = await pendingStore.pendingDays()
+        guard !saved.isEmpty else { return PendingRecovery() }
+        var recovery = PendingRecovery(savedDays: saved)
         let held = Set(pendingRecords.map(\.date))
-        let saved = await pendingStore.pendingDays().filter { !held.contains($0) }
-        guard !saved.isEmpty else { return }
-        reconciledThisRun = true
+        let wanted = Self.uniqueDays(saved).filter { !held.contains($0) }.compactMap { day in dayTrees[day].map { (day, $0) } }
+        guard !wanted.isEmpty else { return recovery }
         do {
-            let recovered = try await withThrowingTaskGroup(of: AgentDayRecord?.self) { group in
-                for day in Self.uniqueDays(saved) {
-                    guard let treeSha = dayTrees[day] else { continue }
+            try await withThrowingTaskGroup(of: RecoveredDay.self) { group in
+                var next = 0
+                func add() {
+                    guard next < wanted.count else { return }
+                    let (day, treeSha) = wanted[next]
+                    next += 1
                     group.addTask {
                         let items = try await self.listTree(owner: owner, repo: repo, token: token, sha: treeSha)
                         guard let summary = items.first(where: { $0.path == "summary.json" && $0.type == "blob" }),
-                              (summary.size ?? 0) <= Self.maxMergedFileBytes else { return nil }
+                              (summary.size ?? 0) <= Self.maxMergedFileBytes else { return .unreadable(day) }
                         let data = try await self.readBlob(owner: owner, repo: repo, token: token, sha: summary.sha)
-                        guard let record = try? AgentDayRecord(summaryJSON: data), record.date == day else { return nil }
-                        return record
+                        guard let record = try? AgentDayRecord(summaryJSON: data), record.date == day else { return .unreadable(day) }
+                        return .record(record)
                     }
                 }
-                var records: [AgentDayRecord] = []
-                for try await record in group {
-                    if let record { records.append(record) }
+                for _ in 0..<Self.maxRecoveryReads { add() }
+                while let result = try await group.next() {
+                    switch result {
+                    case .record(let record): recovery.records.append(record)
+                    case .unreadable(let day): recovery.unreadable.append(day)
+                    }
+                    add()
                 }
-                return records
             }
-            pendingRecords = recovered.sorted { $0.date < $1.date } + pendingRecords
         } catch let GitHubSinkError.httpError(statusCode, _) {
-            reconciledThisRun = false
             throw AgentFilesError.readFailed(statusCode: statusCode)
         }
+        recovery.records.sort { $0.date < $1.date }
+        recovery.unreadable.sort()
+        return recovery
     }
 
     private static func uniqueDays(_ days: [String]) -> [String] {

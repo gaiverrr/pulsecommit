@@ -17,6 +17,7 @@ final class FakeGitHubRepository: @unchecked Sendable {
     var blobReadStatus: Int?
     var truncatedTrees = false
     var sizeOverrides: [String: Int] = [:]
+    var staleRefOnce: String?
     private var isEmpty: Bool
 
     init(empty: Bool) {
@@ -84,6 +85,10 @@ final class FakeGitHubRepository: @unchecked Sendable {
                 return .json(["message": "Git Repository is empty."], statusCode: 409)
             }
             if method == "GET", path.hasSuffix("/git/ref/heads/\(branch)") {
+                if let stale = staleRefOnce {
+                    staleRefOnce = nil
+                    return .json(["ref": "refs/heads/\(branch)", "object": ["sha": stale, "type": "commit", "url": "u"]])
+                }
                 return .json(["ref": "refs/heads/\(branch)", "object": ["sha": head, "type": "commit", "url": "u"]])
             }
             if method == "GET", let sha = suffix(path, after: "/git/commits/"), let commit = commits[sha] {

@@ -232,6 +232,20 @@ final class AgentFilesBuilderTests: XCTestCase {
         XCTAssertEqual(days.map { $0["date"] as? String }, ["2026-05-12", "2026-05-14"])
     }
 
+    func testTheLastRecordOfADateWinsInEveryFile() throws {
+        let old = try AgentDayRecord(snapshot: snapshot(day: "2026-05-13", steps: 111))
+        let fresh = try AgentDayRecord(snapshot: snapshot(day: "2026-05-13", steps: 999))
+        let output = AgentFilesBuilder().build(records: [old, fresh], state: AgentFilesState())
+        XCTAssertTrue(try XCTUnwrap(file("daily.csv", in: output)).contains("2026-05-13,false,999,"))
+        XCTAssertTrue(try XCTUnwrap(file("latest.json", in: output)).contains("\"total\" : 999"))
+    }
+
+    func testInvalidSummaryHasAReadableText() {
+        XCTAssertThrowsError(try AgentDayRecord(summaryJSON: Data("{}".utf8))) { error in
+            XCTAssertEqual(error.localizedDescription, "Agent files: this day's summary.json could not be read back. This day was not committed. Turn Agent files off to export without them.")
+        }
+    }
+
     func testSeveralRecordsInOneBuild() throws {
         let records = try ["2026-05-13", "2026-05-11", "2026-05-12"].map { try AgentDayRecord(snapshot: snapshot(day: $0)) }
         let output = AgentFilesBuilder().build(records: records, state: AgentFilesState())
@@ -381,7 +395,7 @@ final class AgentFilesBuilderTests: XCTestCase {
         let loaded = try AgentFilesState.load(AgentFilesExisting(dailyCSV: Data(text.utf8)))
         XCTAssertEqual(loaded.state.csvRows, ["2026-05-01": good])
         XCTAssertEqual(loaded.notices, [
-            "daily.csv: 3 rows without a valid date were left out. The other days were kept. The file as it was is in the repository history."
+            "daily.csv: 3 rows with a missing, invalid or repeated date were left out. The other days were kept. The file as it was is in the repository history."
         ])
     }
 
@@ -390,7 +404,7 @@ final class AgentFilesBuilderTests: XCTestCase {
         let loaded = try AgentFilesState.load(AgentFilesExisting(index: Data(index.utf8)))
         XCTAssertEqual(loaded.state.indexEntries, ["2026-05-01": "{\"date\":\"2026-05-01\"}"])
         XCTAssertEqual(loaded.notices, [
-            "index.json: 2 day entries without a valid date were left out. The other days were kept. The file as it was is in the repository history."
+            "index.json: 2 day entries with a missing, invalid or repeated date were left out. The other days were kept. The file as it was is in the repository history."
         ])
     }
 
@@ -426,7 +440,7 @@ final class AgentFilesBuilderTests: XCTestCase {
         assertStops(AgentFilesExisting(latest: Data("{\"schema_version\":\"1.0\",\"date\":\"tomorrow\"}".utf8)), .foreignFile(name: "latest.json"))
 
         let message = AgentFilesError.foreignFile(name: "daily.csv").localizedDescription
-        for part in ["daily.csv", "left unchanged", "not committed", "Move or rename it", "set a subdir", "turn Agent files off"] {
+        for part in ["daily.csv", "left unchanged", "not committed", "Move or rename it, change Subdir, or turn Agent files off in Destinations - GitHub."] {
             XCTAssertTrue(message.contains(part), part)
         }
     }
@@ -481,6 +495,7 @@ final class AgentFilesBuilderTests: XCTestCase {
         XCTAssertTrue(readme.contains("| `workouts_min` | min | sum of `workouts[].duration_minutes` |"))
         XCTAssertTrue(readme.contains("| `energy_intake_kcal` | kcal | `metrics.nutrition.energy_kcal` |"))
         XCTAssertFalse(readme.contains("replace the file"))
+        XCTAssertTrue(readme.contains("To recover, restore daily.csv from the commit before the edit."))
         for column in DailyCSVFile.columns {
             XCTAssertTrue(readme.contains("| `\(column.name)` |"), column.name)
         }

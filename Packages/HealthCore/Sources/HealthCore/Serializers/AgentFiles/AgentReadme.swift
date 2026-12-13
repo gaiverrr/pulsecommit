@@ -69,7 +69,7 @@ public enum AgentReadme {
             "- `categories` in index.json lists a category when summary.json has any key for it; `vo2_max` appears on carry-forward days too.",
             "- `workouts_count` and `workouts_min` are empty, and `workouts` in index.json is 0, on a day without workouts and on a day when Workouts was off or unreadable. The export cannot tell these apart. In a sheet, average `workouts_min` with empty as 0 only if Workouts was on the whole time.",
             "- Timestamps are ISO 8601 UTC, ending in Z; convert to `timezone` before grouping by day.",
-            "- Spreadsheets: with a decimal-comma system locale, import with locale English (United States) and delimiter comma. Otherwise values such as 14.1 are read as dates. Do not save daily.csv back from a spreadsheet: with reformatted dates Pulse Commit stops the export until the file is moved.",
+            "- Spreadsheets: with a decimal-comma system locale, import with locale English (United States) and delimiter comma. Otherwise values such as 14.1 are read as dates. Do not save daily.csv back from a spreadsheet: with reformatted dates Pulse Commit stops the export until the file is moved. To recover, restore daily.csv from the commit before the edit.",
             ""
         ]
         return lines.joined(separator: "\n")

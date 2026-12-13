@@ -28,10 +28,10 @@ Nothing that the app did not write is replaced.
 | Found in the export folder | Behaviour |
 |---|---|
 | File absent | start empty |
-| `index.json`, `daily.csv` or `latest.json` that is not ours: not UTF-8 or not JSON, no `schema_version`, no `days`, a CSV header that does not start with the fixed header on a field boundary, a file larger than 32 MiB, a folder with that name, or the same name in another letter case | the run stops before any blob, tree or commit of that day. The message names the file and the ways out: move or rename it, set a subdir, turn Agent files off |
+| `index.json`, `daily.csv` or `latest.json` that is not ours: not UTF-8 or not JSON, no `schema_version`, no `days`, a CSV header that does not start with the fixed header on a field boundary, a file larger than 32 MiB, a folder with that name, or the same name in another letter case | the run stops before any blob, tree or commit of that day. The message names the file and the ways out: move or rename it, change Subdir, turn Agent files off |
 | Ours with another major `schema_version` | the run stops the same way; the message asks to update the app or turn the setting off |
 | Ours from a newer 1.x version | merged, never wiped: a CSV header that starts with the fixed header is kept as it is, other rows stay byte for byte, this day's row gets empty cells for the unknown columns; index day entries keep unknown keys (each entry is carried as serialized JSON with sorted keys); `schema_version` of `index.json` is never lowered (minors compare as numbers) |
-| Ours with damaged rows | a CSV row is kept as it is when its first field is a valid, unique calendar date, whatever its field count; blank lines are skipped; rows and index entries without a valid date are left out and the History entry of that run carries a note with the count. If the header is ours and there are rows but none has a valid date (a spreadsheet saved the file with its own date format), the run stops as for a foreign file |
+| Ours with damaged rows | a CSV row is kept as it is when its first field is a valid, unique calendar date, whatever its field count; blank lines are skipped; rows and index entries with a missing, invalid or repeated date are left out and the History entry of that run carries a note with the count. If the header is ours and there are rows but none has a valid date (a spreadsheet saved the file with its own date format), the run stops as for a foreign file |
 | HTTP error, truncated listing or undecodable blob while reading | the day is not committed; a transient error must not cost the index |
 
 Not carried over: unknown top-level keys of `index.json` (the app cannot keep a derived value correct), and `latest.json` as a whole, which is regenerated for the newest day at this version's `schema_version`, like `summary.json` itself.
@@ -47,10 +47,11 @@ Written when the exported day is the newest known day (day folders in the parent
 The app makes one commit per exported day (`Orchestrator` calls `GitHubSink.deliver` once per day). The orchestrator tells run-aware sinks the number of days first (`RunAwareSink.beginRun(dayCount:)`).
 
 - One-day run: the four files are in the day's commit.
-- Multi-day run: the files are uploaded once, in the commit of the last day, and every 30 days in a longer run. The other day commits carry day files only, exactly as with the setting off. No commit lists a day that is not in that commit or an earlier one.
+- Multi-day run: the files are uploaded once, in the commit of the last day, and earlier whenever 30 days are waiting (days of this run plus days recovered from an earlier run). The other day commits carry day files only, exactly as with the setting off. No commit lists a day that is not in that commit or an earlier one.
 - First delivery of a run always reads the existing files, so a foreign file stops the run before its first commit.
 - Existing state comes from the parent commit's tree by sha, never by branch name: one tree GET, one more per subdir segment, then up to four blob GETs in parallel. The sink carries the merged state next to the sha it pushed last, so later days read nothing. A 422 (ref moved) drops that cache and re-reads against the new parent; days waiting for upload are kept apart from it.
-- A run that stops early: before each day commit whose files are deferred, the day's date is saved in `UserDefaults`, bound to owner, repo, branch and subdir (dates only, cleared by Reset all data). The next run with the setting on reads `<date>/summary.json` of each saved date from the repository (one tree GET and one blob GET per date, in parallel), rebuilds the rows and uploads them with its own files. A saved date without a committed, valid `summary.json` is dropped.
+- A run that stops early: before each day commit whose files are deferred, the day's date is saved in `UserDefaults`, bound to owner, repo, branch and subdir (dates only, cleared by Reset all data). The next run with the setting on reads `<date>/summary.json` of each saved date from the repository (one tree GET and one blob GET per date, at most 4 dates at a time), rebuilds the rows and uploads them with its own files. The lookup is repeated on every fresh read of the repository, so a first read from a stale parent followed by a 422 retry still finds the folder. The store is emptied only by a commit that uploaded the files: each saved date was then merged in that commit or was absent from the tree it was built on. A day exported in the same commit always wins over its recovered copy. A saved date whose folder has no readable `summary.json` is not listed and the run carries a note naming the day.
+- The store is `UserDefaults`. A process killed right after the write can in rare cases lose it; the day is then committed but not listed until it is exported again. The dates are local to the iPhone: another device does not catch up for it.
 
 `index.json` and `daily.csv` are uploaded whole. Measured on the fixture with all categories on: 315 and 80 bytes per listed day; blobs travel base64, so a third more.
 
@@ -77,7 +78,7 @@ All devices that write to one repository should run versions with the same major
 
 ## History note
 
-Sinks may implement `SinkNoticeReporting.drainNotices()`. The only notices are rows or entries left out of a file that is ours. A successful run stores them in its entry (`errorMessage`, `errorKind = "destinationNotice"`); History detail shows them under NOTE. A run that fails at a sink, or is interrupted by a consent change, appends the notices of days already committed to its failure text. No SwiftData schema change.
+Sinks may implement `SinkNoticeReporting.drainNotices()`. The notices are rows or entries left out of a file that is ours, and recovered days whose `summary.json` could not be read. A successful run stores them in its entry (`errorMessage`, `errorKind = "destinationNotice"`); History detail shows them under NOTE. A run that fails at a sink, or is interrupted by a consent change, appends the notices of days already committed to its failure text. No SwiftData schema change.
 
 ## MCP server
 

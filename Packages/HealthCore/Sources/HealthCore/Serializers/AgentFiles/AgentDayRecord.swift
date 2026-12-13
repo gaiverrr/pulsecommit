@@ -28,7 +28,11 @@ public struct AgentDayRecord: Equatable, Sendable {
         }
     }
 
-    public struct InvalidSummary: Error, Equatable, Sendable {}
+    public struct InvalidSummary: LocalizedError, Equatable, Sendable {
+        public var errorDescription: String? {
+            "Agent files: this day's summary.json could not be read back. This day was not committed. Turn Agent files off to export without them."
+        }
+    }
 
     public init(snapshot: DailySnapshot, summaryJSON: SummaryJSONSerializer = SummaryJSONSerializer()) throws {
         try self.init(summaryJSON: try summaryJSON.serialize(snapshot))

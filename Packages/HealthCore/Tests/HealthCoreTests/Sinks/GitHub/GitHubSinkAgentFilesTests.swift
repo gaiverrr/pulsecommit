@@ -270,7 +270,7 @@ final class GitHubSinkAgentFilesTests: XCTestCase {
         XCTAssertEqual(csvDates(), ["2026-05-13", "2026-05-14", "2026-05-15"])
         let notices = await sink.drainNotices()
         XCTAssertEqual(notices.count, 1)
-        XCTAssertTrue(notices[0].hasPrefix("daily.csv: 1 row without a valid date was left out."))
+        XCTAssertTrue(notices[0].hasPrefix("daily.csv: 1 row with a missing, invalid or repeated date was left out."))
         let again = await sink.drainNotices()
         XCTAssertEqual(again, [])
     }

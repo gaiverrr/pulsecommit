@@ -187,15 +187,129 @@ final class GitHubSinkAgentFilesRunTests: XCTestCase {
         }
     }
 
-    func testPendingDaysWithoutACommittedSummaryAreDropped() async throws {
-        await store.setPendingDays(["2026-05-02", "2026-05-03", "not-a-day"])
-        repository.commitDirectly(files: ["2026-05-03/summary.json": Data("{\"broken\":true}".utf8)])
+    func testPendingDayThatWasNeverCommittedIsDroppedSilently() async throws {
+        await store.setPendingDays(["2026-05-02", "not-a-day"])
         let sink = sink()
         await sink.beginRun(dayCount: 1)
         try await deliver(sink, "2026-05-20")
         XCTAssertEqual(csvDates(), ["2026-05-20"])
         let cleared = await store.days
         XCTAssertEqual(cleared, [])
+        let notices = await sink.drainNotices()
+        XCTAssertEqual(notices, [])
+    }
+
+    func testPendingDayWithAnUnreadableSummaryIsReportedByName() async throws {
+        await store.setPendingDays(["2026-05-03", "2026-05-04"])
+        repository.commitDirectly(files: [
+            "2026-05-03/summary.json": Data("{\"broken\":true}".utf8),
+            "2026-05-04/summary.md": Data("# no json".utf8)
+        ])
+        let sink = sink()
+        await sink.beginRun(dayCount: 2)
+        try await deliver(sink, "2026-05-20")
+        let early = await sink.drainNotices()
+        XCTAssertEqual(early, [], "reported with the commit that uploads the files")
+        try await deliver(sink, "2026-05-21")
+
+        XCTAssertEqual(csvDates(), ["2026-05-20", "2026-05-21"])
+        let notices = await sink.drainNotices()
+        XCTAssertEqual(notices, [
+            "2026-05-03, 2026-05-04: summary.json in the repository could not be read as a Pulse Commit summary, so index.json and daily.csv do not list these days. Export them again to add them."
+        ])
+        let cleared = await store.days
+        XCTAssertEqual(cleared, [])
+    }
+
+    private func commitDay(_ day: String, steps: Int) throws {
+        repository.commitDirectly(files: ["\(day)/summary.json": try SummaryJSONSerializer().serialize(snapshot(day, steps: steps))])
+    }
+
+    func testPendingDayIsRecoveredWhenOnlyTheRetrySeesItsFolder() async throws {
+        let before = repository.headSha
+        try commitDay("2026-01-05", steps: 505)
+        await store.setPendingDays(["2026-01-05"])
+        repository.staleRefOnce = before
+
+        let sink = sink()
+        await sink.beginRun(dayCount: 1)
+        try await deliver(sink, "2026-01-10")
+
+        XCTAssertEqual(csvDates(), ["2026-01-05", "2026-01-10"])
+        XCTAssertTrue(repository.text("daily.csv")?.contains("2026-01-05,false,505,") ?? false)
+        let cleared = await store.days
+        XCTAssertEqual(cleared, [])
+    }
+
+    func testPendingDayIsRecoveredInATwoDayRunWhenOnlyTheRetrySeesItsFolder() async throws {
+        let before = repository.headSha
+        try commitDay("2026-01-05", steps: 505)
+        await store.setPendingDays(["2026-01-05"])
+        repository.staleRefOnce = before
+
+        let sink = sink()
+        await sink.beginRun(dayCount: 2)
+        try await deliver(sink, "2026-01-10")
+        let kept = await store.days
+        XCTAssertEqual(kept, ["2026-01-05", "2026-01-10"])
+        try await deliver(sink, "2026-01-11")
+
+        XCTAssertEqual(csvDates(), ["2026-01-05", "2026-01-10", "2026-01-11"])
+        let cleared = await store.days
+        XCTAssertEqual(cleared, [])
+    }
+
+    func testPendingDayAbsentFromAStaleParentStaysInTheStoreUntilAnUploadSeesTheRealTree() async throws {
+        let before = repository.headSha
+        try commitDay("2026-01-05", steps: 505)
+        await store.setPendingDays(["2026-01-05"])
+        repository.staleRefOnce = before
+        repository.onNextPatch { .json(["message": "Update is not a fast forward"], statusCode: 422) }
+        repository.onNextPatch { .json(["message": "server error"], statusCode: 500) }
+
+        let sink = sink()
+        await sink.beginRun(dayCount: 2)
+        do {
+            try await deliver(sink, "2026-01-10")
+            XCTFail("expected the scripted failure")
+        } catch {}
+        let kept = await store.days
+        XCTAssertTrue(kept.contains("2026-01-05"))
+    }
+
+    func testFreshExportOfARecoveredDayWinsInEveryFile() async throws {
+        let failed = sink()
+        await failed.beginRun(dayCount: 5)
+        try await deliver(failed, "2026-01-01")
+        try await deliver(failed, "2026-01-02")
+        try await deliver(failed, "2026-01-03", steps: 111)
+
+        let next = sink()
+        await next.beginRun(dayCount: 1)
+        try await deliver(next, "2026-01-03", steps: 999)
+
+        XCTAssertEqual(csvDates(), ["2026-01-01", "2026-01-02", "2026-01-03"])
+        XCTAssertTrue(repository.text("daily.csv")?.contains("2026-01-03,false,999,") ?? false)
+        let latest = try XCTUnwrap(repository.text("latest.json"))
+        XCTAssertTrue(latest.contains("\"total\" : 999"))
+        XCTAssertFalse(latest.contains("\"total\" : 111"))
+        XCTAssertEqual(repository.text("2026-01-03/summary.json").map { $0.contains("999") }, true)
+    }
+
+    func testUploadIsTriggeredByTheNumberOfDaysWaitingNotByThePositionInTheRun() async throws {
+        let days = (1...28).map { String(format: "2026-04-%02d", $0) }
+        for day in days { try commitDay(day, steps: 100) }
+        await store.setPendingDays(days)
+
+        let sink = sink()
+        await sink.beginRun(dayCount: 5)
+        try await deliver(sink, "2026-05-01")
+        XCTAssertNil(repository.file("index.json"), "28 recovered + 1 own stays below 30")
+        try await deliver(sink, "2026-05-02")
+        XCTAssertEqual(csvDates().count, 30)
+        let cleared = await store.days
+        XCTAssertEqual(cleared, [])
+        XCTAssertEqual(gets("/git/blobs/"), 28)
     }
 
     func testPendingDaysSurviveANonFastForwardRetry() async throws {
