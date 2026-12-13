@@ -122,7 +122,7 @@ The first connection opens the consent page. It shows the client's name and the 
 
   Then run `/mcp` inside Claude Code and choose to authenticate.
 
-Claude clients use the tools. They do not subscribe to MCP Events.
+These steps give Claude the six tools. The `day.exported` subscription below follows ChatGPT's MCP Events integration; it was not tried with a Claude client.
 
 ### ChatGPT
 
