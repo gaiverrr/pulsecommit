@@ -168,7 +168,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
             attempts: InMemoryAutomaticWorkoutAttemptStore(),
             candidate: makeCandidate(now: now),
             now: now,
-            passTimeoutNanoseconds: 500_000_000
+            passTimeoutNanoseconds: 10_000_000_000
         )
         let controller = AutomaticWorkoutObserverController(
             store: RecordingObserverHealthStore(),
@@ -191,6 +191,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         }
         try await Task.sleep(nanoseconds: 150_000_000)
         XCTAssertEqual(completions.value, 0, "the active pass is still sending")
+        await sender.release()
 
         for _ in 0..<300 where completions.value == 0 {
             try await Task.sleep(nanoseconds: 10_000_000)
