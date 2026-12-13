@@ -1,0 +1,16 @@
+name = "pulsecommit-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "00000000000000000000000000000000"
+
+[[durable_objects.bindings]]
+name = "STATE"
+class_name = "PulseState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PulseState"]

@@ -1,0 +1,98 @@
+import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
+import { handleAuthorize } from './authorize.js';
+import { type Env, publicOrigin } from './env.js';
+import { handleIngest } from './ingest.js';
+import { handleMcp } from './mcp.js';
+import { logEvent, runtime } from './runtime.js';
+
+export { PulseState } from './state.js';
+
+const MCP_PATH = '/mcp';
+const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource';
+const KNOWN_ROUTES = new Set(['/', '/healthz', '/mcp', '/ingest', '/authorize', '/token', '/register']);
+
+function text(body: string, status = 200): Response {
+  return new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+function resourceMetadata(origin: string): { resource: string; authorization_servers: string[] } {
+  return { resource: `${origin}${MCP_PATH}`, authorization_servers: [origin] };
+}
+
+const apiHandler = {
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const props = (ctx as ExecutionContext & { props?: { principal?: unknown } }).props;
+    return handleMcp(request, env, typeof props?.principal === 'string' ? props.principal : undefined);
+  },
+};
+
+const defaultHandler = {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    switch (pathname) {
+      case '/':
+        return text('pulsecommit-mcp remote, see /mcp\n');
+      case '/healthz':
+        return text('ok\n');
+      case '/ingest':
+        return handleIngest(request, env);
+      case '/authorize':
+        return handleAuthorize(request, env);
+      default:
+        return text('not found\n', 404);
+    }
+  },
+};
+
+const providers = new Map<string, OAuthProvider<Env>>();
+
+function providerFor(origin: string): OAuthProvider<Env> {
+  let provider = providers.get(origin);
+  if (!provider) {
+    provider = new OAuthProvider<Env>({
+      apiRoute: MCP_PATH,
+      apiHandler,
+      defaultHandler,
+      authorizeEndpoint: '/authorize',
+      tokenEndpoint: '/token',
+      clientRegistrationEndpoint: '/register',
+      resourceMetadata: resourceMetadata(origin),
+      onError: ({ code, status }) => {
+        logEvent({ event: 'oauth_error', code, status });
+      },
+    });
+    providers.set(origin, provider);
+  }
+  return provider;
+}
+
+function routeLabel(pathname: string): string {
+  if (KNOWN_ROUTES.has(pathname)) return pathname;
+  if (pathname.startsWith('/.well-known/')) return '/.well-known';
+  return 'other';
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const started = runtime.now();
+    const route = routeLabel(new URL(request.url).pathname);
+    let status = 500;
+    try {
+      const origin = publicOrigin(env, request);
+      const response =
+        request.method === 'GET' && new URL(request.url).pathname === RESOURCE_METADATA_PATH
+          ? Response.json(
+              { ...resourceMetadata(origin), bearer_methods_supported: ['header'] },
+              { headers: { 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } },
+            )
+          : await providerFor(origin).fetch(request, env, ctx);
+      status = response.status;
+      return response;
+    } catch {
+      logEvent({ event: 'unhandled_error', route });
+      return text('internal error\n', 500);
+    } finally {
+      logEvent({ route, method: request.method, status, ms: runtime.now() - started });
+    }
+  },
+};
