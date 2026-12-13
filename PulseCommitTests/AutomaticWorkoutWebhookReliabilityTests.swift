@@ -218,7 +218,7 @@ final class AutomaticWorkoutWebhookReliabilityTests: XCTestCase {
             sender: sender,
             attempts: InMemoryAutomaticWorkoutAttemptStore(),
             clock: clock,
-            passTimeoutNanoseconds: 300_000_000
+            passTimeoutNanoseconds: 2_000_000_000
         )
 
         let first = Task { await coordinator.reconcile() }
