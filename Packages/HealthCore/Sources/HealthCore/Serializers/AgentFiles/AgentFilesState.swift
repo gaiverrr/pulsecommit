@@ -103,7 +103,7 @@ public struct AgentFilesState: Equatable, Sendable {
     }
 
     private static func droppedNotice(file: String, count: Int, unit: String, plural: String) -> String {
-        "\(file): \(count) \(count == 1 ? unit : plural) without a valid date \(count == 1 ? "was" : "were") left out. The other days were kept. The file as it was is in the previous commit."
+        "\(file): \(count) \(count == 1 ? unit : plural) without a valid date \(count == 1 ? "was" : "were") left out. The other days were kept. The file as it was is in the repository history."
     }
 }
 

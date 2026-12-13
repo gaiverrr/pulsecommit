@@ -337,10 +337,12 @@ final class AppContainerTests: XCTestCase {
         preferences.githubAgentFilesEnabled = true
         let on = Self.githubSink(in: await container.orchestratorFactory())
         XCTAssertEqual(on?.writesAgentFiles, true)
+        XCTAssertEqual(on?.remembersPendingAgentDays, true)
 
         preferences.githubAgentFilesEnabled = false
         let off = Self.githubSink(in: await container.orchestratorFactory())
         XCTAssertEqual(off?.writesAgentFiles, false)
+        XCTAssertEqual(off?.remembersPendingAgentDays, false)
     }
 
     private static func githubSink(in orchestrator: Orchestrator) -> GitHubSink? {

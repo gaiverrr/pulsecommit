@@ -46,6 +46,7 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
     private var lastPushedSha: String?
 
     public nonisolated var writesAgentFiles: Bool { agentFiles != nil }
+    public nonisolated var remembersPendingAgentDays: Bool { pendingStore != nil }
 
     private let agentFiles: AgentFilesBuilder?
     // Merged index.json / daily.csv state as of the commit this sink pushed

@@ -381,7 +381,7 @@ final class AgentFilesBuilderTests: XCTestCase {
         let loaded = try AgentFilesState.load(AgentFilesExisting(dailyCSV: Data(text.utf8)))
         XCTAssertEqual(loaded.state.csvRows, ["2026-05-01": good])
         XCTAssertEqual(loaded.notices, [
-            "daily.csv: 3 rows without a valid date were left out. The other days were kept. The file as it was is in the previous commit."
+            "daily.csv: 3 rows without a valid date were left out. The other days were kept. The file as it was is in the repository history."
         ])
     }
 
@@ -390,7 +390,7 @@ final class AgentFilesBuilderTests: XCTestCase {
         let loaded = try AgentFilesState.load(AgentFilesExisting(index: Data(index.utf8)))
         XCTAssertEqual(loaded.state.indexEntries, ["2026-05-01": "{\"date\":\"2026-05-01\"}"])
         XCTAssertEqual(loaded.notices, [
-            "index.json: 2 day entries without a valid date were left out. The other days were kept. The file as it was is in the previous commit."
+            "index.json: 2 day entries without a valid date were left out. The other days were kept. The file as it was is in the repository history."
         ])
     }
 
