@@ -85,11 +85,18 @@ struct HistoryDetailView: View {
             Text("$ pulse log show \(shortHash)")
                 .font(.pcCaptionMono)
                 .foregroundStyle(Theme.dim)
-            Text(entry.status == .success ? "Commit detail" : "Failure detail")
+            Text(Self.title(for: entry))
                 .font(.pcTitle)
                 .foregroundStyle(Theme.text)
         }
     }
+
+    static func title(for entry: HistoryEntrySnapshot) -> String {
+        guard entry.status == .success else { return "Failure detail" }
+        return entry.isShortcutsOutput ? "Shortcuts output" : "Commit detail"
+    }
+
+    static let shortcutsArtifactNote = "> returned to the shortcut that ran the action; nothing was sent by Pulse Commit"
 
     private var statusPill: some View {
         HStack {
@@ -110,7 +117,7 @@ struct HistoryDetailView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     metaRow(label: "started", value: Self.format(entry.startedAt))
                     metaRow(label: "finished", value: Self.format(entry.finishedAt))
-                    metaRow(label: "sinks", value: entry.sinks.isEmpty ? "—" : entry.sinks.joined(separator: ", "))
+                    metaRow(label: "sinks", value: entry.sinks.isEmpty ? "—" : entry.sinkDisplayNames.joined(separator: ", "))
                     metaRow(label: "days", value: "\(entry.daysCovered.count)")
                 }
             }
@@ -219,7 +226,12 @@ struct HistoryDetailView: View {
                                 .truncationMode(.middle)
                         }
                     }
-                    if entry.githubCommitURLString == nil && entry.telegramMessageReference == nil && entry.webhookReference == nil {
+                    if entry.isShortcutsOutput {
+                        Text(Self.shortcutsArtifactNote)
+                            .font(.pcCaptionMono)
+                            .foregroundStyle(Theme.dim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if entry.githubCommitURLString == nil && entry.telegramMessageReference == nil && entry.webhookReference == nil {
                         Text("> no external references recorded")
                             .font(.pcCaptionMono)
                             .foregroundStyle(Theme.dim)

@@ -172,7 +172,7 @@ struct HomeContainerView: View {
     }
 
     private func loadRecentCommits() -> [HomeView.RecentCommitRow] {
-        let entries = (try? container.history.recentEntries(limit: 4)) ?? []
+        let entries = (try? container.history.recentExportEntries(limit: 4)) ?? []
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd"

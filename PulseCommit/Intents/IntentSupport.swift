@@ -219,7 +219,7 @@ enum IntentRunner {
                     throw IntentError.healthHistoryCheckFailed(coverageError.userMessage)
                 }
             }
-            let latest = (try? container.history.recentEntries(limit: 1))?.first
+            let latest = (try? container.history.recentExportEntries(limit: 1))?.first
             if latest?.errorKind == HistoryErrorKind.consentRequired {
                 throw IntentError.consentRequired
             }

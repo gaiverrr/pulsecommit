@@ -88,6 +88,10 @@ struct HistoryRowView: View {
             Image(systemName: "arrow.up.forward.app")
                 .font(.system(size: 12))
                 .foregroundStyle(tint)
+        case "shortcuts":
+            Image(systemName: "square.2.layers.3d")
+                .font(.system(size: 12))
+                .foregroundStyle(tint)
         default:
             EmptyView()
         }

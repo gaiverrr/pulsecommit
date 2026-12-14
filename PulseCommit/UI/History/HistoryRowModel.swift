@@ -28,7 +28,9 @@ struct HistoryRowModel: Identifiable, Hashable {
     ) -> HistoryRowModel {
         let isSuccess = snapshot.status == .success
         let summary: String
-        if isSuccess {
+        if isSuccess, let output = snapshot.shortcutsOutput {
+            summary = "returned \(output.historyLabel) to Shortcuts"
+        } else if isSuccess {
             let days = snapshot.daysCovered.count
             summary = days == 1
                 ? "exported 1 day"
@@ -50,7 +52,11 @@ struct HistoryRowModel: Identifiable, Hashable {
             locale: locale
         )
 
-        let badges: [SinkBadge] = snapshot.sinks.map { name in
+        let displayNames = snapshot.sinkDisplayNames
+        let badges: [SinkBadge] = zip(snapshot.sinks, displayNames).map { name, displayName in
+            if ShortcutsOutputKind.isHistorySinkID(name) {
+                return SinkBadge(label: displayName, ok: isSuccess, kind: "shortcuts")
+            }
             if name == WebhookDestinationSink.sinkID, isSuccess, let reference = snapshot.webhookReference {
                 return SinkBadge(label: reference, ok: true, kind: name)
             }
