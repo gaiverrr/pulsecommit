@@ -174,6 +174,7 @@ final class HealthExportConsentStore: @unchecked Sendable {
                 defaults.removeObject(forKey: Self.storageKey(for: destination))
             }
             defaults.removeObject(forKey: Self.shareDayStorageKey)
+            defaults.removeObject(forKey: Self.shortcutsOutputStorageKey)
         }
         let handler = lock.withLock { shareDayInvalidation }
         handler?()
@@ -201,6 +202,33 @@ final class HealthExportConsentStore: @unchecked Sendable {
         lock.withLock {
             guard let data = defaults.data(forKey: Self.shareDayStorageKey) else { return nil }
             return try? JSONDecoder().decode(ShareDayConsentRecord.self, from: data)
+        }
+    }
+
+    static let shortcutsOutputStorageKey = "healthExportConsent.shortcutsOutput"
+
+    func acceptShortcutsOutput(_ scope: ShortcutsOutputConsentScope) {
+        let record = ShortcutsOutputConsentRecord(scope: scope, acceptedAt: clock())
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        lock.withLock {
+            defaults.set(data, forKey: Self.shortcutsOutputStorageKey)
+        }
+    }
+
+    func hasCurrentShortcutsOutputConsent(for scope: ShortcutsOutputConsentScope) -> Bool {
+        shortcutsOutputRecord()?.scope == scope
+    }
+
+    func shortcutsOutputRecord() -> ShortcutsOutputConsentRecord? {
+        lock.withLock {
+            guard let data = defaults.data(forKey: Self.shortcutsOutputStorageKey) else { return nil }
+            return try? JSONDecoder().decode(ShortcutsOutputConsentRecord.self, from: data)
+        }
+    }
+
+    func revokeShortcutsOutput() {
+        lock.withLock {
+            defaults.removeObject(forKey: Self.shortcutsOutputStorageKey)
         }
     }
 }
