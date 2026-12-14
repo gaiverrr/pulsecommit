@@ -34,6 +34,8 @@ Exports go only to destinations you set up yourself:
 
 Share a day and Copy as Markdown hand a day over without a destination. From Home or a History entry, Pulse Commit rebuilds the day from Apple Health with your current categories and passes the same ZIP archive a Telegram export sends, or `summary.md` alone, to the iOS share sheet. The app or person you pick there receives the selected Health categories and can read, keep and pass them on. Pulse Commit cannot recall them and does not record which one you picked. Copy as Markdown puts the summary text on this iPhone's clipboard, marked local-only so it does not sync to your other devices, with a 10 minute expiry; any app you paste into receives it. A one-time notice explains this before the first use and appears again after you turn a category on or off or use Reset all data. The file handed to the share sheet uses iOS complete file protection and is deleted when the sheet closes or at the next launch. The ZIP archive is built in memory, and routes inside it are GPS tracks. Sharing a day adds no History entry.
 
+Get Health Data and Get Health Data ZIP are Shortcuts actions that return a day instead of sending it. When a shortcut runs one, Pulse Commit builds the day from Apple Health with your current categories and returns `summary.json` or `summary.md` as text, or the same ZIP archive a Telegram export sends, to that shortcut. Pulse Commit sends nothing itself. The shortcut decides where the value goes next: a file, a message, a web request or another app. Pulse Commit cannot see where it goes and cannot recall it. A shortcut you got from someone else can use these actions too, so check what it does with the result. The actions work only after you allow Shortcuts output in Settings → Schedule via Shortcuts; the permission is asked again after you turn a category on or off or use Reset all data, and Stop allowing removes it. The text names the apps and devices your data came from, and routes inside the ZIP are GPS tracks. The ZIP is built in memory and handed to Shortcuts as data; Pulse Commit writes no file for it. Each run adds one History entry with the destination Shortcuts and the output kind, not the data.
+
 The full list of outbound hosts in the production build:
 
 - `api.github.com`
@@ -78,7 +80,7 @@ The app contains no advertising SDKs, no data broker integrations, and no analyt
 
 ## HealthKit-specific notice
 
-In accordance with Apple App Review Guideline 5.1.3, Pulse Commit does not use HealthKit data for advertising or for any purpose other than manual exports you explicitly trigger or automatic finished-workout delivery you separately authorize. HealthKit data is never transmitted to the developer. It is written only to the destinations you configure and authorize, or handed to the app or person you pick when you share a day.
+In accordance with Apple App Review Guideline 5.1.3, Pulse Commit does not use HealthKit data for advertising or for any purpose other than manual exports you explicitly trigger or automatic finished-workout delivery you separately authorize. HealthKit data is never transmitted to the developer. It is written only to the destinations you configure and authorize, or handed to the app or person you pick when you share a day. A day returned by the Get Health Data actions goes only to the shortcut you run.
 
 ## Contact
 

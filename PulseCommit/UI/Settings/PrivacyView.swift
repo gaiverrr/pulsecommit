@@ -25,6 +25,11 @@ struct PrivacyView: View {
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(
+                            title: "Shortcuts output returns data to your shortcut.",
+                            body: "Get Health Data and Get Health Data ZIP return one day to the shortcut that runs them: summary.json or summary.md as text, or the ZIP. Pulse Commit sends nothing itself. The shortcut decides where the data goes; Pulse Commit cannot see or recall it. You allow this in Settings → Schedule via Shortcuts, and again after you turn a category on or off. Each run adds a History entry without the data."
+                        )
+                        Divider().background(Theme.divider)
+                        privacyParagraph(
                             title: "Automatic workouts are a separate opt-in.",
                             body: "When enabled, Pulse Commit checks up to the last 72 hours after your opt-in and sends one text-only Telegram message per saved workout to the exact chat/topic you approved. The message has no routes, GPS, raw heart-rate samples, custom zones, daily totals, ZIP or JSON. A second, separate opt-in on the Webhook screen sends the same fields and text as one JSON request per saved workout to the webhook URL you approved, with no source, effort, recovery, routes, GPS or raw samples. Local delivery metadata stops a delivered workout from being sent again. On Telegram an uncertain result requires a warned manual retry. A webhook request with an uncertain result is sent again with the same idempotency key, so the endpoint can receive a workout more than once."
                         )
