@@ -23,6 +23,7 @@ final class AppContainer: ObservableObject {
     @Published private(set) var resetGeneration: UInt64 = 0
     var lastWebhookWrite: Task<Void, Never>?
     private let factoryClosure: @MainActor (AppContainer) async -> Orchestrator
+    private(set) lazy var shareDay: ShareDayModel = ShareDayModel.make(container: self)
 
     private var cachedGithubProvider: DeviceFlowCredentialProvider?
     private var cachedGithubProviderKey: String?

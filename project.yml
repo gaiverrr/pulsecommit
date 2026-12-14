@@ -88,8 +88,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Pulse Commit
         ITSAppUsesNonExemptEncryption: false
-        NSHealthShareUsageDescription: "Pulse Commit reads Apple Health data you select for manual exports to your GitHub repository, Telegram chat or HTTPS webhook. If you separately turn on finished-workout delivery, it also reads recently saved workouts and their heart-rate readings in the background and sends one summary per workout to each destination you approved for it: a Telegram chat and optional topic, an HTTPS webhook, or both."
-        NSHealthUpdateUsageDescription: "Pulse Commit does not write to Apple Health. It only reads the data you select so you can export it to your GitHub repository, Telegram chat or HTTPS webhook."
+        NSHealthShareUsageDescription: "Pulse Commit reads Apple Health data you select for manual exports to your GitHub repository, Telegram chat or HTTPS webhook, and for a day you share through the iOS share sheet or copy to the clipboard. If you separately turn on finished-workout delivery, it also reads recently saved workouts and their heart-rate readings in the background and sends one summary per workout to each destination you approved for it: a Telegram chat and optional topic, an HTTPS webhook, or both."
+        NSHealthUpdateUsageDescription: "Pulse Commit does not write to Apple Health. It only reads the data you select so you can export it to your GitHub repository, Telegram chat or HTTPS webhook, share a day through the iOS share sheet or copy it to the clipboard."
         LSApplicationQueriesSchemes:
           - shortcuts
         UILaunchScreen: {}

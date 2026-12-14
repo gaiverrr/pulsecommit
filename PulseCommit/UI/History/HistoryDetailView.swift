@@ -3,10 +3,12 @@ import UIKit
 
 struct HistoryDetailView: View {
     let entry: HistoryEntrySnapshot
+    let shareDay: ShareDayModel?
     @State private var copyFeedback: String?
 
-    init(entry: HistoryEntrySnapshot) {
+    init(entry: HistoryEntrySnapshot, shareDay: ShareDayModel? = nil) {
         self.entry = entry
+        self.shareDay = shareDay
     }
 
     /// Convenience for tests that build a live `HistoryEntry` inline. UI code
@@ -14,6 +16,7 @@ struct HistoryDetailView: View {
     /// SwiftData footgun.
     init(entry: HistoryEntry) {
         self.entry = HistoryEntrySnapshot(entry: entry)
+        self.shareDay = nil
     }
 
     var body: some View {
@@ -34,6 +37,15 @@ struct HistoryDetailView: View {
                 } else {
                     errorCard
                 }
+                if let shareDay, !shareDayRows.isEmpty {
+                    ShareDaySection(
+                        model: shareDay,
+                        title: "SHARE A DAY",
+                        hint: Self.shareDayHint,
+                        caption: Self.shareDayCaption,
+                        rows: shareDayRows
+                    )
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -48,6 +60,16 @@ struct HistoryDetailView: View {
             return String(sha.prefix(8))
         }
         return String(entry.id.uuidString.prefix(8)).lowercased()
+    }
+
+    static let shareDayHint = "BUILT NOW"
+    static let shareDayCaption = "Read from Health now with your current categories. It can differ from what this run sent."
+
+    var shareDayRows: [ShareDayRow] {
+        var seen = Set<String>()
+        return entry.daysCovered
+            .filter { seen.insert($0).inserted }
+            .map { ShareDayRow(label: $0, target: .day($0), monospaced: true) }
     }
 
     var successNote: String? {

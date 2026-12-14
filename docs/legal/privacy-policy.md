@@ -2,7 +2,7 @@
 
 Pulse Commit has no servers. No developer collects, stores, or sees your data.
 
-Last updated: 2026-11-27.
+Last updated: 2026-12-13.
 
 ## What we collect
 
@@ -26,11 +26,13 @@ A finished-workout request to a webhook is repeated with the same idempotency ke
 
 Automatic delivery keeps only local delivery metadata, in one file per destination: workout UUID, workout end time, destination/consent fingerprint, attempt count, timestamps, delivery state, and the Telegram message ID or the webhook HTTP status when confirmed. It does not store a Health payload in this ledger. Each file uses iOS complete file protection, is excluded from backup, and is removed by Reset all data. An interrupted Telegram request can have an unknown result; Pulse Commit does not resend it automatically, and a manual retry warns that Telegram may already have the message. A webhook request is marked unknown only when the app stopped while it was in flight; a manual retry warns that the endpoint may already have it.
 
-Only to destinations you set up yourself:
+Exports go only to destinations you set up yourself:
 
 - The GitHub repository you connect (via `api.github.com` and the GitHub Device Flow endpoints `https://github.com/login/device/code` and `https://github.com/login/oauth/access_token`).
 - The Telegram chat you connect (via `api.telegram.org`).
 - The HTTPS webhook URL you enter (the host of that URL).
+
+Share a day and Copy as Markdown hand a day over without a destination. From Home or a History entry, Pulse Commit rebuilds the day from Apple Health with your current categories and passes the same ZIP archive a Telegram export sends, or `summary.md` alone, to the iOS share sheet. The app or person you pick there receives the selected Health categories and can read, keep and pass them on. Pulse Commit cannot recall them and does not record which one you picked. Copy as Markdown puts the summary text on this iPhone's clipboard, marked local-only so it does not sync to your other devices, with a 10 minute expiry; any app you paste into receives it. A one-time notice explains this before the first use and appears again after you turn a category on or off or use Reset all data. The file handed to the share sheet uses iOS complete file protection and is deleted when the sheet closes or at the next launch. The ZIP archive is built in memory, and routes inside it are GPS tracks. Sharing a day adds no History entry.
 
 The full list of outbound hosts in the production build:
 
@@ -76,7 +78,7 @@ The app contains no advertising SDKs, no data broker integrations, and no analyt
 
 ## HealthKit-specific notice
 
-In accordance with Apple App Review Guideline 5.1.3, Pulse Commit does not use HealthKit data for advertising or for any purpose other than manual exports you explicitly trigger or automatic finished-workout delivery you separately authorize. HealthKit data is never transmitted to the developer. It is written only to the destinations you configure and authorize.
+In accordance with Apple App Review Guideline 5.1.3, Pulse Commit does not use HealthKit data for advertising or for any purpose other than manual exports you explicitly trigger or automatic finished-workout delivery you separately authorize. HealthKit data is never transmitted to the developer. It is written only to the destinations you configure and authorize, or handed to the app or person you pick when you share a day.
 
 ## Contact
 
