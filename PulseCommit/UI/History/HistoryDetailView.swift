@@ -24,6 +24,13 @@ struct HistoryDetailView: View {
                 metadataCard
                 if entry.status == .success {
                     successCard
+                    if let successNote {
+                        VStack(alignment: .leading, spacing: 12) {
+                            PCSectionHeader(title: "NOTE")
+                            PCCodeBlock(content: successNote)
+                                .textSelection(.enabled)
+                        }
+                    }
                 } else {
                     errorCard
                 }
@@ -41,6 +48,10 @@ struct HistoryDetailView: View {
             return String(sha.prefix(8))
         }
         return String(entry.id.uuidString.prefix(8)).lowercased()
+    }
+
+    var successNote: String? {
+        entry.status == .success ? entry.displayErrorMessage : nil
     }
 
     var fullErrorMessage: String {

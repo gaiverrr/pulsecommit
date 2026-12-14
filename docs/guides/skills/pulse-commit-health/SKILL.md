@@ -20,12 +20,14 @@ Pulse Commit writes one commit per exported day to a GitHub repository the user 
   routes/*.gpx      GPS route for a workout, only when it has one, named <id>-<slug>.gpx
 ```
 
+With "Agent files" on in the app (GitHub destination, app 1.2), the folder that holds the date folders also has `latest.json` (the newest day with its whole summary and `partial`), `index.json` (one entry per day: `date`, `timezone`, `partial`, `categories`, `workouts`), `daily.csv` (one row per day, units in the column names, empty cell means missing) and a `README.md` with the column list. They list only days exported while the setting was on; a date folder that is not listed is still valid. Check that `latest.json` `date` is the newest date folder; if not, the setting was turned off and the files are out of date.
+
 The commit message looks like `chore: pulse 2026-08-28 · 10055 steps · 2 workouts · sleep 6h54m`.
 
 ## How to read it
 
 1. Find the date folders. The user can choose a subfolder in the app, so they may be at `<YYYY-MM-DD>/` or at `<subdir>/<YYYY-MM-DD>/`. Look for folder names matching `YYYY-MM-DD` at depth 0 to 2, then sort them to find the latest day or a range. All paths below are relative to the folder that holds the date folders.
-2. Read `<date>/summary.json` first. Top-level keys:
+2. For one day, read `<date>/summary.json` first (for the newest day, `latest.json` holds the same object under `summary` when it is current). Top-level keys:
    - `schema_version`, `date` (the calendar day in `timezone`), `timezone` (an IANA ID such as `Europe/Berlin`), `generated_at`, `latest_sample_at` (optional)
    - `device`, `app_version`
    - `unavailable_categories`: enabled categories whose Apple Health read failed in this export. A category with no data that day is not listed here; it is missing from `metrics`.
@@ -36,7 +38,7 @@ The commit message looks like `chore: pulse 2026-08-28 · 10055 steps · 2 worko
 3. Use `summary.md` when you need to quote or show the day as text.
 4. Open `samples/<category>.json` only when the summary is not enough, for example to see heart rate over the day. Samples can be large; read one file at a time.
 5. For a workout, open `workouts/<id>-<slug>.json`, where `<slug>` is the summary entry's `type` with underscores replaced by hyphens (`jump_rope` becomes `jump-rope`). Read `routes/<id>-<slug>.gpx` only if `has_route` is true. Never list or glob the `workouts/` or `routes/` directory to count or find workouts: any other `<id>-*.json` or `<id>-*.gpx` file is a leftover from an older export of that day.
-6. For trends, read `summary.json` for each day in the range. Do not read all samples.
+6. For trends, read `daily.csv` when it exists and covers the range; otherwise read `summary.json` for each day. Do not read all samples.
 
 Only categories the user enabled appear. A missing key means no data, a disabled category or a failed read (see `unavailable_categories`), not zero.
 

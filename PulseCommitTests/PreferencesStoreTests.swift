@@ -24,6 +24,96 @@ final class PreferencesStoreTests: XCTestCase {
         XCTAssertTrue(store.recordSuccessfulManualExport())
     }
 
+    func test_agentFiles_onForNewInstallWhenReadFirst() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+        _ = store.enabledCategoryIds
+        XCTAssertTrue(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_onForNewInstallWhenCategoriesAreReadFirst() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        _ = store.enabledCategoryIds
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+        XCTAssertTrue(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_onForNewInstallWhenCategoriesAreWrittenFirst() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        store.enabledCategoryIds = ["steps"]
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_offAfterAnUpdateUntilTurnedOn() {
+        let defaults = makeDefaults()
+        defaults.set(["steps"], forKey: PreferencesStore.Key.enabledCategoryIds)
+        defaults.set(true, forKey: PreferencesStore.Key.seeded)
+        let store = PreferencesStore(defaults: defaults)
+
+        XCTAssertFalse(store.githubAgentFilesEnabled)
+        _ = store.enabledCategoryIds
+        XCTAssertFalse(store.githubAgentFilesEnabled)
+
+        store.githubAgentFilesEnabled = true
+        XCTAssertTrue(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+        store.githubAgentFilesEnabled = false
+        XCTAssertFalse(PreferencesStore(defaults: defaults).githubAgentFilesEnabled)
+    }
+
+    func test_agentFiles_toggleKeepsExportConsent() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        let consent = HealthExportConsentStore(defaults: defaults)
+        store.bindConsentStore(consent)
+        let scope = HealthExportConsentScope(
+            destination: .github(owner: "o", repo: "r", branch: "main", subdir: ""),
+            enabledCategoryIds: store.enabledCategoryIds
+        )
+        consent.accept(scope)
+        XCTAssertTrue(consent.hasCurrentConsent(for: scope))
+
+        store.githubAgentFilesEnabled = false
+        store.githubAgentFilesEnabled = true
+
+        XCTAssertTrue(consent.hasCurrentConsent(for: scope))
+    }
+
+    func test_agentFilesPendingDays_areBoundToTheDestinationAndClearedByReset() async {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        let main = store.agentFilesPendingStore(owner: "o", repo: "r", branch: "main", subdir: "")
+        let other = store.agentFilesPendingStore(owner: "o", repo: "r", branch: "main", subdir: "health")
+
+        await main.setPendingDays(["2026-05-12", "2026-05-13"])
+        let again = await PreferencesStore(defaults: defaults)
+            .agentFilesPendingStore(owner: "o", repo: "r", branch: "main", subdir: "")
+            .pendingDays()
+        XCTAssertEqual(again, ["2026-05-12", "2026-05-13"])
+        let elsewhere = await other.pendingDays()
+        XCTAssertEqual(elsewhere, [])
+
+        await other.setPendingDays(["2026-05-01"])
+        await main.setPendingDays([])
+        let cleared = await main.pendingDays()
+        XCTAssertEqual(cleared, [])
+
+        store.reset()
+        let afterReset = await other.pendingDays()
+        XCTAssertEqual(afterReset, [])
+    }
+
+    func test_agentFiles_resetReturnsToTheNewInstallDefault() {
+        let defaults = makeDefaults()
+        let store = PreferencesStore(defaults: defaults)
+        _ = store.enabledCategoryIds
+        store.githubAgentFilesEnabled = false
+        store.reset()
+        XCTAssertTrue(store.githubAgentFilesEnabled)
+    }
+
     func test_enabledCategoryIds_seedsAllMVPIdsOnFirstRead() {
         let store = PreferencesStore(defaults: makeDefaults())
         let ids = store.enabledCategoryIds
