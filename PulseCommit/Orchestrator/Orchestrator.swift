@@ -374,7 +374,7 @@ actor Orchestrator {
         await progress?(.serializing(day: 0, totalDays: totalDays))
 
         for sink in activeSinks {
-            await (sink as? any RunAwareSink)?.beginRun(dayCount: totalDays)
+            await (sink as? any RunAwareSink)?.beginRun(days: dayKeys)
         }
 
         var sinkResults: [String: SinkResult] = [:]

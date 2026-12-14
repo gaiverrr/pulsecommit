@@ -76,10 +76,10 @@ final class AgentFilesBuilderTests: XCTestCase {
 
     // MARK: - Content
 
-    func testFirstExportWritesFourRootFiles() throws {
+    func testFirstExportWritesFourRootFilesAndTheWeek() throws {
         let output = try AgentFilesBuilder().build(snapshot: snapshot(day: "2026-05-14", workouts: 1), state: AgentFilesState())
 
-        XCTAssertEqual(output.files.map(\.path), ["latest.json", "index.json", "daily.csv", "README.md"])
+        XCTAssertEqual(output.files.map(\.path), ["latest.json", "index.json", "daily.csv", "README.md", "weekly/2026-W20.json", "weekly/2026-W20.md"])
         XCTAssertEqual(output.deletions, [])
 
         let latest = try json("latest.json", in: output)
@@ -464,7 +464,7 @@ final class AgentFilesBuilderTests: XCTestCase {
             let loaded = try AgentFilesState.load(existing)
             XCTAssertEqual(loaded.notices, [])
             let output = try AgentFilesBuilder().build(snapshot: snapshot(day: "2026-05-14"), state: loaded.state)
-            XCTAssertEqual(output.files.map(\.path), ["latest.json", "index.json", "daily.csv"])
+            XCTAssertEqual(output.files.map(\.path), ["latest.json", "index.json", "daily.csv", "weekly/2026-W20.json", "weekly/2026-W20.md"])
         }
     }
 
