@@ -6,13 +6,18 @@ public struct AgentDayRecord: Equatable, Sendable {
     public let indexEntry: String
     public let cells: [String]
     public let latest: Data
+    public let workouts: [WeeklyDigestFile.Workout]
 
     private struct Summary: Decodable {
         struct Workout: Decodable {
+            let type: String?
             let durationMinutes: Int?
+            let distanceKm: Double?
 
             enum CodingKeys: String, CodingKey {
+                case type
                 case durationMinutes = "duration_minutes"
+                case distanceKm = "distance_km"
             }
         }
 
@@ -70,6 +75,14 @@ public struct AgentDayRecord: Equatable, Sendable {
                 guard !workouts.isEmpty else { return "" }
                 return String(workouts.reduce(0) { $0 + ($1.durationMinutes ?? 0) })
             }
+        }
+        self.workouts = workouts.map {
+            WeeklyDigestFile.Workout(
+                date: summary.date,
+                type: $0.type ?? "unknown",
+                durationMinutes: $0.durationMinutes,
+                distanceKm: $0.distanceKm
+            )
         }
         latest = AgentLatestFile.assemble(
             date: summary.date,

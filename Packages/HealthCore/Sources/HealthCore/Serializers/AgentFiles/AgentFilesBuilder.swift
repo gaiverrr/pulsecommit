@@ -13,7 +13,49 @@ public struct AgentFilesBuilder: Sendable {
         build(records: [try AgentDayRecord(snapshot: snapshot)], state: state)
     }
 
-    public func build(records: [AgentDayRecord], state: AgentFilesState) -> Output {
+    public func weekDaysToRead(records: [AgentDayRecord], state: AgentFilesState) -> [String] {
+        var rows = state.csvRows
+        for record in records {
+            rows[record.date] = DailyCSVFile.row(cells: record.cells, header: state.csvHeader)
+        }
+        return weekPlans(records: records, supplement: [], rows: rows, weeks: state.weeks).flatMap(\.unread).sorted()
+    }
+
+    private struct WeekPlan {
+        let week: ISOWeek
+        var days: [WeeklyDigestFile.Day] = []
+        var unread: [String] = []
+    }
+
+    private func weekPlans(
+        records: [AgentDayRecord],
+        supplement: [AgentDayRecord],
+        rows: [String: String],
+        weeks: [String: WeeklyDigestFile.Existing]
+    ) -> [WeekPlan] {
+        var known: [String: AgentDayRecord] = [:]
+        for record in supplement + records { known[record.date] = record }
+        return Set(records.compactMap { ISOWeek(dayKey: $0.date) }).sorted().map { week in
+            let existing = weeks[week.name]
+            let listed = week.days.filter { rows[$0] != nil }
+            var plan = WeekPlan(week: week)
+            for day in listed {
+                guard let row = rows[day] else { continue }
+                if let record = known[day] {
+                    plan.days.append(WeeklyDigestFile.Day(date: day, row: row, generatedAt: record.generatedAt, workouts: record.workouts))
+                    continue
+                }
+                let carried = existing?.workouts.filter { $0.date == day } ?? []
+                let covered = existing?.days.contains(day) == true && WeeklyDigestFile.workoutsMatch(row: row, workouts: carried)
+                let generatedAt = covered && existing?.days.last == day ? existing?.generatedAt : nil
+                if !covered || (day == listed.last && generatedAt == nil) { plan.unread.append(day) }
+                plan.days.append(WeeklyDigestFile.Day(date: day, row: row, generatedAt: generatedAt, workouts: covered ? carried : []))
+            }
+            return plan
+        }
+    }
+
+    public func build(records: [AgentDayRecord], state: AgentFilesState, supplement: [AgentDayRecord] = []) -> Output {
         var next = state
         var newestRecord: AgentDayRecord?
         for record in records {
@@ -56,6 +98,13 @@ public struct AgentFilesBuilder: Sendable {
                 csvDays: next.csvRows.count
             )
             files.append(FileEntry(path: AgentFileName.readme, data: Data(AgentReadme.render(counts).utf8)))
+        }
+        for plan in weekPlans(records: records, supplement: supplement, rows: next.csvRows, weeks: state.weeks) {
+            let previous = plan.week.previous?.days.compactMap { next.csvRows[$0] } ?? []
+            let digest = WeeklyDigestFile.build(week: plan.week, days: plan.days, previousRows: previous)
+            files.append(FileEntry(path: WeeklyDigestFile.jsonPath(plan.week), data: digest.json))
+            files.append(FileEntry(path: WeeklyDigestFile.markdownPath(plan.week), data: digest.markdown))
+            next.weeks[plan.week.name] = digest.existing
         }
         return Output(files: files, deletions: deletions, state: next)
     }
