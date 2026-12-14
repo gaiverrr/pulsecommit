@@ -12,7 +12,7 @@ Test data for the Pulse Commit MCP server (spec: `docs/specs/2026-11-28-mcp-serv
 - sleeping heart rate goes through `SleepHeartRateCategory.summarySamples` with the heart-rate samples inside each sleep session; resting heart rate, HRV and body mass through their `summarySamples` helpers (the real `PersonalBaseline` code) with a 28-day lookback; VO2 max through `VO2MaxCategory.summarySamples` with the same lookback;
 - active and resting energy add one `<id>.by_source` total per source next to the deduplicated total, as `fetchCumulativeTotalsBySource` does, so `summary.json` gets `source_totals`.
 
-- after each exported day, `AgentFilesBuilder` (the code the GitHub sink runs with Agent files on) merges that day into `latest.json`, `index.json`, `daily.csv` and `README.md` at the root of `export-v1/`, in run order. The server must ignore all four; `mcp/test/agentFiles.test.ts` checks that in the local, full-tree and truncated-tree modes.
+- after each exported day, `AgentFilesBuilder` (the code the GitHub sink runs with Agent files on) merges that day into `latest.json`, `index.json`, `daily.csv` and `README.md` at the root of `export-v1/`, in run order. The same call writes the weekly digest of that day's ISO week, so the tree also has `weekly/2026-W18`, `-W19` and `-W20` as `.json` and `.md`. The server must ignore the four files and the folder; `mcp/test/agentFiles.test.ts` checks that in the local, full-tree and truncated-tree modes.
 
 A normal test run regenerates the tree in memory and fails if any file differs from, is missing from, or is extra in `export-v1/`. A serializer or category change therefore fails the app's tests until the fixtures are regenerated.
 

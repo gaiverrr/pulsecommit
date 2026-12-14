@@ -207,7 +207,160 @@ describe('agent files at the export root', () => {
 
   test('pulsecommit://schema names the root files and says they are not read', () => {
     const schema = schemaMarkdown();
-    for (const name of ROOT_FILES) expect(schema, name).toContain(name);
+    for (const name of [...ROOT_FILES, 'weekly/']) expect(schema, name).toContain(name);
     expect(schema).toMatch(/does not read/);
   });
+});
+
+const WEEKS = ['2026-W18', '2026-W19', '2026-W20'];
+
+async function breakWeekly(dir: string): Promise<void> {
+  const weekly = path.join(dir, 'weekly');
+  await fs.writeFile(path.join(weekly, '2026-W20.json'), '{"schema_version":"9.0","week":"2031-W01","days":["2031-01-01"]');
+  await fs.writeFile(path.join(weekly, '2026-W19.md'), Buffer.from([0xff, 0xfe, 0x00]));
+  await fs.writeFile(path.join(weekly, '2031-W01.json'), '{"schema_version":"1.0","week":"2031-W01","days":["2031-01-01"],"metrics":{"steps_count":{"mean":1}}}');
+  await fs.mkdir(path.join(weekly, '2031-01-01'), { recursive: true });
+  await fs.copyFile(path.join(EXPORT_V1, '2026-05-14', 'summary.json'), path.join(weekly, '2031-01-01', 'summary.json'));
+  await fs.writeFile(path.join(weekly, '2031-01-02'), 'not a folder');
+}
+
+function roundHalfAway(value: number): number {
+  return (Math.sign(value) * Math.round(Math.abs(value) * 100)) / 100;
+}
+
+describe('weekly digests next to the day folders', () => {
+  test('the fixture holds the three weeks of its days, as the app writes them', async () => {
+    const names = (await fs.readdir(path.join(EXPORT_V1, 'weekly'))).sort();
+    expect(names).toEqual(WEEKS.flatMap((week) => [`${week}.json`, `${week}.md`]));
+    const days = await new LocalSource(EXPORT_V1).listDays();
+    const listed: string[] = [];
+    for (const week of WEEKS) {
+      const digest = JSON.parse(await fs.readFile(path.join(EXPORT_V1, 'weekly', `${week}.json`), 'utf8')) as { week: string; days: string[]; missing_days: string[]; schema_version: string };
+      expect(digest.week).toBe(week);
+      expect(digest.schema_version).toBe('1.0');
+      expect(digest.days.length + digest.missing_days.length).toBe(7);
+      listed.push(...digest.days);
+      const markdown = await fs.readFile(path.join(EXPORT_V1, 'weekly', `${week}.md`), 'utf8');
+      expect(markdown.startsWith('<!-- pulsecommit:weekly -->\n')).toBe(true);
+      expect(Buffer.byteLength(markdown), week).toBeLessThan(1500);
+    }
+    expect(listed).toEqual(days);
+  });
+
+  test('weekly means, extremes and day counts equal what get_daily_metrics returns', async () => {
+    const readme = await fs.readFile(path.join(EXPORT_V1, 'README.md'), 'utf8');
+    const sources = new Map<string, string>();
+    for (const match of readme.matchAll(/^\| `(\w+)` \| [^|]+ \| `metrics\.([a-z0-9_]+\.[a-z0-9_]+)` \|$/gm)) {
+      sources.set(match[1] as string, match[2] as string);
+    }
+    const h = await connectSource(new LocalSource(EXPORT_V1));
+    let compared = 0;
+    for (const week of WEEKS) {
+      const digest = JSON.parse(await fs.readFile(path.join(EXPORT_V1, 'weekly', `${week}.json`), 'utf8')) as {
+        start_date: string;
+        end_date: string;
+        partial: boolean;
+        partial_days: string[];
+        metrics: Record<string, { days: number; mean: number; min: number; max: number }>;
+        workouts: { date: string; type: string; duration_minutes: number }[];
+      };
+      const names = Object.keys(digest.metrics);
+      expect(names.every((name) => sources.has(name)), week).toBe(true);
+      const partialDays = new Set<string>();
+      for (let start = 0; start < names.length; start += 8) {
+        const chunk = names.slice(start, start + 8);
+        const r = await h.call('get_daily_metrics', { metrics: chunk.map((n) => sources.get(n)), start_date: digest.start_date, end_date: digest.end_date });
+        expect(r.isError).toBe(false);
+        const table = r.json as unknown as { columns: string[]; rows: unknown[][] };
+        for (const row of table.rows) if (row[table.columns.indexOf('partial')] === true) partialDays.add(row[0] as string);
+        for (const name of chunk) {
+          const column = table.columns.indexOf(sources.get(name) as string);
+          const values = table.rows.map((row) => row[column]).filter((value): value is number => typeof value === 'number');
+          const stat = digest.metrics[name] as { days: number; mean: number; min: number; max: number };
+          expect(stat.days, `${week} ${name}`).toBe(values.length);
+          expect(stat.min, `${week} ${name}`).toBe(Math.min(...values));
+          expect(stat.max, `${week} ${name}`).toBe(Math.max(...values));
+          expect(stat.mean, `${week} ${name}`).toBe(roundHalfAway(values.reduce((a, b) => a + b, 0) / values.length));
+          compared++;
+        }
+      }
+      expect(digest.partial_days).toEqual([...partialDays].sort());
+      const workouts = (await h.call('list_workouts', { start_date: digest.start_date, end_date: digest.end_date })).json as unknown as { workouts?: { date: string; type: string }[]; rows?: unknown[][]; columns?: string[] };
+      const served = workouts.workouts
+        ? workouts.workouts.map((w) => `${w.date} ${w.type}`)
+        : (workouts.rows ?? []).map((row) => `${row[(workouts.columns ?? []).indexOf('date')]} ${row[(workouts.columns ?? []).indexOf('type')]}`);
+      expect(digest.workouts.map((w) => `${w.date} ${w.type}`).sort(), week).toEqual(served.sort());
+    }
+    await h.close();
+    expect(compared).toBeGreaterThan(40);
+  });
+
+  test('local: the weekly folder is never a day and never a data folder', async () => {
+    const source = new LocalSource(EXPORT_V1);
+    expect(await source.listDays()).toHaveLength(13);
+    expect(await source.describe()).toBe(EXPORT_V1);
+
+    const root = await scratch();
+    await fs.cp(path.join(EXPORT_V1, 'weekly'), path.join(root, 'weekly'), { recursive: true });
+    for (const name of ROOT_FILES) await fs.copyFile(path.join(EXPORT_V1, name), path.join(root, name));
+    await expect(new LocalSource(root).describe()).rejects.toThrow(/No YYYY-MM-DD folders/);
+  });
+
+  test('local: answers are the same without the folder and with broken or misleading files in it', async () => {
+    const without = await scratch();
+    await copyExport(without);
+    await fs.rm(path.join(without, 'weekly'), { recursive: true });
+    expect(await overview(new LocalSource(without))).toBe(golden('overview'));
+
+    const broken = await scratch();
+    await copyExport(broken);
+    await breakWeekly(broken);
+    const source = new LocalSource(broken);
+    expect(await source.describe()).toBe(broken);
+    expect(await source.listDays()).toHaveLength(13);
+    expect(await overview(new LocalSource(broken))).toBe(golden('overview'));
+    const h = await connectSource(new LocalSource(broken));
+    expect(((await h.call('get_day', { date: 'latest' })).json as { date: string }).date).toBe('2026-05-14');
+    expect((await h.call('get_day', { date: '2031-01-01' })).isError).toBe(true);
+    await h.close();
+  });
+
+  for (const truncated of [false, true]) {
+    const mode = truncated ? 'truncated tree' : 'full tree';
+
+    test(`github, ${mode}: nothing in weekly/ is listed as a day or fetched`, async () => {
+      const without = await scratch();
+      await copyExport(without);
+      await fs.rm(path.join(without, 'weekly'), { recursive: true });
+      const plain = fakeGitHub(without, { truncated });
+      const fake = fakeGitHub(EXPORT_V1, { truncated });
+
+      expect(await overview(github(plain))).toBe(golden('overview'));
+      expect(await overview(github(fake))).toBe(golden('overview'));
+      for (const kind of ['repo', 'tree', 'subtree', 'blob'] as const) {
+        expect(fake.count(kind), kind).toBe(plain.count(kind));
+      }
+      expect(fake.count('blob')).toBeGreaterThan(0);
+      expect(await github(fake).listDays()).toHaveLength(13);
+    });
+
+    test(`github, ${mode}: broken or misleading files in weekly/ change no answer`, async () => {
+      const root = await scratch();
+      await copyExport(root);
+      await breakWeekly(root);
+      const fake = fakeGitHub(root, { truncated });
+      expect(await overview(github(fake))).toBe(golden('overview'));
+      const h = await connectSource(github(fake));
+      expect(((await h.call('get_day', { date: 'latest' })).json as { date: string }).date).toBe('2026-05-14');
+      expect((await h.call('get_day', { date: '2031-01-01' })).isError).toBe(true);
+      await h.close();
+    });
+
+    test(`github, ${mode}: the weekly folder alone does not make a data folder`, async () => {
+      const root = await scratch();
+      await fs.cp(path.join(EXPORT_V1, 'weekly'), path.join(root, 'weekly'), { recursive: true });
+      await fs.mkdir(path.join(root, 'weekly', '2031-01-01'), { recursive: true });
+      await expect(github(fakeGitHub(root, { truncated })).listDays()).rejects.toThrow(/No YYYY-MM-DD folders/);
+    });
+  }
 });

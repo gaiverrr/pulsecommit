@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "week": "2026-W18",
+  "start_date": "2026-04-27",
+  "end_date": "2026-05-03",
+  "generated_at": "2026-05-08T05:30:00Z",
+  "partial": true,
+  "days": ["2026-05-01", "2026-05-02", "2026-05-03"],
+  "missing_days": ["2026-04-27", "2026-04-28", "2026-04-29", "2026-04-30"],
+  "partial_days": [],
+  "metrics": {
+    "steps_count": {"unit": "count", "days": 3, "mean": 6100.67, "min": 5934, "max": 6312},
+    "active_energy_kcal": {"unit": "kcal", "days": 3, "mean": 295, "min": 286, "max": 305},
+    "resting_energy_kcal": {"unit": "kcal", "days": 3, "mean": 869, "min": 866, "max": 872},
+    "energy_intake_kcal": {"unit": "kcal", "days": 1, "mean": 1940, "min": 1940, "max": 1940},
+    "walk_run_distance_km": {"unit": "km", "days": 3, "mean": 4.36, "min": 4.24, "max": 4.51},
+    "exercise_min": {"unit": "min", "days": 3, "mean": 27.67, "min": 15, "max": 53},
+    "stand_time_h": {"unit": "h", "days": 3, "mean": 0.6, "min": 0.6, "max": 0.6},
+    "daylight_min": {"unit": "min", "days": 3, "mean": 41.67, "min": 35, "max": 50},
+    "sleep_min": {"unit": "min", "days": 3, "mean": 448, "min": 448, "max": 448},
+    "sleep_deep_min": {"unit": "min", "days": 3, "mean": 75, "min": 75, "max": 75},
+    "sleep_core_min": {"unit": "min", "days": 3, "mean": 298, "min": 298, "max": 298},
+    "sleep_rem_min": {"unit": "min", "days": 3, "mean": 75, "min": 75, "max": 75},
+    "sleep_awake_min": {"unit": "min", "days": 3, "mean": 7, "min": 7, "max": 7},
+    "resting_hr_bpm": {"unit": "bpm", "days": 3, "mean": 54, "min": 53, "max": 55},
+    "hrv_sdnn_ms": {"unit": "ms", "days": 3, "mean": 46.67, "min": 44, "max": 51},
+    "respiratory_rate_breaths_per_min": {"unit": "breaths/min", "days": 3, "mean": 14.17, "min": 14.1, "max": 14.2},
+    "weight_kg": {"unit": "kg", "days": 1, "mean": 78.4, "min": 78.4, "max": 78.4},
+    "vo2_max_ml_per_kg_min": {"unit": "ml/kg·min", "days": 1, "mean": 44.6, "min": 44.6, "max": 44.6}
+  },
+  "workouts": [
+    {"date": "2026-05-03", "type": "outdoor_run", "duration_minutes": 38, "distance_km": 6.2}
+  ],
+  "workout_totals": [
+    {"type": "outdoor_run", "count": 1, "duration_minutes": 38, "distance_km": 6.2}
+  ]
+}

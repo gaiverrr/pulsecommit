@@ -8,6 +8,7 @@ Apple Health data written by the Pulse Commit iOS app. Day folders: 13, first 20
 - Newest day: latest.json. If a day folder has a later date than its `date`, or latest.json is absent, read the summary.json of the newest day folder.
 - Short context: <date>/summary.md is about 1 KB; latest.json is 4 KB or more.
 - Trends: daily.csv. For the last N days read the last N lines.
+- One week in one small file: weekly/<ISO week>.md is 1 to 2 KB, weekly/<ISO week>.json has the same numbers with units.
 - Which days are listed and what they hold: index.json.
 - Detail: <date>/summary.json, then samples and workouts.
 
@@ -17,6 +18,8 @@ Apple Health data written by the Pulse Commit iOS app. Day folders: 13, first 20
 latest.json            newest day exported with Agent files on: date, partial, path, generated_at, summary
 index.json             one entry per listed day: date, timezone, partial, categories, workouts
 daily.csv              one row per listed day, columns below
+weekly/<YYYY>-W<ww>.json   one ISO week: per metric mean, min, max, days with data and change, workouts, totals by type
+weekly/<YYYY>-W<ww>.md     the same week as text
 <YYYY-MM-DD>/
   summary.json         authority for what the day contains
   summary.md           the same day as text
@@ -68,5 +71,7 @@ RFC 4180, CRLF line breaks, comma separated, `.` decimal separator, sorted by da
 - `vo2_max_ml_per_kg_min` and `weight_kg` are measurements taken that day. Carried-forward values (`vo2_max.latest_value`) and baselines are in summary.json only.
 - `categories` in index.json lists a category when summary.json has any key for it; `vo2_max` appears on carry-forward days too.
 - `workouts_count` and `workouts_min` are empty, and `workouts` in index.json is 0, on a day without workouts and on a day when Workouts was off or unreadable. The export cannot tell these apart. In a sheet, average `workouts_min` with empty as 0 only if Workouts was on the whole time.
+- weekly/ has one digest per ISO 8601 week: Monday to Sunday, named by the week-year, so 2027-01-01 is in 2026-W53. It is built from the daily.csv rows of that week and uses the daily.csv column names. `days` is the number of days with a value; a day without one is left out of `mean`, never counted as 0. `mean` and `change` are rounded to 2 decimals. `partial` is true while fewer than 7 days are listed or a listed day is partial; `missing_days` and `partial_days` name them.
+- `change` is the mean of this week minus `previous_mean`, the mean of the week before, as daily.csv had it when this file was written. A week file is rewritten only when one of its days is exported, so after a later re-export of the week before, compare the two files' `mean` values. `workouts` lists every workout of the listed days; the .md stops after 8.
 - Timestamps are ISO 8601 UTC, ending in Z; convert to `timezone` before grouping by day.
 - Spreadsheets: with a decimal-comma system locale, import with locale English (United States) and delimiter comma. Otherwise values such as 14.1 are read as dates. Do not save daily.csv back from a spreadsheet: with reformatted dates Pulse Commit stops the export until the file is moved. To recover, restore daily.csv from the commit before the edit.
