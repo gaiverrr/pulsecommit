@@ -191,6 +191,9 @@ struct GitHubConnectedView: View {
         ├── index.json
         ├── daily.csv
         ├── README.md
+        ├── weekly/
+        │   ├── 2026-W20.json
+        │   └── 2026-W20.md
         """ : ""
         return """
         \(root)\(rootFiles)
@@ -248,7 +251,7 @@ struct GitHubConnectedView: View {
                         PCToggle(title: "Agent files", isOn: $viewModel.agentFilesEnabled)
                             .font(.pcBody)
                             .foregroundStyle(Theme.text)
-                        Text("Adds latest.json, index.json, daily.csv and README.md next to the day folders. index.json and daily.csv list only days exported with this on; export a range again to add older days. Nothing of yours is replaced: a README you wrote stays, and another file with one of the other names stops the export until you move it.")
+                        Text("Adds latest.json, index.json, daily.csv, README.md and a weekly folder with one digest per ISO week next to the day folders. index.json, daily.csv and the digests cover only days exported with this on; export a range again to add older days. Nothing of yours is replaced: a README you wrote stays, and another file with one of the other names stops the export until you move it.")
                             .font(.pcBodySmall)
                             .foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)

@@ -111,11 +111,11 @@ final class GitHubConnectedViewTests: XCTestCase {
 
     func test_previewTree_listsAgentFilesOnlyWhenOn() {
         let on = GitHubConnectedView.previewTree(owner: "u", repo: "r", branch: "main", subdir: "", agentFiles: true)
-        for name in ["latest.json", "index.json", "daily.csv", "README.md"] {
+        for name in ["latest.json", "index.json", "daily.csv", "README.md", "weekly/", "2026-W20.json", "2026-W20.md"] {
             XCTAssertTrue(on.contains(name), name)
         }
         let off = GitHubConnectedView.previewTree(owner: "u", repo: "r", branch: "main", subdir: "", agentFiles: false)
-        for name in ["latest.json", "index.json", "daily.csv", "README.md"] {
+        for name in ["latest.json", "index.json", "daily.csv", "README.md", "weekly/", "2026-W20.json", "2026-W20.md"] {
             XCTAssertFalse(off.contains(name), name)
         }
         XCTAssertTrue(off.contains("summary.json"))
