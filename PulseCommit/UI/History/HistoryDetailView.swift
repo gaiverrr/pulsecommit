@@ -27,6 +27,13 @@ struct HistoryDetailView: View {
                 metadataCard
                 if entry.status == .success {
                     successCard
+                    if let successNote {
+                        VStack(alignment: .leading, spacing: 12) {
+                            PCSectionHeader(title: "NOTE")
+                            PCCodeBlock(content: successNote)
+                                .textSelection(.enabled)
+                        }
+                    }
                 } else {
                     errorCard
                 }
@@ -63,6 +70,10 @@ struct HistoryDetailView: View {
         return entry.daysCovered
             .filter { seen.insert($0).inserted }
             .map { ShareDayRow(label: $0, target: .day($0), monospaced: true) }
+    }
+
+    var successNote: String? {
+        entry.status == .success ? entry.displayErrorMessage : nil
     }
 
     var fullErrorMessage: String {

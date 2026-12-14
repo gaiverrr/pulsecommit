@@ -150,3 +150,63 @@ public struct GitHubUpdateRefRequest: Codable, Equatable, Sendable {
         self.force = force
     }
 }
+
+public struct GitHubGetTreeItem: Codable, Equatable, Sendable {
+    public let path: String
+    public let type: String
+    public let sha: String
+    public let size: Int?
+}
+
+// A tree entry with `"sha": null` removes the path from the new tree.
+// https://docs.github.com/en/rest/git/trees#create-a-tree
+public struct GitHubTreeChange: Encodable, Equatable, Sendable {
+    public let path: String
+    public let mode: String
+    public let type: String
+    public let sha: String?
+
+    public init(path: String, sha: String?, mode: String = "100644", type: String = "blob") {
+        self.path = path
+        self.mode = mode
+        self.type = type
+        self.sha = sha
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case path, mode, type, sha
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(path, forKey: .path)
+        try container.encode(mode, forKey: .mode)
+        try container.encode(type, forKey: .type)
+        if let sha {
+            try container.encode(sha, forKey: .sha)
+        } else {
+            try container.encodeNil(forKey: .sha)
+        }
+    }
+}
+
+public struct GitHubChangeTreeRequest: Encodable, Equatable, Sendable {
+    public let baseTree: String?
+    public let tree: [GitHubTreeChange]
+
+    enum CodingKeys: String, CodingKey {
+        case baseTree = "base_tree"
+        case tree
+    }
+}
+
+public struct GitHubGetTreeResponse: Codable, Equatable, Sendable {
+    public let sha: String
+    public let tree: [GitHubGetTreeItem]
+    public let truncated: Bool?
+}
+
+public struct GitHubGetBlobResponse: Codable, Equatable, Sendable {
+    public let content: String
+    public let encoding: String
+}

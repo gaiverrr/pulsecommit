@@ -26,7 +26,7 @@ extension GitHubSinkError: LocalizedError {
     }
 }
 
-public actor GitHubSink: GitRepoSink {
+public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
     public nonisolated let id: String
     public nonisolated var repositoryPath: String { credentialProvider.repositoryPath }
     public nonisolated var branch: String { credentialProvider.branch }
@@ -45,12 +45,46 @@ public actor GitHubSink: GitRepoSink {
     // advanced the ref) and never persisted across process launches.
     private var lastPushedSha: String?
 
+    public nonisolated var writesAgentFiles: Bool { agentFiles != nil }
+    public nonisolated var remembersPendingAgentDays: Bool { pendingStore != nil }
+
+    private let agentFiles: AgentFilesBuilder?
+    // Merged index.json / daily.csv state as of the commit this sink pushed
+    // last. Valid only while the next parent is that same commit, so days
+    // 2..N of a run add no read requests and a 422 forces a fresh read.
+    private var agentFilesCarry: (commitSha: String, state: AgentFilesState, unreported: [String], recovery: PendingRecovery)?
+    private var notices: [String] = []
+
+    // In a multi-day run the four agent files are uploaded with the last day
+    // and every `agentFilesUploadInterval` days, not with each day, because
+    // index.json and daily.csv are uploaded whole. Days committed in between
+    // wait in `pendingRecords`; their dates are also saved in `pendingStore`
+    // before the commit, so a run that stops early is completed by the next
+    // run from the committed summary.json files. Saved dates are looked up on
+    // every fresh read of the repository, and the store is emptied only by a
+    // commit that uploaded the files: a date is then either merged in that
+    // commit or was absent from the tree the commit was built on.
+    public static let agentFilesUploadInterval = 30
+    private let pendingStore: (any AgentFilesPendingStore)?
+    private var runDayCount: Int?
+    private var runDelivered = 0
+    private var pendingRecords: [AgentDayRecord] = []
+
+    private struct PendingRecovery {
+        var savedDays: [String] = []
+        var records: [AgentDayRecord] = []
+        var unreadable: [String] = []
+    }
+    private static let maxRecoveryReads = 4
+
     public init(
         id: String = "github",
         credentialProvider: GitHubCredentialProvider,
         // No default: forces every call site to choose a session; production
         // must pass EphemeralAPISession so tokens never touch the shared URLCache.
         session: URLSession,
+        agentFiles: Bool = false,
+        agentFilesPending: (any AgentFilesPendingStore)? = nil,
         authorizePayload: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.id = id
@@ -58,6 +92,19 @@ public actor GitHubSink: GitRepoSink {
         self.session = session
         self.decoder = JSONDecoder()
         self.authorizePayload = authorizePayload
+        self.agentFiles = agentFiles ? AgentFilesBuilder() : nil
+        self.pendingStore = agentFiles ? agentFilesPending : nil
+    }
+
+    public func beginRun(dayCount: Int) {
+        guard agentFiles != nil else { return }
+        runDayCount = dayCount
+        runDelivered = 0
+    }
+
+    public func drainNotices() -> [String] {
+        defer { notices = [] }
+        return notices
     }
 
     // Initial attempt + up to 3 retries on 422 "Update is not a fast forward."
@@ -119,6 +166,7 @@ public actor GitHubSink: GitRepoSink {
                     branch: branch,
                     token: token,
                     files: prefixed,
+                    snapshot: snapshot,
                     message: message,
                     bootstrapIfEmpty: attempt == 0,
                     cachedParentSha: lastPushedSha
@@ -149,6 +197,7 @@ public actor GitHubSink: GitRepoSink {
         branch: String,
         token: String,
         files: [FileEntry],
+        snapshot: DailySnapshot,
         message: String,
         bootstrapIfEmpty: Bool,
         cachedParentSha: String?
@@ -179,18 +228,196 @@ public actor GitHubSink: GitRepoSink {
             parentSha = ref.object.sha
         }
         let parent = try await getCommit(owner: owner, repo: repo, token: token, sha: parentSha)
+        var allFiles = files
+        var deletions: [String] = []
+        var agent: (record: AgentDayRecord, state: AgentFilesState, unreported: [String], recovery: PendingRecovery, output: AgentFilesBuilder.Output?)?
+        if let agentFiles {
+            let record = try AgentDayRecord(snapshot: snapshot)
+            let state: AgentFilesState
+            let unreported: [String]
+            let recovery: PendingRecovery
+            if let carry = agentFilesCarry, carry.commitSha == parentSha {
+                state = carry.state
+                unreported = carry.unreported
+                recovery = carry.recovery
+            } else {
+                let read = try await readAgentFiles(owner: owner, repo: repo, token: token, treeSha: parent.tree.sha)
+                (state, unreported) = try AgentFilesState.load(read.existing)
+                recovery = try await recoverPendingDays(owner: owner, repo: repo, token: token, dayTrees: read.dayTrees)
+            }
+            let own = pendingRecords.filter { $0.date != record.date } + [record]
+            let ownDays = Set(own.map(\.date))
+            let recovered = recovery.records.filter { !ownDays.contains($0.date) }
+            let waiting = recovered.count + own.count
+            let uploads = runDayCount.map { runDelivered + 1 >= $0 || waiting >= Self.agentFilesUploadInterval } ?? true
+            if uploads {
+                let output = agentFiles.build(records: recovered + own, state: state)
+                allFiles += applySubdir(output.files)
+                deletions = applySubdir(output.deletions.map { FileEntry(path: $0, data: Data()) }).map(\.path)
+                agent = (record, state, unreported, recovery, output)
+            } else {
+                await pendingStore?.setPendingDays(Self.uniqueDays(recovery.savedDays + own.map(\.date)))
+                agent = (record, state, unreported, recovery, nil)
+            }
+        }
         let commit = try await attemptCommit(
             owner: owner,
             repo: repo,
             token: token,
             parentSha: parentSha,
             baseTreeSha: parent.tree.sha,
-            files: files,
+            files: allFiles,
+            deletions: deletions,
             message: message
         )
         _ = try await updateRef(owner: owner, repo: repo, branch: branch, token: token, sha: commit.sha)
         lastPushedSha = commit.sha
+        if let agent {
+            runDelivered += 1
+            if let output = agent.output {
+                agentFilesCarry = (commit.sha, output.state, [], PendingRecovery())
+                notices += agent.unreported
+                let unreadable = agent.recovery.unreadable.filter { $0 != agent.record.date && !pendingRecords.map(\.date).contains($0) }
+                if !unreadable.isEmpty {
+                    let one = unreadable.count == 1
+                    notices.append("\(unreadable.joined(separator: ", ")): summary.json in the repository could not be read as a Pulse Commit summary, so index.json and daily.csv do not list \(one ? "this day" : "these days"). Export \(one ? "it" : "them") again to add \(one ? "it" : "them").")
+                }
+                if !pendingRecords.isEmpty || !agent.recovery.savedDays.isEmpty { await pendingStore?.setPendingDays([]) }
+                pendingRecords = []
+            } else {
+                agentFilesCarry = (commit.sha, agent.state, agent.unreported, agent.recovery)
+                pendingRecords.removeAll { $0.date == agent.record.date }
+                pendingRecords.append(agent.record)
+            }
+        }
         return .success(reference: commit.sha, url: commit.htmlURL.flatMap(URL.init(string:)))
+    }
+
+    private static let maxMergedFileBytes = 32 * 1024 * 1024
+    private static let maxReadmeBytes = 1024 * 1024
+
+    private func readAgentFiles(owner: String, repo: String, token: String, treeSha: String) async throws -> (existing: AgentFilesExisting, dayTrees: [String: String]) {
+        do {
+            var items = try await listTree(owner: owner, repo: repo, token: token, sha: treeSha)
+            for part in subdirParts {
+                guard let next = items.first(where: { $0.path == part && $0.type == "tree" }) else {
+                    return (AgentFilesExisting(), [:])
+                }
+                items = try await listTree(owner: owner, repo: repo, token: token, sha: next.sha)
+            }
+            var existing = AgentFilesExisting(dayFolders: items.filter { $0.type == "tree" }.map(\.path))
+            var wanted: [(name: String, sha: String)] = []
+            for item in items {
+                let lower = item.path.lowercased()
+                if AgentFileName.merged.contains(lower) {
+                    guard item.path == lower, item.type == "blob", (item.size ?? 0) <= Self.maxMergedFileBytes else {
+                        throw AgentFilesError.foreignFile(name: item.path)
+                    }
+                    wanted.append((item.path, item.sha))
+                } else if item.type == "blob", AgentFileName.isReadme(item.path) {
+                    if item.path == AgentFileName.readme, (item.size ?? 0) <= Self.maxReadmeBytes {
+                        wanted.append((item.path, item.sha))
+                    } else {
+                        existing.hasOtherReadme = true
+                    }
+                }
+            }
+            let contents = try await withThrowingTaskGroup(of: (String, Data).self) { group in
+                for file in wanted {
+                    group.addTask {
+                        (file.name, try await self.readBlob(owner: owner, repo: repo, token: token, sha: file.sha))
+                    }
+                }
+                var result: [String: Data] = [:]
+                for try await (name, data) in group { result[name] = data }
+                return result
+            }
+            existing.index = contents[AgentFileName.index]
+            existing.dailyCSV = contents[AgentFileName.dailyCSV]
+            existing.latest = contents[AgentFileName.latest]
+            existing.readme = contents[AgentFileName.readme]
+            let dayTrees = Dictionary(items.filter { $0.type == "tree" }.map { ($0.path, $0.sha) }, uniquingKeysWith: { first, _ in first })
+            return (existing, dayTrees)
+        } catch let GitHubSinkError.httpError(statusCode, _) {
+            throw AgentFilesError.readFailed(statusCode: statusCode)
+        }
+    }
+
+    private enum RecoveredDay {
+        case record(AgentDayRecord)
+        case unreadable(String)
+    }
+
+    private func recoverPendingDays(owner: String, repo: String, token: String, dayTrees: [String: String]) async throws -> PendingRecovery {
+        guard let pendingStore else { return PendingRecovery() }
+        let saved = await pendingStore.pendingDays()
+        guard !saved.isEmpty else { return PendingRecovery() }
+        var recovery = PendingRecovery(savedDays: saved)
+        let held = Set(pendingRecords.map(\.date))
+        let wanted = Self.uniqueDays(saved).filter { !held.contains($0) }.compactMap { day in dayTrees[day].map { (day, $0) } }
+        guard !wanted.isEmpty else { return recovery }
+        do {
+            try await withThrowingTaskGroup(of: RecoveredDay.self) { group in
+                var next = 0
+                func add() {
+                    guard next < wanted.count else { return }
+                    let (day, treeSha) = wanted[next]
+                    next += 1
+                    group.addTask {
+                        let items = try await self.listTree(owner: owner, repo: repo, token: token, sha: treeSha)
+                        guard let summary = items.first(where: { $0.path == "summary.json" && $0.type == "blob" }),
+                              (summary.size ?? 0) <= Self.maxMergedFileBytes else { return .unreadable(day) }
+                        let data = try await self.readBlob(owner: owner, repo: repo, token: token, sha: summary.sha)
+                        guard let record = try? AgentDayRecord(summaryJSON: data), record.date == day else { return .unreadable(day) }
+                        return .record(record)
+                    }
+                }
+                for _ in 0..<Self.maxRecoveryReads { add() }
+                while let result = try await group.next() {
+                    switch result {
+                    case .record(let record): recovery.records.append(record)
+                    case .unreadable(let day): recovery.unreadable.append(day)
+                    }
+                    add()
+                }
+            }
+        } catch let GitHubSinkError.httpError(statusCode, _) {
+            throw AgentFilesError.readFailed(statusCode: statusCode)
+        }
+        recovery.records.sort { $0.date < $1.date }
+        recovery.unreadable.sort()
+        return recovery
+    }
+
+    private static func uniqueDays(_ days: [String]) -> [String] {
+        Array(Set(days.filter(AgentDay.isDayKey))).sorted()
+    }
+
+    private func listTree(owner: String, repo: String, token: String, sha: String) async throws -> [GitHubGetTreeItem] {
+        let request = GitHubAPI.getTreeRequest(owner: owner, repo: repo, token: token, sha: sha)
+        let response = try await send(request, expecting: GitHubGetTreeResponse.self)
+        if response.truncated == true { throw AgentFilesError.listingTruncated }
+        return response.tree
+    }
+
+    private func readBlob(owner: String, repo: String, token: String, sha: String) async throws -> Data {
+        let request = GitHubAPI.getBlobRequest(owner: owner, repo: repo, token: token, sha: sha)
+        let response = try await send(request, expecting: GitHubGetBlobResponse.self)
+        switch response.encoding {
+        case "base64":
+            guard let data = Data(base64Encoded: response.content, options: .ignoreUnknownCharacters) else {
+                throw AgentFilesError.undecodableBlob
+            }
+            return data
+        case "utf-8":
+            return Data(response.content.utf8)
+        default:
+            throw AgentFilesError.undecodableBlob
+        }
+    }
+
+    private var subdirParts: [String] {
+        credentialProvider.subdir.split(separator: "/").map(String.init)
     }
 
     private func attemptCommit(
@@ -200,6 +427,7 @@ public actor GitHubSink: GitRepoSink {
         parentSha: String,
         baseTreeSha: String,
         files: [FileEntry],
+        deletions: [String] = [],
         message: String
     ) async throws -> GitHubCommitResponse {
         // Blob creation is independent per file and dominated by RTT, so push
@@ -216,7 +444,7 @@ public actor GitHubSink: GitRepoSink {
             maxConcurrency: 4
         )
         let entries = zip(files, blobShas).map { GitHubTreeEntry(path: $0.0.path, sha: $0.1) }
-        let tree = try await createTree(owner: owner, repo: repo, token: token, baseTree: baseTreeSha, entries: entries)
+        let tree = try await createTree(owner: owner, repo: repo, token: token, baseTree: baseTreeSha, entries: entries, deletions: deletions)
         return try await createCommit(owner: owner, repo: repo, token: token, message: message, tree: tree.sha, parents: [parentSha])
     }
 
@@ -352,8 +580,10 @@ public actor GitHubSink: GitRepoSink {
         return try await send(request, expecting: GitHubBlobResponse.self)
     }
 
-    private func createTree(owner: String, repo: String, token: String, baseTree: String?, entries: [GitHubTreeEntry]) async throws -> GitHubTreeResponse {
-        let request = try GitHubAPI.createTreeRequest(owner: owner, repo: repo, token: token, baseTree: baseTree, entries: entries)
+    private func createTree(owner: String, repo: String, token: String, baseTree: String?, entries: [GitHubTreeEntry], deletions: [String]) async throws -> GitHubTreeResponse {
+        let request = deletions.isEmpty
+            ? try GitHubAPI.createTreeRequest(owner: owner, repo: repo, token: token, baseTree: baseTree, entries: entries)
+            : try GitHubAPI.createTreeRequest(owner: owner, repo: repo, token: token, baseTree: baseTree, entries: entries, deletions: deletions)
         return try await send(request, expecting: GitHubTreeResponse.self)
     }
 

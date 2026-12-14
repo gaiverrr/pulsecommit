@@ -13,6 +13,10 @@ final class AppContainer: ObservableObject {
     let automaticWorkoutConsentStore: AutomaticWorkoutConsentStore
     let automaticWorkoutAttempts: any AutomaticWorkoutAttemptStoring
     private(set) var automaticWorkoutCoordinator: AutomaticWorkoutDeliveryCoordinator?
+    let automaticWorkoutWebhookConsentStore: AutomaticWorkoutWebhookConsentStore
+    let automaticWorkoutWebhookAttempts: any AutomaticWorkoutAttemptStoring
+    private(set) var automaticWorkoutWebhookCoordinator: AutomaticWorkoutDeliveryCoordinator?
+    private(set) var webhookSettingsRevision: UInt64 = 0
     private(set) var automaticWorkoutObserverController: AutomaticWorkoutObserverController?
     @Published private(set) var automaticWorkoutStateRevision: UInt64 = 0
     @Published private(set) var webhookRevision: UInt64 = 0
@@ -37,6 +41,8 @@ final class AppContainer: ObservableObject {
         consentStore: HealthExportConsentStore = HealthExportConsentStore(),
         automaticWorkoutConsentStore: AutomaticWorkoutConsentStore = AutomaticWorkoutConsentStore(),
         automaticWorkoutAttempts: any AutomaticWorkoutAttemptStoring = InMemoryAutomaticWorkoutAttemptStore(),
+        automaticWorkoutWebhookConsentStore: AutomaticWorkoutWebhookConsentStore = AutomaticWorkoutWebhookConsentStore(),
+        automaticWorkoutWebhookAttempts: any AutomaticWorkoutAttemptStoring = InMemoryAutomaticWorkoutAttemptStore(),
         orchestratorFactory: @escaping @MainActor (AppContainer) async -> Orchestrator
     ) {
         self.secrets = secrets
@@ -48,7 +54,10 @@ final class AppContainer: ObservableObject {
         self.automaticWorkoutConsentStore = automaticWorkoutConsentStore
         self.automaticWorkoutAttempts = automaticWorkoutAttempts
         preferences.bindConsentStore(consentStore)
+        self.automaticWorkoutWebhookConsentStore = automaticWorkoutWebhookConsentStore
+        self.automaticWorkoutWebhookAttempts = automaticWorkoutWebhookAttempts
         preferences.bindAutomaticWorkoutConsentStore(automaticWorkoutConsentStore)
+        preferences.bindAutomaticWorkoutWebhookConsentStore(automaticWorkoutWebhookConsentStore)
         self.factoryClosure = orchestratorFactory
     }
 
@@ -58,6 +67,14 @@ final class AppContainer: ObservableObject {
 
     func installAutomaticWorkoutCoordinator(_ coordinator: AutomaticWorkoutDeliveryCoordinator) {
         automaticWorkoutCoordinator = coordinator
+    }
+
+    func installAutomaticWorkoutWebhookCoordinator(_ coordinator: AutomaticWorkoutDeliveryCoordinator) {
+        automaticWorkoutWebhookCoordinator = coordinator
+    }
+
+    func noteWebhookSettingsWritten() {
+        webhookSettingsRevision &+= 1
     }
 
     func installAutomaticWorkoutObserverController(_ controller: AutomaticWorkoutObserverController) {
@@ -220,6 +237,9 @@ final class AppContainer: ObservableObject {
         telegramSecretRevision &+= 1
         automaticWorkoutConsentStore.invalidate()
         preferences.automaticWorkoutTelegramEnabled = false
+        webhookSettingsRevision &+= 1
+        automaticWorkoutWebhookConsentStore.invalidate()
+        preferences.automaticWorkoutWebhookEnabled = false
     }
 
     func handleAutomaticWorkoutLifecycleEvent() async {

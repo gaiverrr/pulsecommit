@@ -81,6 +81,26 @@ final class WebhookScreenRenderTests: XCTestCase {
 
         try await capture("04-consent-sheet", HealthExportConsentSheet(scope: scope, onAllow: {}, onDecline: {}))
 
+        let workoutScope = AutomaticWorkoutWebhookConsentScope(
+            identity: try WebhookConfiguration(endpoint: XCTUnwrap(URL(string: endpoint)), token: sampleToken).consentIdentity
+        )
+        try await capture(
+            "04b-workout-consent-sheet",
+            AutomaticWorkoutWebhookConsentSheet(scope: workoutScope, onAllow: {}, onDecline: {})
+        )
+        let workoutID = try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000040"))
+        let workoutStates: [(String, Bool, AutomaticWorkoutCardState)] = [
+            ("off", false, .off),
+            ("on", true, .on),
+            ("unknown", true, .deliveryUnknown(workoutID))
+        ]
+        for (name, isOn, state) in workoutStates {
+            try await capture("04c-workout-card-\(name)", ScrollView {
+                AutomaticWorkoutDeliveryCard(copy: .webhook, isOn: isOn, state: state, onToggle: { _ in }, onRetry: { _ in })
+                    .padding(16)
+            }.background(Theme.bg.ignoresSafeArea()))
+        }
+
         let now = Date()
         let rows = [
             HistoryRowModel.from(snapshot: HistoryEntrySnapshot(

@@ -70,6 +70,8 @@ extension AppContainer {
         let consentStore = HealthExportConsentStore()
         let automaticConsentStore = AutomaticWorkoutConsentStore()
         let automaticAttempts = AutomaticWorkoutAttemptFileStore.applicationSupport()
+        let automaticWebhookConsentStore = AutomaticWorkoutWebhookConsentStore()
+        let automaticWebhookAttempts = AutomaticWorkoutAttemptFileStore.webhookApplicationSupport()
 
         // One gate for the whole app: the factory builds a fresh Orchestrator
         // per run (sinks depend on current preferences), so run mutual
@@ -89,6 +91,8 @@ extension AppContainer {
             consentStore: consentStore,
             automaticWorkoutConsentStore: automaticConsentStore,
             automaticWorkoutAttempts: automaticAttempts,
+            automaticWorkoutWebhookConsentStore: automaticWebhookConsentStore,
+            automaticWorkoutWebhookAttempts: automaticWebhookAttempts,
             orchestratorFactory: factory
         )
         let sender = AutomaticWorkoutTelegramSender(
@@ -111,12 +115,31 @@ extension AppContainer {
                 await MainActor.run { weakContainer.value?.noteAutomaticWorkoutStateChanged() }
             }
         )
+        let webhookCoordinator = AutomaticWorkoutDeliveryCoordinator(
+            source: AutomaticWorkoutHealthSource(store: healthStore, historyProvider: healthStore),
+            sender: AutomaticWorkoutWebhookSender(
+                currentTarget: { [weak container] in
+                    await container?.currentAutomaticWorkoutWebhookTarget()
+                }
+            ),
+            attempts: automaticWebhookAttempts,
+            configuration: { [weak container] in
+                await container?.currentAutomaticWorkoutWebhookConfiguration()
+            },
+            protectedDataAvailable: {
+                await MainActor.run { UIApplication.shared.isProtectedDataAvailable }
+            },
+            stateDidChange: {
+                await MainActor.run { weakContainer.value?.noteAutomaticWorkoutStateChanged() }
+            }
+        )
         container.installAutomaticWorkoutCoordinator(coordinator)
+        container.installAutomaticWorkoutWebhookCoordinator(webhookCoordinator)
         container.installAutomaticWorkoutObserverController(
             AutomaticWorkoutObserverController(
                 store: healthStore,
                 preferences: preferences,
-                coordinator: coordinator
+                coordinators: [coordinator, webhookCoordinator]
             )
         )
         return container
@@ -238,6 +261,10 @@ extension AppContainer {
                 sinks.append(GitHubSink(
                     credentialProvider: githubProvider,
                     session: EphemeralAPISession.make(),
+                    agentFiles: container.preferences.githubAgentFilesEnabled,
+                    agentFilesPending: container.preferences.agentFilesPendingStore(
+                        owner: githubOwner, repo: githubRepo, branch: githubBranch, subdir: githubSubdir
+                    ),
                     authorizePayload: { await verifier(requirement, categoryIDsAtFactory) }
                 ))
             }

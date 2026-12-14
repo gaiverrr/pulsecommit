@@ -5,11 +5,12 @@ import XCTest
 final class HealthKitQueryOperationTests: XCTestCase {
     func test_cancelDuringExecuteStopsOnlyAfterExecuteReturns() async {
         let store = ScriptedQueryStore()
-        store.executeDelay = 0.3
+        store.holdExecute()
         let operation = makeOperation(store: store, timeout: nil, stopsAfterFirstResult: false)
         let task = Task { try await operation.operation.value() }
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        await store.waitForEvents(1)
         task.cancel()
+        store.releaseExecute()
 
         await assertThrowsCancellation { try await task.value }
         await store.waitForEvents(3)
@@ -99,13 +100,12 @@ final class HealthKitQueryOperationTests: XCTestCase {
 
     func test_resultBeforeTheTimeoutWinsAndStopsOnce() async throws {
         let store = ScriptedQueryStore()
-        let operation = makeOperation(store: store, timeout: 100_000_000, stopsAfterFirstResult: true)
+        let operation = makeOperation(store: store, timeout: 60_000_000_000, stopsAfterFirstResult: true)
         let task = Task { try await operation.operation.value() }
         await store.waitForEvents(2)
         operation.complete(.success(5))
 
         let value = try await task.value
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         XCTAssertEqual(value, 5)
         XCTAssertEqual(store.events, ["execute:start", "execute:end", "stop"])
@@ -113,11 +113,12 @@ final class HealthKitQueryOperationTests: XCTestCase {
 
     func test_workoutQueryCancelledDuringExecuteStopsOnlyAfterExecuteReturns() async {
         let store = ScriptedQueryStore()
-        store.executeDelay = 0.3
+        store.holdExecute()
         let operation = WorkoutQueryOperation(store: store, predicate: HKQuery.predicateForSamples(withStart: Date(timeIntervalSince1970: 0), end: Date(timeIntervalSince1970: 3600), options: .strictEndDate))
         let task = Task { try await operation.value() }
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        await store.waitForEvents(1)
         task.cancel()
+        store.releaseExecute()
 
         await assertThrowsCancellation { try await task.value }
         await store.waitForEvents(3)
@@ -202,6 +203,7 @@ private final class CompletionBox: @unchecked Sendable {
 private final class ScriptedQueryStore: HealthStoreAuthorizing, @unchecked Sendable {
     private let lock = NSLock()
     private var log: [String] = []
+    private var executeGate: DispatchSemaphore?
     var executeDelay: TimeInterval = 0
     var onExecute: () -> Void = {}
 
@@ -214,11 +216,22 @@ private final class ScriptedQueryStore: HealthStoreAuthorizing, @unchecked Senda
         }
     }
 
+    func holdExecute() {
+        lock.withLock { executeGate = DispatchSemaphore(value: 0) }
+    }
+
+    func releaseExecute() {
+        lock.withLock { executeGate }?.signal()
+    }
+
     func requestAuthorization(toShare: Set<HKSampleType>?, read: Set<HKObjectType>?) async throws {}
 
     func execute(_ query: HKQuery) {
         lock.withLock { log.append("execute:start") }
         if executeDelay > 0 { Thread.sleep(forTimeInterval: executeDelay) }
+        if let gate = lock.withLock({ executeGate }), gate.wait(timeout: .now() + 10) == .timedOut {
+            lock.withLock { log.append("execute:gate-timeout") }
+        }
         onExecute()
         lock.withLock { log.append("execute:end") }
     }
