@@ -15,8 +15,8 @@ final class IntentDeadline<Value: Sendable>: @unchecked Sendable {
         let work = Task { try await operation() }
         let timer = Task {
             do { try await Task.sleep(nanoseconds: timeoutNanoseconds) } catch { return }
-            work.cancel()
             race.finish(.failure(IntentDeadlineExceeded()))
+            work.cancel()
         }
         Task {
             race.finish(await work.result)
@@ -25,9 +25,9 @@ final class IntentDeadline<Value: Sendable>: @unchecked Sendable {
         let outcome = await withTaskCancellationHandler {
             await race.wait()
         } onCancel: {
+            race.finish(.failure(CancellationError()))
             work.cancel()
             timer.cancel()
-            race.finish(.failure(CancellationError()))
         }
         return try outcome.get()
     }

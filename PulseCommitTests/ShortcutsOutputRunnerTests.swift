@@ -291,10 +291,11 @@ final class ShortcutsOutputRunnerTests: XCTestCase {
             guard case .text(let markdownText) = markdown else { return XCTFail("expected text") }
             XCTAssertEqual(Data(markdownText.utf8), exportedMarkdown.data)
 
+            // ZIP entries carry the build time at 2 s resolution, so two archives built across a tick differ.
             var zipMatched = false
             for _ in 0..<3 where !zipMatched {
                 let zip = try await run(target, output: .zip, container: container, builder: builder)
-                let expected = try SnapshotZipBuilder().build(files: exported, inMemory: true)
+                let expected = try SnapshotZipBuilder().build(files: exported)
                 guard case .file(let data, let filename) = zip else { return XCTFail("expected file") }
                 XCTAssertEqual(filename, "pulse-commit-\(key).zip")
                 XCTAssertEqual(Array(data.prefix(2)), Array("PK".utf8))

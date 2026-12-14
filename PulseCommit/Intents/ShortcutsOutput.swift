@@ -92,7 +92,7 @@ enum ShortcutsOutputError: Error, Equatable, CustomLocalizedStringResourceConver
         case .healthHistoryCheckFailed:
             return HealthHistoryCoverageError.checkFailed.userMessage
         case .healthUnreadable:
-            return "HealthKit could not read any enabled category for this day. If you denied access, check Settings → Privacy & Security → Health → Pulse Commit; otherwise this is likely a transient HealthKit error — retry."
+            return "HealthKit could not read any enabled category for this day. If you denied access, check Settings → Privacy & Security → Health → Pulse Commit; otherwise try again."
         case .invalidDay:
             return "day is not today or an earlier date"
         case .categoriesChanged:
