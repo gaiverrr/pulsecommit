@@ -111,7 +111,7 @@ public enum WeeklyDigestFile {
     }
 
     private static func values(_ rows: [String], _ index: Int) -> [Double] {
-        rows.compactMap { number(fields($0), index) }
+        rows.compactMap { $0.contains("\"") ? nil : number(fields($0), index) }
     }
 
     private static func mean(_ values: [Double]) -> Double {

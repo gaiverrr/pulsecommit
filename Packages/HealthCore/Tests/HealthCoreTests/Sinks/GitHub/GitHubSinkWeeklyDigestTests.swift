@@ -421,6 +421,18 @@ final class GitHubSinkWeeklyDigestTests: XCTestCase {
             }
             XCTAssertEqual(repository.text("weekly/2026-W20.json"), "mine")
             XCTAssertNil(repository.file("weekly/2026-W19.json"))
+            let shape = GitHubMockTransport.captured.map { request -> String in
+                let path = request.url?.path ?? ""
+                let tail = ["/git/ref/heads/main", "/git/refs/heads/main", "/git/commits", "/git/blobs", "/git/trees"].first { path.hasSuffix($0) }
+                return "\(request.httpMethod ?? "") \(tail ?? (path.contains("/git/commits/") ? "/git/commits/<sha>" : path))"
+            }
+            let day = ["GET /git/commits/<sha>", "POST /git/blobs", "POST /git/trees", "POST /git/commits", "PATCH /git/refs/heads/main"]
+            XCTAssertEqual(shape, ["GET /git/ref/heads/main"] + day + day + day)
+            let trees = try GitHubMockTransport.captured
+                .filter { $0.httpMethod == "POST" && ($0.url?.path.hasSuffix("/git/trees") ?? false) }
+                .map { try XCTUnwrap(JSONSerialization.jsonObject(with: $0.httpBody ?? Data()) as? [String: Any]) }
+                .map { ($0["tree"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String } }
+            XCTAssertEqual(trees, days.map { ["\($0)/summary.json"] })
             return GitHubMockTransport.captured.map { request in
                 let headers = (request.allHTTPHeaderFields ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&")
                 return "\(request.httpMethod ?? "") \(request.url?.absoluteString ?? "") [\(headers)] \(String(decoding: request.httpBody ?? Data(), as: UTF8.self))"

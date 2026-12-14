@@ -128,7 +128,7 @@ The `.md` starts with `<!-- pulsecommit:weekly -->`, then a heading, one status 
 
 Every value is taken from the `daily.csv` cell of that day, for the days of the current run too, so a digest built during an export and one rebuilt from the repository are the same bytes. The cell is the `summary.json` value digit for digit; the export holds no finer value, so this is what "unrounded" resolves to. `min`, `max` and workout distances are printed exactly like a `daily.csv` cell. `mean`, `previous_mean`, `change` and total distances are rounded to 2 decimals, half away from zero, then printed the same way (`.` decimal separator, no exponent, no trailing zeros). `change` is computed from the unrounded means, so it can differ by 0.01 from the difference of the two printed means.
 
-Rows are read defensively: by position under the fixed header, so extra columns of a newer 1.x header are ignored; a short row, a quoted cell or anything that is not a plain decimal number is missing data for that cell.
+Rows are read defensively: by position under the fixed header, so extra columns of a newer 1.x header are ignored; a short row or anything that is not a plain decimal number is missing data for that cell. A row that contains a double quote gives no metric value at all: a quoted cell can hold a comma (a spreadsheet saved `"4,34"`), which shifts every later column.
 
 ### Where the data of a week comes from
 
@@ -140,6 +140,8 @@ Rows are read defensively: by position under the fixed header, so extra columns 
 | The same, when that file is absent, does not list the day, or its workouts for the day do not add up to the row's `workouts_min` | `<day>/summary.json` | 1 tree GET + 1 blob GET per such day, 4 at a time |
 
 Rejected: reading the other six `summary.json` files on every export (up to 12 requests inside an App Intent every evening) and adding workout columns to the frozen `daily.csv` header. The week file read costs nothing extra because the foreign-file rule needs it.
+
+A day whose row and committed `summary.json` disagree about `workouts_min` (the day was exported again with the setting off) is read back on every export of its week, 2 requests, until it is exported again with the setting on.
 
 If a `summary.json` that has to be read cannot be read as a Pulse Commit summary, the week is still written without that day's workouts and the History entry carries a note naming the day.
 
@@ -159,6 +161,7 @@ On top of the four files (first delivery: 1 tree GET per folder level and up to 
 | One-day export, week file exists | 1 tree GET + 2 blob GETs | 2 blob POSTs |
 | 30-day run, first backfill (5 or 6 ISO weeks) | 1 tree GET at most | 10 or 12 blob POSTs in the upload commit |
 | 30-day run over days exported before | 1 tree GET + 10 or 12 blob GETs at the first delivery, 4 at a time | 10 or 12 blob POSTs in the upload commit |
+| 365-day re-export (53 ISO weeks) | 1 tree GET + up to 106 blob GETs at the first delivery, 4 at a time | 2 per week of each 30-day upload, about 130 blob POSTs over the run |
 | Any day commit of a multi-day run that does not upload the files | 0 | 0 |
 | A listed day the week file does not describe | + 1 tree GET + 1 blob GET per day | - |
 

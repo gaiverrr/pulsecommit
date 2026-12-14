@@ -386,17 +386,20 @@ final class WeeklyDigestTests: XCTestCase {
         var state = AgentFilesState()
         state.csvRows = [
             "2026-05-11": "2026-05-11,false,1000",
-            "2026-05-12": "2026-05-12,false,\"2,000\",abc,0x10,1e3,nan",
+            "2026-05-12": "2026-05-12,false,7000,abc,0x10,1e3,nan",
+            "2026-05-15": "2026-05-15,false,\"9,5\",111,222,333,4.5,60",
             "2026-05-13": "2026-05-13,true,3000,250.5,,,,,,,,,,,,,,,,,,,future"
         ]
         state.csvHeader = DailyCSVFile.header + ",future_column"
         let output = build([try record("2026-05-14", steps: 5000)], state: state, supplement: [
-            try record("2026-05-11"), try record("2026-05-12"), try record("2026-05-13")
+            try record("2026-05-11"), try record("2026-05-12"), try record("2026-05-13"), try record("2026-05-15")
         ])
         let digest = try json("2026-W20", in: output)
         let metrics = try XCTUnwrap(digest["metrics"] as? [String: [String: Any]])
-        XCTAssertEqual(metrics["steps_count"]?["days"] as? Int, 3)
-        XCTAssertEqual(metrics["steps_count"]?["mean"] as? Int, 3000)
+        XCTAssertEqual(digest["days"] as? [String], ["2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15"])
+        XCTAssertEqual(metrics["steps_count"]?["days"] as? Int, 4, "the row with a quoted cell gives no value: its columns cannot be trusted")
+        XCTAssertEqual(metrics["steps_count"]?["mean"] as? Int, 4000)
+        XCTAssertEqual(metrics["steps_count"]?["max"] as? Int, 7000)
         XCTAssertEqual(metrics["active_energy_kcal"]?["days"] as? Int, 1)
         XCTAssertEqual(metrics["active_energy_kcal"]?["mean"] as? Double, 250.5)
         XCTAssertNil(metrics["resting_energy_kcal"])
