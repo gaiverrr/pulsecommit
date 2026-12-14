@@ -17,6 +17,9 @@ struct SettingsView: View {
                     destinations
                     privacy
                     about
+                    #if SPIKE_FILES_FOLDER
+                    folderSpike
+                    #endif
                     footer
                 }
                 .padding(.horizontal, 16)
@@ -196,6 +199,22 @@ struct SettingsView: View {
             }
         }
     }
+
+    #if SPIKE_FILES_FOLDER
+    private var folderSpike: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PCSectionHeader(title: "SPIKE BUILD")
+            PCCard(padding: 0) {
+                NavigationLink {
+                    FolderSpikeView()
+                } label: {
+                    settingsRow(title: "Files folder spike", value: "#64", locked: false, accent: true)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+    #endif
 
     private var footer: some View {
         Text("⌘ Made with care in Lisbon, 2026")

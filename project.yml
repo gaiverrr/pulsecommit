@@ -74,6 +74,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: PulseCommit/PulseCommit.entitlements
         CURRENT_PROJECT_VERSION: "11"
         MARKETING_VERSION: "1.1.0"
+        # Spike branch only (issue #64). Never set this on a release branch.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SPIKE_FILES_FOLDER"
       configs:
         # Debug keeps the sideload identity so installed dev builds keep
         # their Keychain tokens and settings; Release is the App Store id.
@@ -125,6 +127,7 @@ targets:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: NO
         TARGETED_DEVICE_FAMILY: "1"
         GCC_TREAT_WARNINGS_AS_ERRORS: NO
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SPIKE_FILES_FOLDER"
 
   PulseCommitMarketingUITests:
     type: bundle.ui-testing
