@@ -499,6 +499,10 @@ final class AgentFilesBuilderTests: XCTestCase {
         for column in DailyCSVFile.columns {
             XCTAssertTrue(readme.contains("| `\(column.name)` |"), column.name)
         }
+        XCTAssertTrue(readme.contains("weekly/<YYYY>-W<ww>.json"))
+        XCTAssertTrue(readme.contains("weekly/<YYYY>-W<ww>.md"))
+        XCTAssertTrue(readme.contains("2027-01-01 is in 2026-W53"))
+        XCTAssertTrue(readme.contains("never counted as 0"))
         XCTAssertLessThan(readme.utf8.count, 6144)
     }
 }
