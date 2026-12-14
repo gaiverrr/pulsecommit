@@ -27,6 +27,7 @@ struct HomeView: View {
     // HomeContainerView persists this to PreferencesStore and updates the
     // viewModel.currentPeriod. The Menu does NOT dispatch an export.
     var onSelectPeriod: (HomeViewModel.Period) -> Void = { _ in }
+    var shareDay: ShareDayModel? = nil
 
     static let moreHealthDataTitle = "More Health data available"
     static let moreHealthDataBody = "This version can read more workout data for the Workouts category."
@@ -68,6 +69,7 @@ struct HomeView: View {
                     bigButton
                     recentCommitsCard
                     liveStatsCard
+                    shareDaySection
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
@@ -76,6 +78,30 @@ struct HomeView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .foregroundStyle(Theme.text)
+    }
+
+    static let shareDayHint = "VIA SHARE SHEET"
+
+    static func shareDayRows(
+        isEmptyState: Bool,
+        healthPermissionRequestCompleted: Bool
+    ) -> [ShareDayRow] {
+        if isEmptyState, !healthPermissionRequestCompleted { return [] }
+        return [
+            ShareDayRow(label: "Today", target: .today, detail: "since 00:00"),
+            ShareDayRow(label: "Yesterday", target: .yesterday, detail: "full day")
+        ]
+    }
+
+    @ViewBuilder
+    private var shareDaySection: some View {
+        let rows = Self.shareDayRows(
+            isEmptyState: isEmptyState,
+            healthPermissionRequestCompleted: healthPermissionRequestCompleted
+        )
+        if let shareDay, !rows.isEmpty {
+            ShareDaySection(model: shareDay, title: "SHARE A DAY", hint: Self.shareDayHint, rows: rows)
+        }
     }
 
     private var emptyStateBody: some View {
@@ -95,12 +121,13 @@ struct HomeView: View {
                 Text("Welcome to Pulse Commit")
                     .font(.pcTitle)
                     .foregroundStyle(Theme.text)
-                Text("Export Apple Health data to a Telegram chat, GitHub repo or webhook. Tokens stay in Keychain. Health data is sent only during an export; a Telegram setup test sends the sample message you approve.")
+                Text("Export Apple Health data to a Telegram chat, GitHub repo or webhook. Tokens stay in Keychain. Health data leaves this iPhone only during an export or when you share a day; a Telegram setup test sends the sample message you approve.")
                     .font(.pcBody)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             setupStepsCard
+            shareDaySection
             keychainFootnote
         }
     }
