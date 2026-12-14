@@ -128,18 +128,20 @@ An excerpt from `summary.json`:
 
 ### Agent files (GitHub)
 
-With **Agent files** on (Destinations → GitHub), an export also keeps up to four files next to the day folders:
+With **Agent files** on (Destinations → GitHub), an export also keeps up to four files and a `weekly` folder next to the day folders:
 
 ```
 latest.json    newest day exported with Agent files on: schema_version, date, partial, path, generated_at, summary
 index.json     schema_version, generated_at, days[]: date, timezone, partial, categories, workouts
 daily.csv      one row per listed day, sorted by date
 README.md      what to read first, layout, units and reading rules, with day counts
+weekly/2026-W20.json   one ISO week: per metric mean, min, max, days with data, change; workouts; totals by type
+weekly/2026-W20.md     the same week as text, 1 to 2 KB
 ```
 
 An agent or a spreadsheet reads one file instead of walking the tree. The setting is on for new installs and off after an update until you turn it on. It adds no data: the same destination, the same categories, values already in `summary.json`. Telegram and the webhook are unchanged. Turning it off leaves the files as they are; they are then out of date.
 
-A one-day export writes them in the day's commit. A multi-day export writes them once, in the commit of its last day, and whenever 30 days are waiting in a longer run. If such a run stops early, the next export from the same iPhone with the setting on adds the missing days from the `summary.json` files already in the repository.
+A one-day export writes them in the day's commit, with the digest of that day's week. A multi-day export writes them once, in the commit of its last day, and whenever 30 days are waiting in a longer run. If such a run stops early, the next export from the same iPhone with the setting on adds the missing days from the `summary.json` files already in the repository.
 
 `daily.csv` is RFC 4180 (CRLF line breaks, comma separated), `.` decimal separator, units in the column names. An empty cell is missing data, never 0. The column set is fixed; later versions only add columns at the end.
 
@@ -176,13 +178,18 @@ Rules:
 - `walk_run_distance_km` is walking and running only. `stand_time_h` is minutes of standing divided by 60, not the Stand ring's hour count. `sleep_min` is time asleep; `sleep_awake_min` is not included.
 - `vo2_max_ml_per_kg_min` and `weight_kg` are measurements taken that day. The carried-forward VO2 max and the baselines stay in `summary.json`.
 - `workouts_count` and `workouts_min` are empty, and `workouts` in `index.json` is 0, on a day without workouts and on a day when Workouts was off or unreadable. The export cannot tell these apart.
+- `weekly/` holds one digest per ISO 8601 week (Monday to Sunday, named by the week-year: 2027-01-01 is in `2026-W53`), for every week with a day exported while Agent files was on. It is built from the `daily.csv` rows of the week and uses the same column names. `days` is the number of days with a value; a missing day is left out of the mean, never counted as 0. `mean` and `change` are rounded to 2 decimals. `partial` is true while fewer than 7 days are listed or a listed day is partial; `missing_days` and `partial_days` name them. `generated_at` is that of the newest listed day, so exporting the same data again gives the same bytes.
+- `change` is the week's mean minus the mean of the week before (`previous_mean`), when `daily.csv` has rows for it. A week file is rewritten only when one of its own days is exported: after re-exporting a day of the week before, compare the two files' `mean` values instead.
+- The `.md` lists at most 8 workouts and says how many more are in the `.json`.
+- A file in `weekly/` named like a week the export is about to write, but not written by Pulse Commit (also under another letter case), stops the export like the three files below. So does a file named `weekly`. Other files in the folder are left alone.
 - Nothing of yours is replaced. If the export folder already has an `index.json`, `daily.csv` or `latest.json` that Pulse Commit did not write (also under another letter case), or one with another major `schema_version`, the export stops before the commit and History names the file. Move or rename it, change Subdir, or turn Agent files off. A `README` you wrote, under any extension, is left unchanged and Pulse Commit then writes no README of its own.
 - A file written by a newer 1.x version is kept: extra columns and extra keys of other days survive, and `schema_version` is never lowered. Rows or entries with a missing, invalid or repeated date are left out, and History shows a note on that run.
 - Spreadsheets: with a decimal-comma system locale, import with locale English (United States) and delimiter comma. Do not save `daily.csv` back from a spreadsheet: with reformatted dates the export stops until the file is moved. To recover, restore `daily.csv` from the commit before the edit.
 - If the files cannot be read from GitHub, the day is not committed. Turning Agent files off exports without them.
+- Requests: the weekly digest adds one folder listing and two small file reads to a one-day export, and two uploads of 1 to 4 KB per written week.
 - Upload size: `index.json` is about 315 bytes and `daily.csv` about 80 bytes per listed day with all categories on, sent whole (base64, so a third more) each time they are written. With three years of history that is about 580 KB per export, one-day or multi-day.
 
-The `mcp/` server does not read these files. Design notes: [docs/specs/2026-12-13-agent-files.md](docs/specs/2026-12-13-agent-files.md).
+The `mcp/` server does not read these files or the `weekly` folder. Design notes: [docs/specs/2026-12-13-agent-files.md](docs/specs/2026-12-13-agent-files.md).
 
 ## Connect an AI agent
 

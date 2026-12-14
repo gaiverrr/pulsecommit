@@ -13,6 +13,8 @@ With the GitHub setting "Agent files" on, the export keeps four files at the exp
 | `daily.csv` | header plus one row per day, sorted by date, CRLF. 22 columns: README, "Agent files (GitHub)" |
 | `README.md` | marker line, day counts, what to read first, layout, column table, reading rules |
 
+Since issue #114 the same setting also keeps `weekly/<ISO week>.json` and `.md`; see "Weekly digest" below.
+
 `schema_version` stays `"1.0"`. `partial` uses the MCP server's rule: `generated_at` earlier than the end of the local day in the summary timezone. `generated_at` is taken from the exported day, not from a second clock.
 
 Every value comes from the bytes of that day's `summary.json` (`AgentDayRecord(summaryJSON:)`), so a row built during the export and a row rebuilt later from the committed file are the same bytes. `summary.json`, the Telegram ZIP and the webhook payload are unchanged: the files are built inside the GitHub sink, not by `SnapshotFileSetBuilder`.
@@ -44,7 +46,7 @@ Written when the exported day is the newest known day (day folders in the parent
 
 ## Commit model, merge and upload cost
 
-The app makes one commit per exported day (`Orchestrator` calls `GitHubSink.deliver` once per day). The orchestrator tells run-aware sinks the number of days first (`RunAwareSink.beginRun(dayCount:)`).
+The app makes one commit per exported day (`Orchestrator` calls `GitHubSink.deliver` once per day). The orchestrator tells run-aware sinks the local day keys of the run first (`RunAwareSink.beginRun(days:)`; until the weekly digest it was only their number).
 
 - One-day run: the four files are in the day's commit.
 - Multi-day run: the files are uploaded once, in the commit of the last day, and earlier whenever 30 days are waiting (days of this run plus days recovered from an earlier run). The other day commits carry day files only, exactly as with the setting off. No commit lists a day that is not in that commit or an earlier one.
@@ -80,6 +82,111 @@ All devices that write to one repository should run versions with the same major
 
 Sinks may implement `SinkNoticeReporting.drainNotices()`. The notices are rows or entries left out of a file that is ours, and recovered days whose `summary.json` could not be read. A successful run stores them in its entry (`errorMessage`, `errorKind = "destinationNotice"`); History detail shows them under NOTE. A run that fails at a sink, or is interrupted by a consent change, appends the notices of days already committed to its failure text. No SwiftData schema change.
 
+## Weekly digest
+
+Issue #114, added 2026-12-14. Same setting, same rules as the four files above.
+
+### Files
+
+`weekly/<ISO year>-W<ww>.json` and `weekly/<ISO year>-W<ww>.md` at the export root (inside the subdir when one is set). Weeks are ISO 8601: Monday to Sunday, named by the week-year, so 2026-12-28 to 2027-01-03 is `2026-W53` and 2027-01-04 starts `2027-W01`. The week of a day comes from its day key (the local export day, the folder name) with plain calendar arithmetic; no instant and no device timezone is involved.
+
+```json
+{
+  "schema_version": "1.0",
+  "week": "2026-W20",
+  "start_date": "2026-05-11",
+  "end_date": "2026-05-17",
+  "generated_at": "2026-05-14T16:30:00Z",
+  "partial": true,
+  "days": ["2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14"],
+  "missing_days": ["2026-05-15", "2026-05-16", "2026-05-17"],
+  "partial_days": ["2026-05-14"],
+  "previous_week": "2026-W19",
+  "metrics": {
+    "steps_count": {"unit": "count", "days": 4, "mean": 5332, "min": 4428, "max": 6336, "previous_days": 6, "previous_mean": 6511, "change": -1179}
+  },
+  "workouts": [
+    {"date": "2026-05-12", "type": "outdoor_run", "duration_minutes": 38, "distance_km": 6.2}
+  ],
+  "workout_totals": [
+    {"type": "outdoor_run", "count": 1, "duration_minutes": 38, "distance_km": 6.2}
+  ]
+}
+```
+
+- `metrics` uses the `daily.csv` column names and units, for the 18 metric columns (`steps_count` to `vo2_max_ml_per_kg_min`). `workouts_count` and `workouts_min` are not there: the workouts list and totals carry that. Sleep averages are the `mean` of the five `sleep_*` columns; there is no second sleep object.
+- `days` counts the days of the week with a value. A day without one is left out of `mean`, `min` and `max`. A metric without any value that week is absent. Nothing is ever 0 because it was missing.
+- `previous_week`, `previous_days`, `previous_mean` and `change` are present only when `daily.csv` has a row for the week before and, per metric, a value in it. `change` is this week's mean minus the previous mean.
+- `workouts` lists every workout of the listed days in day order: `date`, `type`, `duration_minutes`, `distance_km` (absent when the workout has none). `workout_totals` has one entry per type, sorted by type: `count`, `duration_minutes`, and `distance_km` when at least one workout of the type has a distance. As in `daily.csv`, no workouts and Workouts off look the same.
+- `partial` is true when fewer than 7 days of the week are listed or a listed day is partial. It is computed from the rows, never from the clock, so a week that ended with a day that was never exported stays partial; `missing_days` and `partial_days` say why.
+- `generated_at` is the `generated_at` of the newest listed day of the week. No second clock: the same repository content gives the same bytes.
+- The JSON text is written by hand in a fixed key order (like `index.json`), one line per metric and per workout.
+
+The `.md` starts with `<!-- pulsecommit:weekly -->`, then a heading, one status line, one table row per metric with data (`Mean`, `Min`, `Max`, `Days`, `Change`), the workout totals and the first 8 workouts; more are counted and left to the `.json`. With all 18 metrics, a change column and 4 workouts it stays under 1.5 KB (tested); with 21 workouts under 2 KB. The fixture weeks are 1.1 to 1.3 KB.
+
+### Numbers
+
+Every value is taken from the `daily.csv` cell of that day, for the days of the current run too, so a digest built during an export and one rebuilt from the repository are the same bytes. The cell is the `summary.json` value digit for digit; the export holds no finer value, so this is what "unrounded" resolves to. `min`, `max` and workout distances are printed exactly like a `daily.csv` cell. `mean`, `previous_mean`, `change` and total distances are rounded to 2 decimals, half away from zero, then printed the same way (`.` decimal separator, no exponent, no trailing zeros). `change` is computed from the unrounded means, so it can differ by 0.01 from the difference of the two printed means.
+
+Rows are read defensively: by position under the fixed header, so extra columns of a newer 1.x header are ignored; a short row, a quoted cell or anything that is not a plain decimal number is missing data for that cell.
+
+### Where the data of a week comes from
+
+| Needed | Source | Requests |
+|---|---|---|
+| Metric values and `partial` of every listed day, this week and the week before | merged `daily.csv` rows, already in memory | 0 |
+| Workouts and `generated_at` of days exported in this run, and of days recovered from an earlier run | their records | 0 |
+| Workouts of the other listed days, `generated_at` when the newest listed day is not in the run | the existing `weekly/<week>.json`, which is read anyway for the ownership check | 0 more |
+| The same, when that file is absent, does not list the day, or its workouts for the day do not add up to the row's `workouts_min` | `<day>/summary.json` | 1 tree GET + 1 blob GET per such day, 4 at a time |
+
+Rejected: reading the other six `summary.json` files on every export (up to 12 requests inside an App Intent every evening) and adding workout columns to the frozen `daily.csv` header. The week file read costs nothing extra because the foreign-file rule needs it.
+
+If a `summary.json` that has to be read cannot be read as a Pulse Commit summary, the week is still written without that day's workouts and the History entry carries a note naming the day.
+
+### Which weeks a run writes
+
+Every ISO week that holds a day of the run, and the weeks of days recovered from the pending store. A re-export of one old day rewrites that week only. The files go into the same commit as `index.json` and `daily.csv`: with the day in a one-day run, with the last day and every 30 waiting days in a multi-day run. A week file therefore never lists a day that is not committed. In a run longer than 30 days a week that straddles an upload is written twice.
+
+`change` is as of the last write of the file. After a later re-export of a day in the week before, the next week's file keeps the old `previous_mean` until one of its own days is exported again. The exported README says so and points at the two `mean` values.
+
+### Request cost per export
+
+On top of the four files (first delivery: 1 tree GET per folder level and up to 4 blob GETs; 3 or 4 blob POSTs per upload).
+
+| Case | Reads | Writes |
+|---|---|---|
+| One-day export, first day of its week | 1 tree GET for `weekly/` (0 while the folder does not exist) | 2 blob POSTs |
+| One-day export, week file exists | 1 tree GET + 2 blob GETs | 2 blob POSTs |
+| 30-day run, first backfill (5 or 6 ISO weeks) | 1 tree GET at most | 10 or 12 blob POSTs in the upload commit |
+| 30-day run over days exported before | 1 tree GET + 10 or 12 blob GETs at the first delivery, 4 at a time | 10 or 12 blob POSTs in the upload commit |
+| Any day commit of a multi-day run that does not upload the files | 0 | 0 |
+| A listed day the week file does not describe | + 1 tree GET + 1 blob GET per day | - |
+
+A week `.json` is 2 to 3.5 KB in the fixture and a `.md` 1.1 to 1.3 KB, so the upload size does not grow with history.
+
+### Files that are already there
+
+| Found | Behaviour |
+|---|---|
+| `weekly` at the export root that is not a folder, or the name in another letter case (file or folder) | the run stops before any blob, tree or commit, like a foreign `index.json` |
+| `weekly/<week>.json` of a week the run writes that is not JSON, has no `schema_version`, or whose `week` is not the file name | the run stops; the message names the file |
+| The same file with another major `schema_version` | the run stops and asks to update the app or turn the setting off |
+| `weekly/<week>.md` of a week the run writes that does not start with the marker line | the run stops |
+| Either name in another letter case, as a folder, or larger than 1 MiB | the run stops without downloading it |
+| Ours from a newer 1.x version | read for its `days`, `generated_at` and `workouts`; rewritten whole at this version, like `latest.json`: unknown keys are not carried, because every value in the file is derived |
+| Any other file in `weekly/`, and week files of weeks the run does not write | not read, not changed |
+| HTTP error or undecodable blob while reading | the day is not committed |
+
+The orchestrator now passes the local day keys of the run to run-aware sinks (`RunAwareSink.beginRun(days:)`, replacing `beginRun(dayCount:)`), so the sink checks the week files of the whole run in its first delivery and a foreign one stops the run before its first commit. A caller that only gives a count (tests) gets the check when the week is reached; days committed before that wait in the pending store as usual.
+
+A 422 (ref moved) drops the checked weeks together with the rest of the carried state; they are read again against the new parent.
+
+### Not done
+
+No backfill of weeks whose days were exported before 1.2.0 or with the setting off: a week file appears when one of its days is exported with the setting on, and covers the days listed in `daily.csv`. No monthly digest, no charts (out of scope in the issue).
+
 ## MCP server
 
 `mcp/` lists days from `YYYY-MM-DD` directories that hold a `summary.json`, so root files are never days and never fetched. `mcp/fixtures/export-v1/` holds the four files, generated by the app's builder. `mcp/test/agentFiles.test.ts` covers local, full-tree and truncated-tree modes, broken and misleading root files, and checks every metric cell of `daily.csv` and every `partial` and `timezone` against the server's own answers.
+
+`weekly/` is not a `YYYY-MM-DD` directory, so the server never lists it, never descends into it and never fetches a file from it. The fixture holds the three weeks of its 13 days (`2026-W18` to `2026-W20`), generated by the app's builder. The same test file checks all three modes with the folder present, removed, and filled with broken files and a day-named subfolder, compares the request counts with and without the folder, and checks the fixture's weekly means against `get_daily_metrics`.
