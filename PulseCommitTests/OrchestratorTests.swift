@@ -123,6 +123,7 @@ private actor NoticeSink: SinkNoticeReporting, RunAwareSink {
     private let consentFailure: Bool
     private var deliveries = 0
     private var announced: [[String]] = []
+    private var delivered: [String] = []
 
     init(id: String, notices: [String], failsOnDelivery: Int? = nil, consentFailure: Bool = false) {
         self.id = id
@@ -135,11 +136,13 @@ private actor NoticeSink: SinkNoticeReporting, RunAwareSink {
     func beginRun(days: [String]) { announced.append(days) }
     func announcedDays() -> [[String]] { announced }
     func deliveryCount() -> Int { deliveries }
+    func deliveredDays() -> [String] { delivered }
 
     func refill() { pending = template }
 
     func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
         deliveries += 1
+        if let record = try? AgentDayRecord(snapshot: snapshot) { delivered.append(record.date) }
         if deliveries == failsOnDelivery {
             deliveries -= 1
             if consentFailure { throw HealthExportAuthorizationError.consentRequired }
@@ -889,6 +892,8 @@ final class OrchestratorTests: XCTestCase {
         XCTAssertEqual(announced.first?.count, deliveries)
         XCTAssertEqual(announced.first, announced.first?.sorted())
         XCTAssertTrue(announced.first?.allSatisfy { ISOWeek(dayKey: $0) != nil } ?? false)
+        let delivered = await github.deliveredDays()
+        XCTAssertEqual(announced.first, delivered, "the announced keys are the days the sink files the summaries under")
     }
 
     func test_successfulRun_withoutNotices_recordsNoMessage() async throws {
