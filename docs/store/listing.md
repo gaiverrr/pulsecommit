@@ -1,6 +1,6 @@
-# App Store Connect listing - Pulse Commit v1.1.0
+# App Store Connect listing - Pulse Commit v1.2.0
 
-App Store Connect metadata for version 1.1.0 (workout types, new categories, more workout and baseline data). Version 1.0 is free, with no trial, in-app purchase, or Pro tier.
+App Store Connect metadata for version 1.2.0 (agent files and weekly digests, Shortcuts actions that return data, share a day, finished workouts by webhook). Version 1.0 is free, with no trial, in-app purchase, or Pro tier.
 
 ## App Name
 
@@ -13,6 +13,13 @@ Apple Health for AI agents
 ## Promotional Text
 
 Daily Apple Health exports for your own AI agent as JSON and Markdown, via Telegram, GitHub or webhook. Free, no backend, no analytics, open source.
+
+## What's New (1.2.0)
+
+- Agent files for the GitHub destination: latest.json, index.json, daily.csv and a README at the export root, updated in the same commit as each day, plus one weekly digest per ISO week in weekly/ (mean, min, max and change against the week before). On for new installs, off after an update.
+- New Shortcuts actions Get Health Data and Get Health Data ZIP return a day to your shortcut as summary.json or summary.md text, or as the ZIP file. Pulse Commit sends nothing. Allow it first in Settings → Schedule via Shortcuts.
+- Share a day without a destination: from Home (Today, Yesterday) or a History entry, share the ZIP or summary.md through the share sheet, or copy the summary as Markdown.
+- Webhook: optional Send finished workouts posts one JSON event per saved workout, with its own consent. Off by default.
 
 ## What's New (1.1.0)
 
