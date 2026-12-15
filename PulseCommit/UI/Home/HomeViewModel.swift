@@ -136,7 +136,7 @@ final class HomeViewModel {
             enabledCategoryIds: { container.preferences.enabledCategoryIds },
             enabledSinkIds: { await IntentRunner.configuredSinkIds(container) },
             recentHistory: {
-                let entries = (try? container.history.recentEntries(limit: 20)) ?? []
+                let entries = (try? container.history.recentExportEntries(limit: 20)) ?? []
                 return entries.map {
                     HomeHistorySnapshot(
                         status: $0.status,

@@ -42,7 +42,7 @@ struct HistoryDetailView: View {
                         model: shareDay,
                         title: "SHARE A DAY",
                         hint: Self.shareDayHint,
-                        caption: Self.shareDayCaption,
+                        caption: Self.shareDayCaption(for: entry),
                         rows: shareDayRows
                     )
                 }
@@ -64,6 +64,18 @@ struct HistoryDetailView: View {
 
     static let shareDayHint = "BUILT NOW"
     static let shareDayCaption = "Read from Health now with your current categories. It can differ from what this run sent."
+    static let shortcutsShareDayCaption = "Read from Health now with your current categories. It can differ from what this run returned."
+
+    static func shareDayCaption(for entry: HistoryEntrySnapshot) -> String {
+        entry.isShortcutsOutput ? shortcutsShareDayCaption : shareDayCaption
+    }
+
+    static func daysMeta(for entry: HistoryEntrySnapshot) -> (label: String, value: String) {
+        if entry.isShortcutsOutput, let day = entry.daysCovered.first {
+            return ("day", day)
+        }
+        return ("days", "\(entry.daysCovered.count)")
+    }
 
     var shareDayRows: [ShareDayRow] {
         var seen = Set<String>()
@@ -85,11 +97,18 @@ struct HistoryDetailView: View {
             Text("$ pulse log show \(shortHash)")
                 .font(.pcCaptionMono)
                 .foregroundStyle(Theme.dim)
-            Text(entry.status == .success ? "Commit detail" : "Failure detail")
+            Text(Self.title(for: entry))
                 .font(.pcTitle)
                 .foregroundStyle(Theme.text)
         }
     }
+
+    static func title(for entry: HistoryEntrySnapshot) -> String {
+        guard entry.status == .success else { return "Failure detail" }
+        return entry.isShortcutsOutput ? "Shortcuts output" : "Commit detail"
+    }
+
+    static let shortcutsArtifactNote = "> returned to the shortcut that ran the action; nothing was sent by Pulse Commit"
 
     private var statusPill: some View {
         HStack {
@@ -110,8 +129,9 @@ struct HistoryDetailView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     metaRow(label: "started", value: Self.format(entry.startedAt))
                     metaRow(label: "finished", value: Self.format(entry.finishedAt))
-                    metaRow(label: "sinks", value: entry.sinks.isEmpty ? "—" : entry.sinks.joined(separator: ", "))
-                    metaRow(label: "days", value: "\(entry.daysCovered.count)")
+                    metaRow(label: "sinks", value: entry.sinks.isEmpty ? "—" : entry.sinkDisplayNames.joined(separator: ", "))
+                    let days = Self.daysMeta(for: entry)
+                    metaRow(label: days.label, value: days.value)
                 }
             }
         }
@@ -219,7 +239,12 @@ struct HistoryDetailView: View {
                                 .truncationMode(.middle)
                         }
                     }
-                    if entry.githubCommitURLString == nil && entry.telegramMessageReference == nil && entry.webhookReference == nil {
+                    if entry.isShortcutsOutput {
+                        Text(Self.shortcutsArtifactNote)
+                            .font(.pcCaptionMono)
+                            .foregroundStyle(Theme.dim)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if entry.githubCommitURLString == nil && entry.telegramMessageReference == nil && entry.webhookReference == nil {
                         Text("> no external references recorded")
                             .font(.pcCaptionMono)
                             .foregroundStyle(Theme.dim)

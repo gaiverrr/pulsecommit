@@ -70,7 +70,7 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     Divider().background(Theme.divider)
                     NavigationLink {
-                        ShortcutsHelpView()
+                        ShortcutsHelpView(output: .make(container: container))
                     } label: {
                         settingsRow(title: "Schedule via", value: "Shortcuts", locked: false, accent: false)
                     }
