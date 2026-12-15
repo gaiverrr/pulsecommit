@@ -291,18 +291,33 @@ final class ShortcutsOutputRunnerTests: XCTestCase {
             guard case .text(let markdownText) = markdown else { return XCTFail("expected text") }
             XCTAssertEqual(Data(markdownText.utf8), exportedMarkdown.data)
 
-            // ZIP entries carry the build time at 2 s resolution, so two archives built across a tick differ.
-            var zipMatched = false
-            for _ in 0..<3 where !zipMatched {
-                let zip = try await run(target, output: .zip, container: container, builder: builder)
-                let expected = try SnapshotZipBuilder().build(files: exported)
-                guard case .file(let data, let filename) = zip else { return XCTFail("expected file") }
-                XCTAssertEqual(filename, "pulse-commit-\(key).zip")
-                XCTAssertEqual(Array(data.prefix(2)), Array("PK".utf8))
-                zipMatched = data == expected
-            }
-            XCTAssertTrue(zipMatched, "ZIP bytes differ from the archive built from the exported files for \(key)")
+            try await assertZipEqualAcrossTimestampTick(
+                target,
+                key: key,
+                exported: exported,
+                container: container,
+                builder: builder
+            )
         }
+    }
+
+    private func assertZipEqualAcrossTimestampTick(
+        _ target: ShareDayTarget,
+        key: String,
+        exported: [FileEntry],
+        container: AppContainer,
+        builder: ShareDayBuilder
+    ) async throws {
+        var zipMatched = false
+        for _ in 0..<3 where !zipMatched {
+            let zip = try await run(target, output: .zip, container: container, builder: builder)
+            let expected = try SnapshotZipBuilder().build(files: exported)
+            guard case .file(let data, let filename) = zip else { return XCTFail("expected file") }
+            XCTAssertEqual(filename, "pulse-commit-\(key).zip")
+            XCTAssertEqual(Array(data.prefix(2)), Array("PK".utf8))
+            zipMatched = data == expected
+        }
+        XCTAssertTrue(zipMatched, "ZIP bytes differ from the archive built from the exported files for \(key)")
     }
 
     func test_missingConsentFailsWithAMessageNamingTheScreenAndReadsNoHealth() async throws {
@@ -320,7 +335,7 @@ final class ShortcutsOutputRunnerTests: XCTestCase {
         XCTAssertEqual(entered, 0)
         XCTAssertEqual(
             message(.consentRequired),
-            "Shortcuts output is not allowed yet. Open Pulse Commit → Settings → Schedule via Shortcuts and allow it. Nothing was returned."
+            "Shortcuts output is not allowed for your current categories. Open Pulse Commit → Settings → Schedule via Shortcuts → Return data to a shortcut, and allow it. Nothing was returned."
         )
         let recorded = try rows(container)
         XCTAssertEqual(recorded.count, 3)
@@ -328,7 +343,7 @@ final class ShortcutsOutputRunnerTests: XCTestCase {
         XCTAssertEqual(Set(recorded.compactMap(\.errorKind)), [HistoryErrorKind.consentRequired])
         XCTAssertEqual(
             recorded.first?.errorMessage,
-            "Shortcuts output consent is required. Open Pulse Commit → Settings → Schedule via Shortcuts to review it."
+            "Shortcuts output not allowed for the current categories. Allow it in Settings → Schedule via Shortcuts → Return data to a shortcut."
         )
     }
 
@@ -464,9 +479,9 @@ final class ShortcutsOutputRunnerTests: XCTestCase {
         let container = try makeContainer()
 
         for (output, sink, label, summary) in [
-            (ShortcutsOutputKind.summaryJSON, "shortcuts:summary.json", "Shortcuts · summary.json", "returned summary.json to Shortcuts"),
-            (.summaryMarkdown, "shortcuts:summary.md", "Shortcuts · summary.md", "returned summary.md to Shortcuts"),
-            (.zip, "shortcuts:zip", "Shortcuts · ZIP", "returned ZIP to Shortcuts")
+            (ShortcutsOutputKind.summaryJSON, "shortcuts:summary.json", "Shortcuts · summary.json", "returned summary.json for 2026-03-09 to Shortcuts"),
+            (.summaryMarkdown, "shortcuts:summary.md", "Shortcuts · summary.md", "returned summary.md for 2026-03-09 to Shortcuts"),
+            (.zip, "shortcuts:zip", "Shortcuts · ZIP", "returned ZIP for 2026-03-09 to Shortcuts")
         ] {
             let before = try rows(container).count
             _ = try await run(output: output, container: container)
@@ -529,13 +544,60 @@ final class ShortcutsOutputRunnerTests: XCTestCase {
         XCTAssertEqual(recorded.first?.status, .failed)
         XCTAssertEqual(
             recorded.first?.errorMessage,
-            "reading Health took longer than 1 s, the time Shortcuts gives an action; nothing was returned"
+            "reading Health took longer than 1 s, the Pulse Commit limit for this action; nothing was returned"
         )
         XCTAssertEqual(
             message(.deadlineExceeded(seconds: 25)),
-            "Reading this day from Health took longer than 25 seconds, the time Shortcuts gives an action. Nothing was returned. Run it again, or turn off categories with many samples."
+            "Reading this day from Health took longer than 25 seconds, the limit Pulse Commit sets so the action finishes before iOS stops it. Nothing was returned. Run it again, or turn off categories with many samples and allow Shortcuts output again."
         )
         XCTAssertEqual(ShortcutsOutputRunner.deadlineSeconds, 25)
+    }
+
+    func test_cancellingTheActionRecordsACancelledRowAndRethrowsCancellation() async throws {
+        let container = try makeContainer()
+        let gate = OutputGate()
+        let builder = makeBuilder(pipeline: makePipeline([
+            OutputStubCategory(id: "steps", gate: gate), OutputStubCategory(id: "sleep")
+        ]))
+
+        let action = Task { @MainActor in
+            try await self.run(output: .zip, container: container, builder: builder)
+        }
+        while await gate.entered == 0 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        action.cancel()
+
+        do {
+            _ = try await action.value
+            XCTFail("expected cancellation")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        await gate.open()
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        let recorded = try rows(container)
+        XCTAssertEqual(recorded.count, 1)
+        XCTAssertEqual(recorded.first?.status, .failed)
+        XCTAssertEqual(recorded.first?.errorMessage, "cancelled by Shortcuts; nothing was returned")
+        XCTAssertNil(recorded.first?.errorKind)
+    }
+
+    func test_zipStepIsSkippedOnceTheWorkIsCancelled() async throws {
+        let payload = ShareDayPayload(dayKey: "2026-03-09", files: [
+            FileEntry(path: "2026-03-09/summary.json", data: Data("{}".utf8))
+        ])
+        let cancelled = Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await ShortcutsOutputRunner.value(for: .zip, from: payload)
+        }
+        do {
+            _ = try await cancelled.value
+            XCTFail("expected cancellation")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
     }
 
     func test_shortcutsRowsStayOutOfHomeAndExportIntentReads() async throws {

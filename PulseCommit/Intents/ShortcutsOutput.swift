@@ -46,9 +46,10 @@ enum ShortcutsOutputError: Error, Equatable, CustomLocalizedStringResourceConver
     case invalidDay
     case categoriesChanged
     case deadlineExceeded(seconds: Int)
+    case cancelled
     case buildFailed
 
-    static let consentRequiredMessage = "Shortcuts output is not allowed yet. Open Pulse Commit → \(ShortcutsOutputDisclosure.screenPath) and allow it. Nothing was returned."
+    static let consentRequiredMessage = "Shortcuts output is not allowed for your current categories. Open Pulse Commit → \(ShortcutsOutputDisclosure.sectionPath), and allow it. Nothing was returned."
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -71,7 +72,9 @@ enum ShortcutsOutputError: Error, Equatable, CustomLocalizedStringResourceConver
         case .categoriesChanged:
             return "Categories changed while this day was being built. Nothing was returned. Run the shortcut again."
         case .deadlineExceeded(let seconds):
-            return "Reading this day from Health took longer than \(seconds) seconds, the time Shortcuts gives an action. Nothing was returned. Run it again, or turn off categories with many samples."
+            return "Reading this day from Health took longer than \(seconds) seconds, the limit Pulse Commit sets so the action finishes before iOS stops it. Nothing was returned. Run it again, or turn off categories with many samples and allow Shortcuts output again."
+        case .cancelled:
+            return "The shortcut stopped this action. Nothing was returned."
         case .buildFailed:
             return "This day could not be built from Health. Nothing was returned. Try again."
         }
@@ -80,7 +83,7 @@ enum ShortcutsOutputError: Error, Equatable, CustomLocalizedStringResourceConver
     var historyMessage: String {
         switch self {
         case .consentRequired:
-            return "Shortcuts output consent is required. Open Pulse Commit → \(ShortcutsOutputDisclosure.screenPath) to review it."
+            return "Shortcuts output not allowed for the current categories. Allow it in \(ShortcutsOutputDisclosure.sectionPath)."
         case .noCategoriesEnabled:
             return "no enabled categories"
         case .unknownCategories(let ids):
@@ -98,7 +101,9 @@ enum ShortcutsOutputError: Error, Equatable, CustomLocalizedStringResourceConver
         case .categoriesChanged:
             return "categories changed while the day was being built; nothing was returned"
         case .deadlineExceeded(let seconds):
-            return "reading Health took longer than \(seconds) s, the time Shortcuts gives an action; nothing was returned"
+            return "reading Health took longer than \(seconds) s, the Pulse Commit limit for this action; nothing was returned"
+        case .cancelled:
+            return "cancelled by Shortcuts; nothing was returned"
         case .buildFailed:
             return "pipeline failed; nothing was returned"
         }
@@ -111,7 +116,7 @@ enum ShortcutsOutputError: Error, Equatable, CustomLocalizedStringResourceConver
         case .limitedHealthHistory: return HistoryErrorKind.limitedHealthHistory
         case .healthHistoryCheckFailed: return HistoryErrorKind.healthHistoryCheckFailed
         case .healthUnreadable: return HistoryErrorKind.healthDataUnreadable
-        case .noCategoriesEnabled, .unknownCategories, .invalidDay, .categoriesChanged, .deadlineExceeded, .buildFailed:
+        case .noCategoriesEnabled, .unknownCategories, .invalidDay, .categoriesChanged, .deadlineExceeded, .cancelled, .buildFailed:
             return nil
         }
     }
@@ -204,6 +209,9 @@ enum ShortcutsOutputRunner {
                 let payload = try await builder.build(target, enabledCategoryIds: categories)
                 return Built(dayKey: payload.dayKey, value: try await Self.value(for: output, from: payload))
             }
+        } catch is CancellationError {
+            record(.failed, .cancelled)
+            throw CancellationError()
         } catch is IntentDeadlineExceeded {
             let seconds = Int((Double(deadlineNanoseconds) / 1_000_000_000).rounded(.up))
             throw fail(.deadlineExceeded(seconds: max(1, seconds)))
@@ -238,6 +246,7 @@ enum ShortcutsOutputRunner {
             }
             return .text(String(decoding: data, as: UTF8.self))
         case .zip:
+            try Task.checkCancellation()
             return .file(try await payload.zipData(), filename: payload.zipFilename)
         }
     }

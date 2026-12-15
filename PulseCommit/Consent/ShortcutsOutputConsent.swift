@@ -26,6 +26,7 @@ struct ShortcutsOutputConsentRecord: Codable, Equatable, Sendable {
 
 struct ShortcutsOutputDisclosure: Equatable, Sendable {
     static let screenPath = "Settings → Schedule via Shortcuts"
+    static let sectionPath = "\(screenPath) → Return data to a shortcut"
 
     let title = "Return Health data to Shortcuts?"
     let allowLabel = "Allow Shortcuts output"
