@@ -19,6 +19,7 @@ struct HistoryRowModel: Identifiable, Hashable {
     var relativeTime: String
     var summary: String
     var sinkBadges: [SinkBadge]
+    var summaryDay: String? = nil
 
     static func from(
         snapshot: HistoryEntrySnapshot,
@@ -29,7 +30,8 @@ struct HistoryRowModel: Identifiable, Hashable {
         let isSuccess = snapshot.status == .success
         let summary: String
         if isSuccess, let output = snapshot.shortcutsOutput {
-            summary = "returned \(output.historyLabel) to Shortcuts"
+            summary = snapshot.daysCovered.first.map { "returned \(output.historyLabel) for \($0) to Shortcuts" }
+                ?? "returned \(output.historyLabel) to Shortcuts"
         } else if isSuccess {
             let days = snapshot.daysCovered.count
             summary = days == 1
@@ -72,7 +74,8 @@ struct HistoryRowModel: Identifiable, Hashable {
             dateLabel: dateLabel,
             relativeTime: relative,
             summary: summary,
-            sinkBadges: badges
+            sinkBadges: badges,
+            summaryDay: isSuccess && snapshot.shortcutsOutput != nil ? snapshot.daysCovered.first : nil
         )
     }
 

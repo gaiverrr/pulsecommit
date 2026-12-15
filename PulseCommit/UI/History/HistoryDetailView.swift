@@ -42,7 +42,7 @@ struct HistoryDetailView: View {
                         model: shareDay,
                         title: "SHARE A DAY",
                         hint: Self.shareDayHint,
-                        caption: Self.shareDayCaption,
+                        caption: Self.shareDayCaption(for: entry),
                         rows: shareDayRows
                     )
                 }
@@ -64,6 +64,18 @@ struct HistoryDetailView: View {
 
     static let shareDayHint = "BUILT NOW"
     static let shareDayCaption = "Read from Health now with your current categories. It can differ from what this run sent."
+    static let shortcutsShareDayCaption = "Read from Health now with your current categories. It can differ from what this run returned."
+
+    static func shareDayCaption(for entry: HistoryEntrySnapshot) -> String {
+        entry.isShortcutsOutput ? shortcutsShareDayCaption : shareDayCaption
+    }
+
+    static func daysMeta(for entry: HistoryEntrySnapshot) -> (label: String, value: String) {
+        if entry.isShortcutsOutput, let day = entry.daysCovered.first {
+            return ("day", day)
+        }
+        return ("days", "\(entry.daysCovered.count)")
+    }
 
     var shareDayRows: [ShareDayRow] {
         var seen = Set<String>()
@@ -118,7 +130,8 @@ struct HistoryDetailView: View {
                     metaRow(label: "started", value: Self.format(entry.startedAt))
                     metaRow(label: "finished", value: Self.format(entry.finishedAt))
                     metaRow(label: "sinks", value: entry.sinks.isEmpty ? "—" : entry.sinkDisplayNames.joined(separator: ", "))
-                    metaRow(label: "days", value: "\(entry.daysCovered.count)")
+                    let days = Self.daysMeta(for: entry)
+                    metaRow(label: days.label, value: days.value)
                 }
             }
         }

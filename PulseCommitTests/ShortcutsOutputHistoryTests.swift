@@ -64,7 +64,14 @@ final class ShortcutsOutputHistoryTests: XCTestCase {
     func test_rowAndDetailDescribeAShortcutsRun() throws {
         let success = HistoryEntrySnapshot(entry: entry(sinks: ["shortcuts:zip"], offset: 0))
         let row = HistoryRowModel.from(snapshot: success)
-        XCTAssertEqual(row.summary, "returned ZIP to Shortcuts")
+        XCTAssertEqual(row.summary, "returned ZIP for 2026-03-09 to Shortcuts")
+        XCTAssertEqual(row.summaryDay, "2026-03-09")
+        XCTAssertEqual(HistoryDetailView.daysMeta(for: success).label, "day")
+        XCTAssertEqual(HistoryDetailView.daysMeta(for: success).value, "2026-03-09")
+        XCTAssertEqual(
+            HistoryDetailView.shareDayCaption(for: success),
+            "Read from Health now with your current categories. It can differ from what this run returned."
+        )
         XCTAssertEqual(row.sinkBadges, [.init(label: "Shortcuts · ZIP", ok: true, kind: "shortcuts")])
         XCTAssertNil(row.shortHash)
         XCTAssertEqual(HistoryDetailView.title(for: success), "Shortcuts output")
@@ -90,6 +97,9 @@ final class ShortcutsOutputHistoryTests: XCTestCase {
         XCTAssertEqual(export.sinkDisplayNames, ["github", "webhook"])
         XCTAssertFalse(export.isShortcutsOutput)
         XCTAssertEqual(HistoryDetailView.title(for: export), "Commit detail")
+        XCTAssertEqual(HistoryDetailView.daysMeta(for: export).label, "days")
+        XCTAssertEqual(HistoryDetailView.daysMeta(for: export).value, "1")
+        XCTAssertEqual(HistoryDetailView.shareDayCaption(for: export), HistoryDetailView.shareDayCaption)
 
         _ = HistoryDetailView(entry: success).body
         _ = HistoryRowView(model: row).body

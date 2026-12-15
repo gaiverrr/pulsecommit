@@ -6,7 +6,7 @@ struct HistoryRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             topRow
-            Text(model.summary)
+            summaryText
                 .font(.pcBody)
                 .foregroundStyle(model.outcome == .failed ? Theme.error : Theme.text)
                 .lineLimit(2)
@@ -15,6 +15,15 @@ struct HistoryRowView: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var summaryText: Text {
+        guard let day = model.summaryDay, let range = model.summary.range(of: day) else {
+            return Text(model.summary)
+        }
+        return Text(model.summary[..<range.lowerBound])
+            + Text(day).font(.pcMonoDetail)
+            + Text(model.summary[range.upperBound...])
     }
 
     private var topRow: some View {
