@@ -171,8 +171,12 @@ final class ShortcutsOutputConsentTests: XCTestCase {
         )
         XCTAssertEqual(
             ShortcutsHelpView.outputFootnote,
-            "> Get Health Data needs an unlocked iPhone and fails if Health takes longer than 25 s."
+            "> Both Get actions need an unlocked iPhone and stop after 25 s if Health is slow. Nothing is returned then; History shows why."
         )
+        XCTAssertEqual(ShortcutsHelpView.outputLimitsPrefix, "Needs an unlocked iPhone. Stops after ")
+        XCTAssertEqual(ShortcutsHelpView.outputLimitsSuffix, "; nothing is returned then.")
+        XCTAssertEqual(ShortcutsHelpView.outputNoCategoriesPill, "NO CATEGORIES")
+        XCTAssertEqual(ShortcutsHelpView.outputScopeChanged, "Categories changed. Review again.")
         let (preferences, store) = try makeStores()
         let access = makeAccess(preferences, store)
         let pending = try render(ShortcutsHelpView(output: access), name: "shortcuts-output-review-375x1700", height: 1700)
@@ -200,11 +204,15 @@ final class ShortcutsOutputConsentTests: XCTestCase {
         XCTAssertTrue(policy.contains("Pulse Commit cannot see where it goes and cannot recall it."))
         XCTAssertTrue(policy.contains("The actions work only after you allow Shortcuts output in Settings → Schedule via Shortcuts"))
         XCTAssertTrue(policy.contains("Each run adds one History entry with the destination Shortcuts and the output kind, not the data."))
-        XCTAssertTrue(policy.contains("A day returned by the Get Health Data actions goes only to the shortcut you run."))
+        XCTAssertTrue(policy.contains("A day returned by the Get Health Data actions is handed only to the shortcut you run; that shortcut decides where it goes next."))
+        XCTAssertTrue(policy.contains("summary.json and summary.md name the apps and devices your data came from"))
+        XCTAssertFalse(policy.contains("The text names the apps"))
 
         let view = try repositoryFile("PulseCommit/UI/Settings/PrivacyView.swift")
         XCTAssertTrue(view.contains("Shortcuts output returns data to your shortcut."))
         XCTAssertTrue(view.contains("The shortcut decides where the data goes; Pulse Commit cannot see or recall it."))
+        XCTAssertTrue(view.contains("You allow this in Settings → Schedule via Shortcuts, and again after you turn a category on or off or use Reset all data. Stop allowing removes it. Each run adds a History entry without the data."))
+        XCTAssertTrue(view.contains("A one-time notice appears first, and again after you turn a category on or off or use Reset all data."))
     }
 
     @discardableResult

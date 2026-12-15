@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ShortcutsOutputConsentSheet: View {
     let scope: ShortcutsOutputConsentScope
+    var notice: String? = nil
     let onAllow: () -> Void
     let onDecline: () -> Void
 
@@ -48,6 +49,13 @@ struct ShortcutsOutputConsentSheet: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 4) {
+                if let notice {
+                    Text(notice)
+                        .font(.pcCaption)
+                        .foregroundStyle(Theme.warn)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("shortcutsOutput.consent.notice.changed")
+                }
                 Button(disclosure.allowLabel, action: onAllow)
                     .buttonStyle(DSPrimaryButtonStyle())
                     .accessibilityIdentifier("shortcutsOutput.consent.allow")

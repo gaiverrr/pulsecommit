@@ -35,16 +35,29 @@ struct ShortcutsOutputAccess {
 struct ShortcutsHelpView: View {
     static let outputIntro = "These actions return one day to your shortcut instead of sending it. The shortcut you build decides where the data goes. Pulse Commit cannot see where it goes and cannot recall it."
     static let outputNoCategories = "Turn on at least one category in Categories first."
-    static let outputFootnote = "> Get Health Data needs an unlocked iPhone and fails if Health takes longer than \(ShortcutsOutputRunner.deadlineSeconds) s."
+    static let outputFootnote = "> Both Get actions need an unlocked iPhone and stop after \(ShortcutsOutputRunner.deadlineSeconds) s if Health is slow. Nothing is returned then; History shows why."
+    static let outputLimitsPrefix = "Needs an unlocked iPhone. Stops after "
+    static let outputLimitsSuffix = "; nothing is returned then."
+    static let outputNoCategoriesPill = "NO CATEGORIES"
+    static let outputScopeChanged = "Categories changed. Review again."
 
     var output: ShortcutsOutputAccess? = nil
     @State private var outputAllowed = false
     @State private var pendingOutputScope: ShortcutsOutputConsentScope?
+    @State private var outputScopeNotice: String?
+
+    private var outputNeedsAction: Bool {
+        guard let output else { return false }
+        return !outputAllowed && output.currentScope != nil
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                if let output, outputNeedsAction {
+                    outputConsentCard(output)
+                }
                 lockedPhoneNote
                 PCSectionHeader(title: "Recipes", hint: "PERSONAL AUTOMATION")
                 VStack(spacing: 14) {
@@ -89,7 +102,9 @@ struct ShortcutsHelpView: View {
                 if let output {
                     PCSectionHeader(title: "Return data to a shortcut", hint: "RETURNS A VALUE")
                     VStack(spacing: 14) {
-                        outputConsentCard(output)
+                        if !outputNeedsAction {
+                            outputConsentCard(output)
+                        }
                         intentCard(
                             title: "Get Health Data",
                             tag: "TEXT",
@@ -97,13 +112,13 @@ struct ShortcutsHelpView: View {
                                 + Text("summary.json").font(.pcCaptionMono)
                                 + Text(" or ")
                                 + Text("summary.md").font(.pcCaptionMono)
-                                + Text(" as text for the next action"),
+                                + Text(" as text for the next action. Pass it to Append to Note, Get Contents of URL, or an AI app's Shortcuts action."),
                             snippet: "$ pulse-commit get --day=yesterday --output=summary.json"
                         )
                         intentCard(
                             title: "Get Health Data ZIP",
                             tag: "FILE",
-                            description: Text("Today / Yesterday / Date · the ZIP a Telegram export sends, as a file for the next action"),
+                            description: Text("Today / Yesterday / Date · the ZIP a Telegram export sends, as a file for the next action. Pass it to Save File."),
                             snippet: "$ pulse-commit get --day=yesterday --output=zip"
                         )
                     }
@@ -116,18 +131,29 @@ struct ShortcutsHelpView: View {
         .sheet(item: $pendingOutputScope) { scope in
             ShortcutsOutputConsentSheet(
                 scope: scope,
-                onAllow: {
-                    _ = output?.allow(scope)
+                notice: outputScopeNotice,
+                onAllow: { allowOutput(scope) },
+                onDecline: {
+                    outputScopeNotice = nil
                     pendingOutputScope = nil
-                    refreshOutputAllowed()
-                },
-                onDecline: { pendingOutputScope = nil }
+                }
             )
             .presentationDetents([.large])
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Automate")
         .navigationBarTitleDisplayMode(.large)
+    }
+
+    private func allowOutput(_ scope: ShortcutsOutputConsentScope) {
+        if output?.allow(scope) == false, let current = output?.currentScope {
+            outputScopeNotice = Self.outputScopeChanged
+            pendingOutputScope = current
+        } else {
+            outputScopeNotice = nil
+            pendingOutputScope = nil
+        }
+        refreshOutputAllowed()
     }
 
     private func refreshOutputAllowed() {
@@ -147,13 +173,19 @@ struct ShortcutsHelpView: View {
                         .foregroundStyle(Theme.text)
                     Spacer()
                     PCPill(
-                        text: outputAllowed ? "CURRENT" : "REVIEW REQUIRED",
+                        text: scope == nil ? Self.outputNoCategoriesPill : (outputAllowed ? "CURRENT" : "REVIEW REQUIRED"),
                         monospaced: true,
-                        foreground: outputAllowed ? Theme.success : Theme.warn,
+                        foreground: scope == nil ? Theme.muted : (outputAllowed ? Theme.success : Theme.warn),
                         background: Theme.elevated
                     )
                 }
                 Text(Self.outputIntro)
+                    .font(.pcCaption)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                (Text(Self.outputLimitsPrefix)
+                    + Text("\(ShortcutsOutputRunner.deadlineSeconds) s").font(.pcCaptionMono)
+                    + Text(Self.outputLimitsSuffix))
                     .font(.pcCaption)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
