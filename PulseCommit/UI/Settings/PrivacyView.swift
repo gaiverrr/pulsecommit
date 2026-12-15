@@ -21,7 +21,12 @@ struct PrivacyView: View {
                         Divider().background(Theme.divider)
                         privacyParagraph(
                             title: "Share a day hands data to the app you pick.",
-                            body: "Share a day passes a ZIP or summary.md to the iOS share sheet. The app or person you pick receives the selected Health categories; Pulse Commit cannot recall them. Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes. A one-time notice appears first, and again after you turn a category on or off. The temporary file is deleted when the sheet closes or at the next launch."
+                            body: "Share a day passes a ZIP or summary.md to the iOS share sheet. The app or person you pick receives the selected Health categories; Pulse Commit cannot recall them. Copy as Markdown puts the summary on this iPhone's clipboard for 10 minutes. A one-time notice appears first, and again after you turn a category on or off or use Reset all data. The temporary file is deleted when the sheet closes or at the next launch."
+                        )
+                        Divider().background(Theme.divider)
+                        privacyParagraph(
+                            title: "Shortcuts output returns data to your shortcut.",
+                            body: "Get Health Data and Get Health Data ZIP return one day to the shortcut that runs them: summary.json or summary.md as text, or the ZIP. Pulse Commit sends nothing itself. The shortcut decides where the data goes; Pulse Commit cannot see or recall it. You allow this in Settings → Schedule via Shortcuts, and again after you turn a category on or off or use Reset all data. Stop allowing removes it. Each run adds a History entry without the data."
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(
