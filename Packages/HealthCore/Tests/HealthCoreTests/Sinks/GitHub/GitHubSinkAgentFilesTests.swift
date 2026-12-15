@@ -99,7 +99,7 @@ final class GitHubSinkAgentFilesTests: XCTestCase {
         let reads = requests("GET", containing: "/git/trees/").count
         try await deliver(sink(subdir: "health/data"), "2026-05-14")
 
-        XCTAssertEqual(requests("GET", containing: "/git/trees/").count - reads, 3)
+        XCTAssertEqual(requests("GET", containing: "/git/trees/").count - reads, 3 + 1, "two subdir segments, the export folder and weekly/")
         XCTAssertEqual(csvDates("health/data/daily.csv"), ["2026-05-13", "2026-05-14"])
     }
 
@@ -337,8 +337,8 @@ final class GitHubSinkAgentFilesTests: XCTestCase {
         let sink = sink()
         try await deliver(sink, "2026-05-14")
         try await deliver(sink, "2026-05-15")
-        XCTAssertEqual(requests("GET", containing: "/git/trees/").count - trees, 1)
-        XCTAssertEqual(requests("GET", containing: "/git/blobs/").count, 4)
+        XCTAssertEqual(requests("GET", containing: "/git/trees/").count - trees, 2, "export root and weekly/")
+        XCTAssertEqual(requests("GET", containing: "/git/blobs/").count, 4 + 2)
     }
 
     func testFirstExportIntoAnEmptyRepository() async throws {
@@ -387,7 +387,7 @@ final class GitHubSinkAgentFilesTests: XCTestCase {
 
         XCTAssertEqual(repository.headSha, head)
         XCTAssertEqual(requests("POST", containing: "/git/commits").count, commits)
-        XCTAssertEqual(requests("POST", containing: "/git/blobs").count, 5)
+        XCTAssertEqual(requests("POST", containing: "/git/blobs").count, 1 + 4 + 2)
         XCTAssertEqual(csvDates(), ["2026-05-13"])
     }
 

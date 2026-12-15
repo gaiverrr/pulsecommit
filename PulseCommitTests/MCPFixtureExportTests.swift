@@ -137,7 +137,7 @@ final class MCPFixtureExportTests: XCTestCase {
 
     func test_fixtureHoldsTheAgentFilesOfItsSixRuns() async throws {
         let tree = try await MCPFixture.generate()
-        let days = Set(tree.keys.compactMap { $0.contains("/") ? String($0.prefix(10)) : nil })
+        let days = Set(tree.keys.compactMap { $0.contains("/") && !$0.hasPrefix("weekly/") ? String($0.prefix(10)) : nil })
         XCTAssertEqual(days.count, 13)
 
         let csv = try XCTUnwrap(tree[AgentFileName.dailyCSV].map { String(decoding: $0, as: UTF8.self) })
@@ -165,13 +165,44 @@ final class MCPFixtureExportTests: XCTestCase {
         XCTAssertEqual(entries.first { $0["date"] as? String == "2026-05-12" }?["timezone"] as? String, "America/New_York")
     }
 
+    func test_fixtureHoldsTheWeeklyDigestsOfItsThreeWeeks() async throws {
+        let tree = try await MCPFixture.generate()
+        XCTAssertEqual(tree.keys.filter { $0.hasPrefix("weekly/") }.sorted(), [
+            "weekly/2026-W18.json", "weekly/2026-W18.md",
+            "weekly/2026-W19.json", "weekly/2026-W19.md",
+            "weekly/2026-W20.json", "weekly/2026-W20.md"
+        ])
+        func week(_ name: String) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(tree["weekly/\(name).json"])) as? [String: Any])
+        }
+        XCTAssertEqual(try week("2026-W18")["days"] as? [String], ["2026-05-01", "2026-05-02", "2026-05-03"])
+        XCTAssertEqual(try week("2026-W19")["missing_days"] as? [String], ["2026-05-08"])
+        XCTAssertEqual(try week("2026-W19")["partial"] as? Bool, true)
+        XCTAssertEqual(try week("2026-W19")["previous_week"] as? String, "2026-W18")
+        XCTAssertEqual(try week("2026-W20")["partial_days"] as? [String], ["2026-05-14"])
+        XCTAssertEqual(try week("2026-W20")["generated_at"] as? String, "2026-05-14T16:30:00Z")
+        let types = try ["2026-W18", "2026-W19"].flatMap { try XCTUnwrap(try week($0)["workouts"] as? [[String: Any]]) }.compactMap { $0["type"] as? String }
+        XCTAssertEqual(types, ["outdoor_run", "indoor_cycling", "traditional_strength_training"])
+        let sleep = try XCTUnwrap((try week("2026-W20")["metrics"] as? [String: [String: Any]])?["sleep_min"])
+        XCTAssertEqual(sleep["value_days"] as? Int, 3, "2026-05-13 has no sleep and is not counted as 0")
+        XCTAssertEqual(sleep["mean"] as? Int, 448)
+        for name in ["2026-W18", "2026-W19", "2026-W20"] {
+            let markdown = try XCTUnwrap(tree["weekly/\(name).md"])
+            XCTAssertLessThan(markdown.count, 1500, name)
+            XCTAssertTrue(String(decoding: markdown, as: UTF8.self).hasPrefix(WeeklyDigestFile.marker), name)
+        }
+    }
+
     func test_agentFilesRebuiltFromCommittedSummariesEqualTheGeneratedOnes() async throws {
         let tree = try await MCPFixture.generate()
         let summaries = tree.filter { $0.key.hasSuffix("/summary.json") }
         XCTAssertEqual(summaries.count, 13)
         let records = try summaries.keys.sorted().map { try AgentDayRecord(summaryJSON: try XCTUnwrap(tree[$0])) }
         let rebuilt = AgentFilesBuilder().build(records: records, state: AgentFilesState())
-        XCTAssertEqual(rebuilt.files.map(\.path).sorted(), ["README.md", "daily.csv", "index.json", "latest.json"])
+        XCTAssertEqual(rebuilt.files.map(\.path).sorted(), [
+            "README.md", "daily.csv", "index.json", "latest.json",
+            "weekly/2026-W18.json", "weekly/2026-W18.md", "weekly/2026-W19.json", "weekly/2026-W19.md", "weekly/2026-W20.json", "weekly/2026-W20.md"
+        ])
         for file in rebuilt.files where file.path != AgentFileName.index {
             XCTAssertEqual(file.data, tree[file.path], file.path)
         }

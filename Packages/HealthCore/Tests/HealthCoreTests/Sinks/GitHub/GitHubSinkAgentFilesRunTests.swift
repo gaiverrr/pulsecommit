@@ -97,7 +97,7 @@ final class GitHubSinkAgentFilesRunTests: XCTestCase {
         XCTAssertEqual(pending, ["2026-05-12", "2026-05-13"])
 
         try await deliver(sink, "2026-05-14")
-        XCTAssertEqual(blobPosts(), 7)
+        XCTAssertEqual(blobPosts(), 3 + 4 + 2)
         XCTAssertEqual(csvDates(), ["2026-05-12", "2026-05-13", "2026-05-14"])
         XCTAssertEqual((repository.text("index.json") ?? "").components(separatedBy: "\"date\":").count - 1, 3)
         XCTAssertTrue(repository.text("latest.json")?.contains("\"date\" : \"2026-05-14\"") ?? false)
@@ -150,7 +150,7 @@ final class GitHubSinkAgentFilesRunTests: XCTestCase {
         XCTAssertEqual(afterThirty, [])
         try await deliver(sink, "2026-05-31")
         XCTAssertEqual(csvDates().count, 31)
-        XCTAssertEqual(blobPosts(), 31 + 4 + 4)
+        XCTAssertEqual(blobPosts(), 31 + 4 + 4 + 2 * 5 + 2 * 1, "weeks W18 to W22 with day 30, W22 again with day 31")
     }
 
     func testFailedRunIsReconciledFromCommittedSummariesOnTheNextRun() async throws {

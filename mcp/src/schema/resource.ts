@@ -44,7 +44,7 @@ export function schemaMarkdown(): string {
     '',
     'The folder name is the local day in the export timezone. Files are never deleted by a re-export, so `summary.json` decides which workouts and sample files count. A sample file for a category in `unavailable_categories` is ignored.',
     '',
-    'Optional agent files next to the day folders (`latest.json`, `index.json`, `daily.csv`, `README.md`) are for readers without this server. It does not read them: days come only from `<YYYY-MM-DD>/summary.json`.',
+    'Optional agent files next to the day folders (`latest.json`, `index.json`, `daily.csv`, `README.md` and the weekly digests in `weekly/`) are for readers without this server. It does not read them: days come only from `<YYYY-MM-DD>/summary.json`.',
     '',
     '## Metrics',
     '',

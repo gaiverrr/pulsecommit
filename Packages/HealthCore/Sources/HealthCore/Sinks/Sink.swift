@@ -90,9 +90,9 @@ public protocol SinkNoticeReporting: Sink {
     func drainNotices() async -> [String]
 }
 
-/// A sink that wants to know how many days the run delivers, in order,
+/// A sink that wants to know which local days the run delivers, in order,
 /// before the first `deliver` call. Optional: a sink that is never told
 /// treats every day as the last one.
 public protocol RunAwareSink: Sink {
-    func beginRun(dayCount: Int) async
+    func beginRun(days: [String]) async
 }

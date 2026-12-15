@@ -47,6 +47,7 @@ public struct AgentFilesState: Equatable, Sendable {
     public var dayFolders: Set<String>
     public var latestDate: String?
     public var ownsReadme: Bool
+    public var weeks: [String: WeeklyDigestFile.Existing]
 
     public init(
         indexSchemaVersion: String = SchemaVersion.current,
@@ -55,8 +56,10 @@ public struct AgentFilesState: Equatable, Sendable {
         csvRows: [String: String] = [:],
         dayFolders: Set<String> = [],
         latestDate: String? = nil,
-        ownsReadme: Bool = true
+        ownsReadme: Bool = true,
+        weeks: [String: WeeklyDigestFile.Existing] = [:]
     ) {
+        self.weeks = weeks
         self.indexSchemaVersion = indexSchemaVersion
         self.indexEntries = indexEntries
         self.csvHeader = csvHeader
@@ -100,6 +103,15 @@ public struct AgentFilesState: Equatable, Sendable {
         }
         state.dayFolders = Set(existing.dayFolders.filter(AgentDay.isDayKey))
         return (state, notices)
+    }
+
+    public mutating func loadWeek(_ week: ISOWeek, json: Data?, markdown: Data?) throws {
+        if let json {
+            weeks[week.name] = try WeeklyDigestFile.parse(json, week: week)
+        }
+        if let markdown, !WeeklyDigestFile.isOwnedMarkdown(markdown) {
+            throw AgentFilesError.foreignFile(name: WeeklyDigestFile.markdownPath(week))
+        }
     }
 
     private static func droppedNotice(file: String, count: Int, unit: String, plural: String) -> String {

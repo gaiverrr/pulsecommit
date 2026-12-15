@@ -122,7 +122,8 @@ private actor NoticeSink: SinkNoticeReporting, RunAwareSink {
     private let failsOnDelivery: Int?
     private let consentFailure: Bool
     private var deliveries = 0
-    private var announced: [Int] = []
+    private var announced: [[String]] = []
+    private var delivered: [String] = []
 
     init(id: String, notices: [String], failsOnDelivery: Int? = nil, consentFailure: Bool = false) {
         self.id = id
@@ -132,14 +133,16 @@ private actor NoticeSink: SinkNoticeReporting, RunAwareSink {
         self.consentFailure = consentFailure
     }
 
-    func beginRun(dayCount: Int) { announced.append(dayCount) }
-    func announcedDayCounts() -> [Int] { announced }
+    func beginRun(days: [String]) { announced.append(days) }
+    func announcedDays() -> [[String]] { announced }
     func deliveryCount() -> Int { deliveries }
+    func deliveredDays() -> [String] { delivered }
 
     func refill() { pending = template }
 
     func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
         deliveries += 1
+        if let record = try? AgentDayRecord(snapshot: snapshot) { delivered.append(record.date) }
         if deliveries == failsOnDelivery {
             deliveries -= 1
             if consentFailure { throw HealthExportAuthorizationError.consentRequired }
@@ -865,7 +868,7 @@ final class OrchestratorTests: XCTestCase {
         )
     }
 
-    func test_runTellsRunAwareSinksHowManyDaysFollow() async throws {
+    func test_runTellsRunAwareSinksWhichDaysFollow() async throws {
         let now = iso("2026-04-10T12:00:00Z")
         let github = NoticeSink(id: "github", notices: [])
         let plain = RecordingSink(id: "telegram")
@@ -882,10 +885,15 @@ final class OrchestratorTests: XCTestCase {
             enabledSinkIds: ["github", "telegram"]
         ))
         XCTAssertEqual(status, .success)
-        let announced = await github.announcedDayCounts()
+        let announced = await github.announcedDays()
         let deliveries = await github.deliveryCount()
         XCTAssertGreaterThan(deliveries, 1)
-        XCTAssertEqual(announced, [deliveries])
+        XCTAssertEqual(announced.count, 1)
+        XCTAssertEqual(announced.first?.count, deliveries)
+        XCTAssertEqual(announced.first, announced.first?.sorted())
+        XCTAssertTrue(announced.first?.allSatisfy { ISOWeek(dayKey: $0) != nil } ?? false)
+        let delivered = await github.deliveredDays()
+        XCTAssertEqual(announced.first, delivered, "the announced keys are the days the sink files the summaries under")
     }
 
     func test_successfulRun_withoutNotices_recordsNoMessage() async throws {
