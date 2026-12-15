@@ -34,6 +34,24 @@ final class ShortcutsOutputIntentTests: XCTestCase {
         XCTAssertEqual(String(describing: DestinationOption.self), "DestinationOption")
     }
 
+    func test_getActionsSayTheyMustBeAllowedFirstAndKeepDayTappable() throws {
+        XCTAssertEqual(
+            String(localized: GetHealthDataIntent.description.descriptionText),
+            "Returns one day of your selected Health categories as text for the next action. Pulse Commit sends nothing. Allow it first in Pulse Commit → Settings → Schedule via Shortcuts."
+        )
+        XCTAssertEqual(
+            String(localized: GetHealthDataZIPIntent.description.descriptionText),
+            "Returns one day of your selected Health categories as a ZIP file for the next action. Pulse Commit sends nothing. Allow it first in Pulse Commit → Settings → Schedule via Shortcuts."
+        )
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(
+            contentsOf: root.appendingPathComponent("PulseCommit/Intents/GetHealthDataIntent.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(source.contains("Summary(\"Get \\(\\.$output) for \\(\\.$day): \\(\\.$date)\")"))
+        XCTAssertTrue(source.contains("Summary(\"Get ZIP for \\(\\.$day): \\(\\.$date)\")"))
+    }
+
     func test_appShortcutsKeepTheirPhrasesAndOrder() throws {
         XCTAssertEqual(PulseCommitShortcuts.appShortcuts.count, 3)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

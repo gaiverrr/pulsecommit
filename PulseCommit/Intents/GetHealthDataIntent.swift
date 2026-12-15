@@ -42,7 +42,7 @@ enum HealthDataTextOutput: String, AppEnum {
 struct GetHealthDataIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Health Data"
     static let description = IntentDescription(
-        "Returns one day of your selected Health categories as text for the next action. Pulse Commit sends nothing.",
+        "Returns one day of your selected Health categories as text for the next action. Pulse Commit sends nothing. Allow it first in Pulse Commit → Settings → Schedule via Shortcuts.",
         resultValueName: "Health Data"
     )
 
@@ -59,7 +59,7 @@ struct GetHealthDataIntent: AppIntent {
 
     static var parameterSummary: some ParameterSummary {
         When(\.$day, .equalTo, HealthDataDayOption.date) {
-            Summary("Get \(\.$output) for \(\.$day) \(\.$date)")
+            Summary("Get \(\.$output) for \(\.$day): \(\.$date)")
         } otherwise: {
             Summary("Get \(\.$output) for \(\.$day)")
         }
@@ -81,7 +81,7 @@ struct GetHealthDataIntent: AppIntent {
 struct GetHealthDataZIPIntent: AppIntent {
     static let title: LocalizedStringResource = "Get Health Data ZIP"
     static let description = IntentDescription(
-        "Returns one day of your selected Health categories as a ZIP file for the next action. Pulse Commit sends nothing.",
+        "Returns one day of your selected Health categories as a ZIP file for the next action. Pulse Commit sends nothing. Allow it first in Pulse Commit → Settings → Schedule via Shortcuts.",
         resultValueName: "Health Data ZIP"
     )
 
@@ -95,7 +95,7 @@ struct GetHealthDataZIPIntent: AppIntent {
 
     static var parameterSummary: some ParameterSummary {
         When(\.$day, .equalTo, HealthDataDayOption.date) {
-            Summary("Get ZIP for \(\.$day) \(\.$date)")
+            Summary("Get ZIP for \(\.$day): \(\.$date)")
         } otherwise: {
             Summary("Get ZIP for \(\.$day)")
         }
