@@ -120,7 +120,7 @@ Issue #114, added 2026-12-14. Same setting, same rules as the four files above.
 - A day in `partial_days` is in the means with its totals so far. Leaving it out would be the cleaner number, but the current week's file would then lag a day behind `daily.csv`.
 - `workouts` lists every workout of the listed days in day order: `date`, `type`, `duration_minutes`, `distance_km` (absent when the workout has none). `workout_totals` has one entry per type, sorted by type: `count`, `duration_minutes`, and `distance_km` when at least one workout of the type has a distance. As in `daily.csv`, no workouts and Workouts off look the same.
 - `partial` is true when fewer than 7 days of the week are listed or a listed day is partial. It is computed from the rows, never from the clock, so a week that ended with a day that was never exported stays partial; `missing_days` and `partial_days` say why.
-- `generated_at` is the `generated_at` of the newest listed day of the week. No second clock: the same repository content gives the same bytes.
+- `generated_at` is the `generated_at` of the newest listed day of the week. No second clock: the same repository content gives the same bytes. When that day's `summary.json` cannot be read, `generated_at` is left out rather than taken from another day.
 - The JSON text is written by hand in a fixed key order (like `index.json`), one line per metric and per workout.
 
 The `.md` starts with `<!-- pulsecommit:weekly -->`, then a heading, one status line, one table row per metric with data (`Mean`, `Min`, `Max`, `Days`, and `Change` when there is a previous week), the workout totals and the first 8 workouts; more are counted and left to the `.json`. With all 18 metrics, a change column and 4 workouts it stays under 1.5 KB (tested); with 21 workouts under 2 KB. The fixture weeks are 1.1 to 1.3 KB (1,065 to 1,319 bytes).
@@ -146,7 +146,7 @@ Rejected: reading the other six `summary.json` files on every export (up to 12 r
 
 A day whose row and committed `summary.json` disagree about `workouts_min` (the day was exported again with the setting off) is read back on every export of its week, 2 requests, until it is exported again with the setting on.
 
-If a `summary.json` that has to be read cannot be read as a Pulse Commit summary, the week is still written without that day's workouts and the History entry carries a note naming the day.
+If a `summary.json` that has to be read cannot be read as a Pulse Commit summary, the week is still written without that day's workouts and the History entry carries a note naming the day. A `daily.csv` row whose day folder is gone gets its own note (no day folder) and costs no request. A day is named at most once per run, however many upload commits the run makes.
 
 ### Which weeks a run writes
 
@@ -181,9 +181,11 @@ A week `.json` is 2.3 to 3.7 KB in the fixture and a `.md` 1.1 to 1.3 KB, so the
 | Either name in another letter case, as a folder, or larger than 1 MiB | the run stops without downloading it |
 | Ours from a newer 1.x version | read for its `days`, `generated_at` and `workouts`; rewritten whole at this version, like `latest.json`: unknown keys are not carried, because every value in the file is derived |
 | Any other file in `weekly/`, and week files of weeks the run does not write | not read, not changed |
-| HTTP error or undecodable blob while reading | the day is not committed |
+| HTTP error or undecodable blob while reading | the day is not committed. A blob GET that gets a 5xx is tried again twice, after 0.2 s and 0.6 s, before that |
 
-The orchestrator now passes the local day keys of the run to run-aware sinks (`RunAwareSink.beginRun(days:)`, replacing `beginRun(dayCount:)`), so the sink checks the week files of the whole run in its first delivery and a foreign one stops the run before its first commit. A caller that only gives a count (tests) gets the check when the week is reached; days committed before that wait in the pending store as usual.
+The message for a foreign `weekly` name adds that the weekly folder name is reserved for Agent files.
+
+The orchestrator now passes the local day keys of the run to run-aware sinks (`RunAwareSink.beginRun(days:)`, replacing `beginRun(dayCount:)`), so the sink checks the week files of the whole run in its first delivery and a foreign one stops the run before its first commit. The count-only `beginRun(dayCount:)` is internal and used by tests only; such a caller gets the check when the week is reached; days committed before that wait in the pending store as usual.
 
 A 422 (ref moved) drops the checked weeks together with the rest of the carried state; they are read again against the new parent.
 
