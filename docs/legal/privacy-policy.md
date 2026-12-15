@@ -2,7 +2,7 @@
 
 Pulse Commit has no servers. No developer collects, stores, or sees your data.
 
-Last updated: 2026-12-13.
+Last updated: 2026-12-15.
 
 ## What we collect
 
