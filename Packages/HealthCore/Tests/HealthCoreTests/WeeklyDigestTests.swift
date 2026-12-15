@@ -88,8 +88,6 @@ final class WeeklyDigestTests: XCTestCase {
         return state
     }
 
-    // MARK: - ISO weeks
-
     func testWeekFiftyThreeRunsIntoJanuary() throws {
         for day in ["2026-12-28", "2026-12-31", "2027-01-01", "2027-01-03"] {
             XCTAssertEqual(ISOWeek(dayKey: day)?.name, "2026-W53", day)
@@ -140,8 +138,6 @@ final class WeeklyDigestTests: XCTestCase {
         XCTAssertEqual(record.date, "2026-05-11")
         XCTAssertEqual(weekPaths(build([record])), ["weekly/2026-W20.json", "weekly/2026-W20.md"])
     }
-
-    // MARK: - Content
 
     func testStatisticsCountOnlyDaysWithData() throws {
         let output = build([
@@ -243,8 +239,6 @@ final class WeeklyDigestTests: XCTestCase {
         XCTAssertNil(totals[0]["distance_km"])
     }
 
-    // MARK: - Previous week
-
     func testChangeAgainstThePreviousWeekWhenItsRowsExist() throws {
         let first = build([
             try record("2026-05-05", steps: 1000, sleep: 400),
@@ -315,8 +309,6 @@ final class WeeklyDigestTests: XCTestCase {
         XCTAssertEqual((digest["metrics"] as? [String: [String: Any]])?["steps_count"]?["change"] as? Int, -100)
     }
 
-    // MARK: - Which weeks are written
-
     func testOnlyTheWeeksOfTheRecordsAreWritten() throws {
         let first = build([try record("2026-05-04"), try record("2026-05-12"), try record("2026-05-19")])
         XCTAssertEqual(weekPaths(first), [
@@ -327,8 +319,6 @@ final class WeeklyDigestTests: XCTestCase {
         let again = build([try record("2026-05-12", steps: 9000)], state: first.state)
         XCTAssertEqual(weekPaths(again), ["weekly/2026-W20.json", "weekly/2026-W20.md"])
     }
-
-    // MARK: - Same input, same bytes
 
     func testDayByDayBuildEqualsOneBuildOfAllDays() throws {
         let records = [
@@ -368,8 +358,6 @@ final class WeeklyDigestTests: XCTestCase {
         }
     }
 
-    // MARK: - Days the week file does not describe
-
     func testListedDaysTheWeekFileDoesNotDescribeAreAskedFor() throws {
         let first = build([
             try record("2026-05-11", workouts: [Planned(minutes: 38)]),
@@ -401,6 +389,7 @@ final class WeeklyDigestTests: XCTestCase {
         XCTAssertEqual(AgentFilesBuilder().weekDaysToRead(records: [older], state: state), ["2026-05-14"])
         XCTAssertEqual(AgentFilesBuilder().weekDaysToRead(records: [older], state: first.state), [])
         XCTAssertEqual(try json("2026-W20", in: build([older], state: first.state))["generated_at"] as? String, "2026-05-15T05:00:00Z")
+        XCTAssertNil(try json("2026-W20", in: build([older], state: state))["generated_at"], "never taken from another day")
     }
 
     func testCarriedWorkoutsThatDisagreeWithTheRowAreNotUsed() throws {
@@ -438,8 +427,6 @@ final class WeeklyDigestTests: XCTestCase {
         XCTAssertNil(metrics["future_column"])
         XCTAssertEqual(digest["partial_days"] as? [String], ["2026-05-13"])
     }
-
-    // MARK: - Files that are already there
 
     private func assertStops(_ json: String?, markdown: String? = nil, _ expected: AgentFilesError, line: UInt = #line) {
         var state = AgentFilesState()
@@ -487,8 +474,6 @@ final class WeeklyDigestTests: XCTestCase {
         """.utf8), markdown: nil)
         XCTAssertEqual(state.weeks["2026-W20"]?.days, [])
     }
-
-    // MARK: - Markdown
 
     func testMarkdownIsShortPlainAndCarriesTheMarker() throws {
         let output = build([

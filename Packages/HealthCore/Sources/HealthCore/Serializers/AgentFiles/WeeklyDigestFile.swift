@@ -169,7 +169,7 @@ public enum WeeklyDigestFile {
         let missing = weekDays.filter { !listed.contains($0) }
         let partialDays = days.filter { isPartial(row: $0.row) }.map(\.date)
         let partial = !missing.isEmpty || !partialDays.isEmpty
-        let generatedAt = days.last?.generatedAt ?? days.compactMap(\.generatedAt).max()
+        let generatedAt = days.last?.generatedAt
         let previousName = previousRows.isEmpty ? nil : week.previous?.name
 
         let rows = days.map(\.row)
