@@ -161,13 +161,14 @@ final class WeeklyDigestTests: XCTestCase {
         XCTAssertNil(digest["previous_week"])
 
         let metrics = try XCTUnwrap(digest["metrics"] as? [String: [String: Any]])
-        XCTAssertEqual(metrics["steps_count"]?["days"] as? Int, 3)
+        XCTAssertEqual(metrics["steps_count"]?["value_days"] as? Int, 3)
+        XCTAssertNil(metrics["steps_count"]?["days"])
         XCTAssertEqual(metrics["steps_count"]?["mean"] as? Double, 2333.67)
         XCTAssertEqual(metrics["steps_count"]?["min"] as? Int, 1000)
         XCTAssertEqual(metrics["steps_count"]?["max"] as? Int, 4001)
         XCTAssertEqual(metrics["steps_count"]?["unit"] as? String, "count")
         XCTAssertNil(metrics["steps_count"]?["change"])
-        XCTAssertEqual(metrics["sleep_min"]?["days"] as? Int, 3)
+        XCTAssertEqual(metrics["sleep_min"]?["value_days"] as? Int, 3)
         XCTAssertEqual(metrics["sleep_min"]?["mean"] as? Int, 450)
         XCTAssertEqual(metrics["sleep_deep_min"]?["mean"] as? Int, 75)
         XCTAssertEqual(metrics["weight_kg"]?["mean"] as? Double, 78.28)
@@ -181,8 +182,8 @@ final class WeeklyDigestTests: XCTestCase {
         let output = build([try record("2026-05-11", steps: 123_456_789, weight: 0.000_012_5)])
         let file = try XCTUnwrap(text("weekly/2026-W20.json", in: output))
         XCTAssertTrue(file.hasPrefix("{\n  \"schema_version\": \"1.0\",\n  \"week\": \"2026-W20\",\n  \"start_date\": \"2026-05-11\",\n  \"end_date\": \"2026-05-17\",\n  \"generated_at\": \"2026-05-12T00:59:59Z\",\n  \"partial\": true,\n"))
-        XCTAssertTrue(file.contains("    \"steps_count\": {\"unit\": \"count\", \"days\": 1, \"mean\": 123456789, \"min\": 123456789, \"max\": 123456789}"))
-        XCTAssertTrue(file.contains("\"weight_kg\": {\"unit\": \"kg\", \"days\": 1, \"mean\": 0, \"min\": 0.0000125, \"max\": 0.0000125}"))
+        XCTAssertTrue(file.contains("    \"steps_count\": {\"unit\": \"count\", \"value_days\": 1, \"mean\": 123456789, \"min\": 123456789, \"max\": 123456789}"))
+        XCTAssertTrue(file.contains("\"weight_kg\": {\"unit\": \"kg\", \"value_days\": 1, \"mean\": 0, \"min\": 0.0000125, \"max\": 0.0000125}"))
         XCTAssertTrue(file.hasSuffix("  \"workouts\": [],\n  \"workout_totals\": []\n}\n"))
         XCTAssertFalse(file.contains("e-"))
     }
@@ -257,14 +258,15 @@ final class WeeklyDigestTests: XCTestCase {
         XCTAssertEqual(digest["previous_week"] as? String, "2026-W19")
         let metrics = try XCTUnwrap(digest["metrics"] as? [String: [String: Any]])
         XCTAssertEqual(metrics["steps_count"]?["previous_mean"] as? Int, 1500)
-        XCTAssertEqual(metrics["steps_count"]?["previous_days"] as? Int, 2)
+        XCTAssertEqual(metrics["steps_count"]?["previous_value_days"] as? Int, 2)
+        XCTAssertNil(metrics["steps_count"]?["previous_days"])
         XCTAssertEqual(metrics["steps_count"]?["change"] as? Int, 300)
         XCTAssertEqual(metrics["sleep_min"]?["change"] as? Int, 30)
         XCTAssertNil(metrics["weight_kg"]?["change"], "no value last week, no change")
         XCTAssertNil(metrics["weight_kg"]?["previous_mean"])
 
         let markdown = try XCTUnwrap(text("weekly/2026-W20.md", in: second))
-        XCTAssertTrue(markdown.contains("Change is the mean against 2026-W19."))
+        XCTAssertTrue(markdown.contains("Days with data: 1 of 7. Missing: 2026-05-12, 2026-05-13, 2026-05-14, 2026-05-15, 2026-05-16, 2026-05-17. Change: mean minus the 2026-W19 mean (2 days listed there).\n"))
         XCTAssertTrue(markdown.contains("| steps_count | 1800 | 1800 | 1800 | 1 | +300 |"))
         XCTAssertTrue(markdown.contains("| weight_kg | 78 | 78 | 78 | 1 |  |"))
     }
@@ -274,7 +276,35 @@ final class WeeklyDigestTests: XCTestCase {
         let file = try XCTUnwrap(text("weekly/2026-W20.json", in: output))
         XCTAssertFalse(file.contains("previous"))
         XCTAssertFalse(file.contains("change"))
-        XCTAssertFalse(try XCTUnwrap(text("weekly/2026-W20.md", in: output)).contains("Change is"))
+        let markdown = try XCTUnwrap(text("weekly/2026-W20.md", in: output))
+        XCTAssertFalse(markdown.contains("Change"))
+        XCTAssertTrue(markdown.contains("| Metric | Mean | Min | Max | Days |\n|---|---|---|---|---|\n| steps_count | 1800 | 1800 | 1800 | 1 |\n"))
+    }
+
+    func testChangeIsTheDifferenceOfThePrintedMeans() throws {
+        let first = build([
+            try record("2026-05-04", steps: 999),
+            try record("2026-05-05", steps: 1000),
+            try record("2026-05-06", steps: 1000)
+        ])
+        let second = build([
+            try record("2026-05-11", steps: 1000),
+            try record("2026-05-12", steps: 1000),
+            try record("2026-05-13", steps: 1001)
+        ], state: first.state)
+        let steps = try XCTUnwrap((try json("2026-W20", in: second)["metrics"] as? [String: [String: Any]])?["steps_count"])
+        XCTAssertEqual(steps["mean"] as? Double, 1000.33)
+        XCTAssertEqual(steps["previous_mean"] as? Double, 999.67)
+        XCTAssertEqual(steps["change"] as? Double, 0.66)
+        XCTAssertTrue(try XCTUnwrap(text("weekly/2026-W20.md", in: second)).contains("| steps_count | 1000.33 | 1000 | 1001 | 3 | +0.66 |"))
+    }
+
+    func testCompleteWeekKeepsItsWordAndNamesThePreviousWeek() throws {
+        let first = build([try record("2026-05-07", steps: 1000)])
+        let second = build(try ISOWeek(name: "2026-W20")!.days.map { try record($0) }, state: first.state)
+        XCTAssertTrue(try XCTUnwrap(text("weekly/2026-W20.md", in: second)).contains(
+            "Days with data: 7 of 7. Complete week. Change: mean minus the 2026-W19 mean (1 day listed there).\n"
+        ))
     }
 
     func testPreviousWeekAcrossTheWeekYearBoundary() throws {
@@ -397,10 +427,10 @@ final class WeeklyDigestTests: XCTestCase {
         let digest = try json("2026-W20", in: output)
         let metrics = try XCTUnwrap(digest["metrics"] as? [String: [String: Any]])
         XCTAssertEqual(digest["days"] as? [String], ["2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14", "2026-05-15"])
-        XCTAssertEqual(metrics["steps_count"]?["days"] as? Int, 4, "the row with a quoted cell gives no value: its columns cannot be trusted")
+        XCTAssertEqual(metrics["steps_count"]?["value_days"] as? Int, 4, "the row with a quoted cell gives no value: its columns cannot be trusted")
         XCTAssertEqual(metrics["steps_count"]?["mean"] as? Int, 4000)
         XCTAssertEqual(metrics["steps_count"]?["max"] as? Int, 7000)
-        XCTAssertEqual(metrics["active_energy_kcal"]?["days"] as? Int, 1)
+        XCTAssertEqual(metrics["active_energy_kcal"]?["value_days"] as? Int, 1)
         XCTAssertEqual(metrics["active_energy_kcal"]?["mean"] as? Double, 250.5)
         XCTAssertNil(metrics["resting_energy_kcal"])
         XCTAssertNil(metrics["energy_intake_kcal"])
@@ -469,13 +499,13 @@ final class WeeklyDigestTests: XCTestCase {
         <!-- pulsecommit:weekly -->
         # Week 2026-W20: 2026-05-11 to 2026-05-17
 
-        Days with data: 2 of 7. Missing: 2026-05-13, 2026-05-14, 2026-05-15, 2026-05-16, 2026-05-17. Not final: 2026-05-12. Partial week.
+        Days with data: 2 of 7. Missing: 2026-05-13, 2026-05-14, 2026-05-15, 2026-05-16, 2026-05-17. Not final, in the means as exported: 2026-05-12.
 
-        | Metric | Mean | Min | Max | Days | Change |
-        |---|---|---|---|---|---|
-        | steps_count | 1500 | 1000 | 2000 | 2 |  |
-        | sleep_min | 420 | 420 | 420 | 1 |  |
-        | sleep_deep_min | 70 | 70 | 70 | 1 |  |
+        | Metric | Mean | Min | Max | Days |
+        |---|---|---|---|---|
+        | steps_count | 1500 | 1000 | 2000 | 2 |
+        | sleep_min | 420 | 420 | 420 | 1 |
+        | sleep_deep_min | 70 | 70 | 70 | 1 |
 
         Workouts: 1 (outdoor_run 1, 38 min, 6.2 km).
 

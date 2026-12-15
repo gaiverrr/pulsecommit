@@ -275,7 +275,7 @@ final class GitHubSinkWeeklyDigestTests: XCTestCase {
         let digest = try week("2026-W20")
         XCTAssertEqual(digest["days"] as? [String], ["2026-05-11", "2026-05-12"])
         XCTAssertEqual((digest["workouts"] as? [Any])?.count, 0)
-        XCTAssertEqual((digest["metrics"] as? [String: [String: Any]])?["steps_count"]?["days"] as? Int, 2)
+        XCTAssertEqual((digest["metrics"] as? [String: [String: Any]])?["steps_count"]?["value_days"] as? Int, 2)
         let notices = await sink.drainNotices()
         XCTAssertEqual(notices, [
             "2026-05-11: summary.json in the repository could not be read as a Pulse Commit summary, so the weekly digest does not list the workouts of this day. Export it again to add them."

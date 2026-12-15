@@ -126,6 +126,10 @@ public enum WeeklyDigestFile {
         DailyCSVFile.cell(.double(rounded(value)))
     }
 
+    private static func change(_ mean: Double, _ previous: Double) -> Double {
+        rounded(rounded(mean) - rounded(previous))
+    }
+
     private static func exact(_ value: Double) -> String {
         DailyCSVFile.cell(.double(value))
     }
@@ -207,9 +211,9 @@ public enum WeeklyDigestFile {
         json += "  \"partial_days\": \(list(partialDays)),\n"
         if let previousName { json += "  \"previous_week\": \"\(previousName)\",\n" }
         let metricLines = stats.map { stat -> String in
-            var line = "    \(quoted(stat.name)): {\"unit\": \(quoted(stat.unit)), \"days\": \(stat.days), \"mean\": \(text(stat.mean)), \"min\": \(exact(stat.min)), \"max\": \(exact(stat.max))"
+            var line = "    \(quoted(stat.name)): {\"unit\": \(quoted(stat.unit)), \"value_days\": \(stat.days), \"mean\": \(text(stat.mean)), \"min\": \(exact(stat.min)), \"max\": \(exact(stat.max))"
             if let previous = stat.previous {
-                line += ", \"previous_days\": \(previous.days), \"previous_mean\": \(text(previous.mean)), \"change\": \(text(stat.mean - previous.mean))"
+                line += ", \"previous_value_days\": \(previous.days), \"previous_mean\": \(text(previous.mean)), \"change\": \(text(change(stat.mean, previous.mean)))"
             }
             return line + "}"
         }
@@ -236,15 +240,25 @@ public enum WeeklyDigestFile {
         ]
         var status = "Days with data: \(listed.count) of 7."
         if !missing.isEmpty { status += " Missing: \(missing.joined(separator: ", "))." }
-        if !partialDays.isEmpty { status += " Not final: \(partialDays.joined(separator: ", "))." }
-        status += partial ? " Partial week." : " Complete week."
-        if let previousName { status += " Change is the mean against \(previousName)." }
+        if !partialDays.isEmpty { status += " Not final, in the means as exported: \(partialDays.joined(separator: ", "))." }
+        if !partial { status += " Complete week." }
+        if let previousName {
+            let count = previousRows.count == 1 ? "1 day" : "\(previousRows.count) days"
+            status += " Change: mean minus the \(previousName) mean (\(count) listed there)."
+        }
         lines.append(status)
         if !stats.isEmpty {
-            lines += ["", "| Metric | Mean | Min | Max | Days | Change |", "|---|---|---|---|---|---|"]
+            if previousName == nil {
+                lines += ["", "| Metric | Mean | Min | Max | Days |", "|---|---|---|---|---|"]
+            } else {
+                lines += ["", "| Metric | Mean | Min | Max | Days | Change |", "|---|---|---|---|---|---|"]
+            }
             lines += stats.map { stat in
-                let change = stat.previous.map { signed(stat.mean - $0.mean) } ?? ""
-                return "| \(stat.name) | \(text(stat.mean)) | \(exact(stat.min)) | \(exact(stat.max)) | \(stat.days) | \(change) |"
+                var line = "| \(stat.name) | \(text(stat.mean)) | \(exact(stat.min)) | \(exact(stat.max)) | \(stat.days) |"
+                if previousName != nil {
+                    line += " \(stat.previous.map { signed(change(stat.mean, $0.mean)) } ?? "") |"
+                }
+                return line
             }
         }
         lines.append("")
