@@ -103,7 +103,7 @@ Issue #114, added 2026-12-14. Same setting, same rules as the four files above.
   "partial_days": ["2026-05-14"],
   "previous_week": "2026-W19",
   "metrics": {
-    "steps_count": {"unit": "count", "days": 4, "mean": 5332, "min": 4428, "max": 6336, "previous_days": 6, "previous_mean": 6511, "change": -1179}
+    "steps_count": {"unit": "count", "value_days": 4, "mean": 5332, "min": 4428, "max": 6336, "previous_value_days": 6, "previous_mean": 6511, "change": -1179}
   },
   "workouts": [
     {"date": "2026-05-12", "type": "outdoor_run", "duration_minutes": 38, "distance_km": 6.2}
@@ -115,18 +115,21 @@ Issue #114, added 2026-12-14. Same setting, same rules as the four files above.
 ```
 
 - `metrics` uses the `daily.csv` column names and units, for the 18 metric columns (`steps_count` to `vo2_max_ml_per_kg_min`). `workouts_count` and `workouts_min` are not there: the workouts list and totals carry that. Sleep averages are the `mean` of the five `sleep_*` columns; there is no second sleep object.
-- `days` counts the days of the week with a value. A day without one is left out of `mean`, `min` and `max`. A metric without any value that week is absent. Nothing is ever 0 because it was missing.
-- `previous_week`, `previous_days`, `previous_mean` and `change` are present only when `daily.csv` has a row for the week before and, per metric, a value in it. `change` is this week's mean minus the previous mean.
+- `value_days` counts the days of the week with a value; the top-level `days` lists the dates. A day without one is left out of `mean`, `min` and `max`. A metric without any value that week is absent. Nothing is ever 0 because it was missing.
+- `previous_week`, `previous_value_days`, `previous_mean` and `change` are present only when `daily.csv` has a row for the week before and, per metric, a value in it. `change` is this week's printed mean minus the printed previous mean.
+- A day in `partial_days` is in the means with its totals so far. Leaving it out would be the cleaner number, but the current week's file would then lag a day behind `daily.csv`.
 - `workouts` lists every workout of the listed days in day order: `date`, `type`, `duration_minutes`, `distance_km` (absent when the workout has none). `workout_totals` has one entry per type, sorted by type: `count`, `duration_minutes`, and `distance_km` when at least one workout of the type has a distance. As in `daily.csv`, no workouts and Workouts off look the same.
 - `partial` is true when fewer than 7 days of the week are listed or a listed day is partial. It is computed from the rows, never from the clock, so a week that ended with a day that was never exported stays partial; `missing_days` and `partial_days` say why.
 - `generated_at` is the `generated_at` of the newest listed day of the week. No second clock: the same repository content gives the same bytes.
 - The JSON text is written by hand in a fixed key order (like `index.json`), one line per metric and per workout.
 
-The `.md` starts with `<!-- pulsecommit:weekly -->`, then a heading, one status line, one table row per metric with data (`Mean`, `Min`, `Max`, `Days`, `Change`), the workout totals and the first 8 workouts; more are counted and left to the `.json`. With all 18 metrics, a change column and 4 workouts it stays under 1.5 KB (tested); with 21 workouts under 2 KB. The fixture weeks are 1.1 to 1.3 KB.
+The `.md` starts with `<!-- pulsecommit:weekly -->`, then a heading, one status line, one table row per metric with data (`Mean`, `Min`, `Max`, `Days`, and `Change` when there is a previous week), the workout totals and the first 8 workouts; more are counted and left to the `.json`. With all 18 metrics, a change column and 4 workouts it stays under 1.5 KB (tested); with 21 workouts under 2 KB. The fixture weeks are 1.1 to 1.3 KB (1,065 to 1,319 bytes).
+
+The status line gives the days with data out of 7, the missing dates, the partial dates ("Not final, in the means as exported"), "Complete week." for 7 final days, and with a previous week "Change: mean minus the 2026-W19 mean (6 days listed there)." There is no "Partial week" wording: a finished week with a gap would keep it for good.
 
 ### Numbers
 
-Every value is taken from the `daily.csv` cell of that day, for the days of the current run too, so a digest built during an export and one rebuilt from the repository are the same bytes. The cell is the `summary.json` value digit for digit; the export holds no finer value, so this is what "unrounded" resolves to. `min`, `max` and workout distances are printed exactly like a `daily.csv` cell. `mean`, `previous_mean`, `change` and total distances are rounded to 2 decimals, half away from zero, then printed the same way (`.` decimal separator, no exponent, no trailing zeros). `change` is computed from the unrounded means, so it can differ by 0.01 from the difference of the two printed means.
+Every value is taken from the `daily.csv` cell of that day, for the days of the current run too, so a digest built during an export and one rebuilt from the repository are the same bytes. The cell is the `summary.json` value digit for digit; the export holds no finer value, so this is what "unrounded" resolves to. `min`, `max` and workout distances are printed exactly like a `daily.csv` cell. `mean`, `previous_mean`, `change` and total distances are rounded to 2 decimals, half away from zero, then printed the same way (`.` decimal separator, no exponent, no trailing zeros). `change` is the difference of the two rounded means, rounded again, so it always equals the difference of the two printed means; it can differ by 0.01 from the difference of the unrounded means.
 
 Rows are read defensively: by position under the fixed header, so extra columns of a newer 1.x header are ignored; a short row or anything that is not a plain decimal number is missing data for that cell. A row that contains a double quote gives no metric value at all: a quoted cell can hold a comma (a spreadsheet saved `"4,34"`), which shifts every later column.
 
@@ -165,7 +168,7 @@ On top of the four files (first delivery: 1 tree GET per folder level and up to 
 | Any day commit of a multi-day run that does not upload the files | 0 | 0 |
 | A listed day the week file does not describe | + 1 tree GET + 1 blob GET per day | - |
 
-A week `.json` is 2 to 3.5 KB in the fixture and a `.md` 1.1 to 1.3 KB, so the upload size does not grow with history.
+A week `.json` is 2.3 to 3.7 KB in the fixture and a `.md` 1.1 to 1.3 KB, so the upload size does not grow with history.
 
 ### Files that are already there
 
