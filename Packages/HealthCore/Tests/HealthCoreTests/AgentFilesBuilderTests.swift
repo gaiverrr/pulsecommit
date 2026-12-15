@@ -443,6 +443,10 @@ final class AgentFilesBuilderTests: XCTestCase {
         for part in ["daily.csv", "left unchanged", "not committed", "Move or rename it, change Subdir, or turn Agent files off in Destinations - GitHub."] {
             XCTAssertTrue(message.contains(part), part)
         }
+        XCTAssertFalse(message.contains("reserved"))
+        for name in ["weekly", "Weekly", "weekly/2026-W20.md"] {
+            XCTAssertTrue(AgentFilesError.foreignFile(name: name).localizedDescription.contains("The weekly folder name is reserved for Agent files."), name)
+        }
     }
 
     func testReadErrorTextsSayWhatWasNotCommittedAndWhatToDo() {

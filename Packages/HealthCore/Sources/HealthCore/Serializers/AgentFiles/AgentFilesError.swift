@@ -12,7 +12,8 @@ extension AgentFilesError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .foreignFile(let name):
-            return "Agent files: \(name) in the export folder is not a Pulse Commit file. It was left unchanged and this day was not committed. Move or rename it, change Subdir, or turn Agent files off in Destinations - GitHub."
+            let folder = name.split(separator: "/").first?.lowercased() == "weekly" ? " The weekly folder name is reserved for Agent files." : ""
+            return "Agent files: \(name) in the export folder is not a Pulse Commit file.\(folder) It was left unchanged and this day was not committed. Move or rename it, change Subdir, or turn Agent files off in Destinations - GitHub."
         case .unsupportedVersion(let name, let version):
             return "Agent files: \(name) in the export folder has schema \(version), which this app version does not write. It was left unchanged and this day was not committed. Update Pulse Commit on this iPhone, or turn Agent files off in Destinations - GitHub."
         case .readFailed(let statusCode):
