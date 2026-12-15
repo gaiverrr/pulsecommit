@@ -184,7 +184,7 @@ final class MCPFixtureExportTests: XCTestCase {
         let types = try ["2026-W18", "2026-W19"].flatMap { try XCTUnwrap(try week($0)["workouts"] as? [[String: Any]]) }.compactMap { $0["type"] as? String }
         XCTAssertEqual(types, ["outdoor_run", "indoor_cycling", "traditional_strength_training"])
         let sleep = try XCTUnwrap((try week("2026-W20")["metrics"] as? [String: [String: Any]])?["sleep_min"])
-        XCTAssertEqual(sleep["days"] as? Int, 3, "2026-05-13 has no sleep and is not counted as 0")
+        XCTAssertEqual(sleep["value_days"] as? Int, 3, "2026-05-13 has no sleep and is not counted as 0")
         XCTAssertEqual(sleep["mean"] as? Int, 448)
         for name in ["2026-W18", "2026-W19", "2026-W20"] {
             let markdown = try XCTUnwrap(tree["weekly/\(name).md"])

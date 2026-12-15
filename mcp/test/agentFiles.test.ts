@@ -261,7 +261,7 @@ describe('weekly digests next to the day folders', () => {
         end_date: string;
         partial: boolean;
         partial_days: string[];
-        metrics: Record<string, { days: number; mean: number; min: number; max: number }>;
+        metrics: Record<string, { value_days: number; mean: number; min: number; max: number; previous_mean?: number; change?: number }>;
         workouts: { date: string; type: string; duration_minutes: number }[];
       };
       const names = Object.keys(digest.metrics);
@@ -276,8 +276,9 @@ describe('weekly digests next to the day folders', () => {
         for (const name of chunk) {
           const column = table.columns.indexOf(sources.get(name) as string);
           const values = table.rows.map((row) => row[column]).filter((value): value is number => typeof value === 'number');
-          const stat = digest.metrics[name] as { days: number; mean: number; min: number; max: number };
-          expect(stat.days, `${week} ${name}`).toBe(values.length);
+          const stat = digest.metrics[name];
+          expect(stat.value_days, `${week} ${name}`).toBe(values.length);
+          if (stat.previous_mean !== undefined) expect(stat.change, `${week} ${name}`).toBe(roundHalfAway(stat.mean - stat.previous_mean));
           expect(stat.min, `${week} ${name}`).toBe(Math.min(...values));
           expect(stat.max, `${week} ${name}`).toBe(Math.max(...values));
           expect(stat.mean, `${week} ${name}`).toBe(roundHalfAway(values.reduce((a, b) => a + b, 0) / values.length));
