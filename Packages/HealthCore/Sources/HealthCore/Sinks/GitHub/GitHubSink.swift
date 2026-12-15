@@ -70,6 +70,7 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
     private var runDays: [String]?
     private var runDelivered = 0
     private var pendingRecords: [AgentDayRecord] = []
+    private var reportedWeekDays: Set<String> = []
 
     private struct PendingRecovery {
         var savedDays: [String] = []
@@ -78,9 +79,6 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
     }
     private static let maxRecoveryReads = 4
 
-    // Week files are read when a run is about to write their week. With the
-    // run's days known from `beginRun(days:)` that is the first delivery, so
-    // a week file that is not ours stops the run before its first commit.
     private struct AgentCarry {
         var state: AgentFilesState
         var unreported: [String]
@@ -109,11 +107,12 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
         self.pendingStore = agentFiles ? agentFilesPending : nil
     }
 
-    public func beginRun(dayCount: Int) {
+    func beginRun(dayCount: Int) {
         guard agentFiles != nil else { return }
         runDayCount = dayCount
         runDays = nil
         runDelivered = 0
+        reportedWeekDays = []
     }
 
     public func beginRun(days: [String]) {
@@ -121,10 +120,14 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
         runDayCount = days.count
         runDays = days
         runDelivered = 0
+        reportedWeekDays = []
     }
 
     public func drainNotices() -> [String] {
-        defer { notices = [] }
+        defer {
+            notices = []
+            reportedWeekDays = []
+        }
         return notices
     }
 
@@ -251,7 +254,7 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
         let parent = try await getCommit(owner: owner, repo: repo, token: token, sha: parentSha)
         var allFiles = files
         var deletions: [String] = []
-        var agent: (record: AgentDayRecord, carry: AgentCarry, output: AgentFilesBuilder.Output?, unread: [String])?
+        var agent: (record: AgentDayRecord, carry: AgentCarry, output: AgentFilesBuilder.Output?, unread: [String], noFolder: [String])?
         if let agentFiles {
             let record = try AgentDayRecord(snapshot: snapshot)
             var carry: AgentCarry
@@ -283,10 +286,14 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
                 allFiles += applySubdir(output.files)
                 deletions = applySubdir(output.deletions.map { FileEntry(path: $0, data: Data()) }).map(\.path)
                 let read = Set(supplement.map(\.date))
-                agent = (record, carry, output, needed.filter { !read.contains($0) })
+                agent = (
+                    record, carry, output,
+                    needed.filter { carry.dayTrees[$0] != nil && !read.contains($0) },
+                    needed.filter { carry.dayTrees[$0] == nil }
+                )
             } else {
                 await pendingStore?.setPendingDays(Self.uniqueDays(carry.recovery.savedDays + own.map(\.date)))
-                agent = (record, carry, nil, [])
+                agent = (record, carry, nil, [], [])
             }
         }
         let commit = try await attemptCommit(
@@ -315,10 +322,17 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
                     let one = unreadable.count == 1
                     notices.append("\(unreadable.joined(separator: ", ")): summary.json in the repository could not be read as a Pulse Commit summary, so index.json and daily.csv do not list \(one ? "this day" : "these days"). Export \(one ? "it" : "them") again to add \(one ? "it" : "them").")
                 }
-                if !agent.unread.isEmpty {
-                    let one = agent.unread.count == 1
-                    notices.append("\(agent.unread.joined(separator: ", ")): summary.json in the repository could not be read as a Pulse Commit summary, so the weekly digest does not list the workouts of \(one ? "this day" : "these days"). Export \(one ? "it" : "them") again to add them.")
+                let unread = agent.unread.filter { !reportedWeekDays.contains($0) }
+                if !unread.isEmpty {
+                    let one = unread.count == 1
+                    notices.append("\(unread.joined(separator: ", ")): summary.json in the repository could not be read as a Pulse Commit summary, so the weekly digest does not list the workouts of \(one ? "this day" : "these days"). Export \(one ? "it" : "them") again to add them.")
                 }
+                let noFolder = agent.noFolder.filter { !reportedWeekDays.contains($0) }
+                if !noFolder.isEmpty {
+                    let one = noFolder.count == 1
+                    notices.append("\(noFolder.joined(separator: ", ")): the repository has no day folder for \(one ? "this day" : "these days"), so the weekly digest does not list \(one ? "its" : "their") workouts. Export \(one ? "it" : "them") again to add them.")
+                }
+                reportedWeekDays.formUnion(unread + noFolder)
                 if !pendingRecords.isEmpty || !agent.carry.recovery.savedDays.isEmpty { await pendingStore?.setPendingDays([]) }
                 pendingRecords = []
             } else {
@@ -496,9 +510,21 @@ public actor GitHubSink: GitRepoSink, SinkNoticeReporting, RunAwareSink {
         return response.tree
     }
 
+    private static let blobReadRetryDelays: [UInt64] = [200_000_000, 600_000_000]
+
     private func readBlob(owner: String, repo: String, token: String, sha: String) async throws -> Data {
         let request = GitHubAPI.getBlobRequest(owner: owner, repo: repo, token: token, sha: sha)
-        let response = try await send(request, expecting: GitHubGetBlobResponse.self)
+        var delays = Self.blobReadRetryDelays[...]
+        let response: GitHubGetBlobResponse
+        while true {
+            do {
+                response = try await send(request, expecting: GitHubGetBlobResponse.self)
+                break
+            } catch GitHubSinkError.httpError(let statusCode, let body) where (500..<600).contains(statusCode) {
+                guard let delay = delays.popFirst() else { throw GitHubSinkError.httpError(statusCode: statusCode, body: body) }
+                try await Task.sleep(nanoseconds: delay)
+            }
+        }
         switch response.encoding {
         case "base64":
             guard let data = Data(base64Encoded: response.content, options: .ignoreUnknownCharacters) else {

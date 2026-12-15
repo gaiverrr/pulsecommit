@@ -69,8 +69,6 @@ final class GitHubSinkWeeklyDigestTests: XCTestCase {
         XCTAssertEqual(count("POST", "/git/"), posts, "nothing may be uploaded", line: line)
     }
 
-    // MARK: - Commit model and cost
-
     func testOneDayExportWritesTheWeekInTheDayCommit() async throws {
         try await deliver(sink(), "2026-05-14", workouts: [Planned(minutes: 38, km: 6.2)])
 
@@ -203,8 +201,6 @@ final class GitHubSinkWeeklyDigestTests: XCTestCase {
         XCTAssertEqual(try week("2026-W20")["days"] as? [String], ["2026-05-14"])
     }
 
-    // MARK: - Recovery
-
     func testRecoveredDaysRefreshTheirWeeks() async throws {
         let failed = sink()
         await failed.beginRun(days: ["2026-05-08", "2026-05-09", "2026-05-11", "2026-05-12"])
@@ -242,8 +238,6 @@ final class GitHubSinkWeeklyDigestTests: XCTestCase {
         XCTAssertFalse(expected.contains(nil))
     }
 
-    // MARK: - Days the week file does not describe
-
     func testDeletedWeekFileIsRebuiltFromTheCommittedSummaries() async throws {
         try await deliver(sink(), "2026-05-11", workouts: [Planned(minutes: 38, km: 6.2)])
         try await deliver(sink(), "2026-05-12")
@@ -271,18 +265,55 @@ final class GitHubSinkWeeklyDigestTests: XCTestCase {
         ])
         let sink = sink()
         try await deliver(sink, "2026-05-12")
+        try await deliver(sink, "2026-05-13")
 
         let digest = try week("2026-W20")
-        XCTAssertEqual(digest["days"] as? [String], ["2026-05-11", "2026-05-12"])
+        XCTAssertEqual(digest["days"] as? [String], ["2026-05-11", "2026-05-12", "2026-05-13"])
         XCTAssertEqual((digest["workouts"] as? [Any])?.count, 0)
-        XCTAssertEqual((digest["metrics"] as? [String: [String: Any]])?["steps_count"]?["value_days"] as? Int, 2)
+        XCTAssertEqual((digest["metrics"] as? [String: [String: Any]])?["steps_count"]?["value_days"] as? Int, 3)
         let notices = await sink.drainNotices()
         XCTAssertEqual(notices, [
             "2026-05-11: summary.json in the repository could not be read as a Pulse Commit summary, so the weekly digest does not list the workouts of this day. Export it again to add them."
+        ], "reported once per run")
+
+        try await deliver(sink, "2026-05-14")
+        let next = await sink.drainNotices()
+        XCTAssertEqual(next.count, 1, "a new run reports it again")
+    }
+
+    func testRowWithoutADayFolderIsReportedAsSuch() async throws {
+        try await deliver(sink(), "2026-05-11", workouts: [Planned(minutes: 38, km: 6.2)])
+        repository.commitDirectly(files: ["weekly/2026-W20.json": Data("{\"schema_version\":\"1.0\",\"week\":\"2026-W20\"}".utf8)])
+        repository.removeDirectly(paths: ["2026-05-11"])
+        let sink = sink()
+        try await deliver(sink, "2026-05-12")
+
+        XCTAssertEqual(try week("2026-W20")["days"] as? [String], ["2026-05-11", "2026-05-12"])
+        let notices = await sink.drainNotices()
+        XCTAssertEqual(notices, [
+            "2026-05-11: the repository has no day folder for this day, so the weekly digest does not list its workouts. Export it again to add them."
         ])
     }
 
-    // MARK: - Files that are already there
+    func testNewestDayWithAnUnreadableSummaryLeavesGeneratedAtOut() async throws {
+        try await deliver(sink(), "2026-05-12")
+        repository.commitDirectly(files: [
+            "weekly/2026-W20.json": Data("{\"schema_version\":\"1.0\",\"week\":\"2026-W20\"}".utf8),
+            "2026-05-12/summary.json": Data("{\"broken\":true}".utf8)
+        ])
+        try await deliver(sink(), "2026-05-11")
+
+        let digest = try week("2026-W20")
+        XCTAssertEqual(digest["days"] as? [String], ["2026-05-11", "2026-05-12"])
+        XCTAssertNil(digest["generated_at"])
+    }
+
+    func testOneFailedReadOfAWeekFileIsRetried() async throws {
+        try await deliver(sink(), "2026-05-13")
+        repository.blobReadFailures = 1
+        try await deliver(sink(), "2026-05-14")
+        XCTAssertEqual(try week("2026-W20")["days"] as? [String], ["2026-05-13", "2026-05-14"])
+    }
 
     func testForeignWeekFilesStopTheRunAndAreLeftUnchanged() async throws {
         let cases: [(path: String, content: String, error: AgentFilesError)] = [
@@ -391,8 +422,6 @@ final class GitHubSinkWeeklyDigestTests: XCTestCase {
         XCTAssertEqual(digest["days"] as? [String], ["2026-05-12", "2026-05-13", "2026-05-14"])
         XCTAssertEqual((digest["workouts"] as? [[String: Any]])?.map { $0["type"] as? String }, ["yoga"])
     }
-
-    // MARK: - Setting off
 
     func testSettingOffSendsTheSameBytesAsASinkBuiltWithoutTheSetting() async throws {
         let days = ["2026-05-10", "2026-05-11", "2026-05-18"]

@@ -15,6 +15,7 @@ final class FakeGitHubRepository: @unchecked Sendable {
     private var counter = 0
     private var patchHooks: [() -> GitHubMockTransport.Response?] = []
     var blobReadStatus: Int?
+    var blobReadFailures = 0
     var truncatedTrees = false
     var sizeOverrides: [String: Int] = [:]
     var staleRefOnce: String?
@@ -46,6 +47,16 @@ final class FakeGitHubRepository: @unchecked Sendable {
             for (path, data) in files {
                 let sha = storeBlob(data)
                 tree = insert(.blob(sha), at: path.split(separator: "/").map(String.init), into: tree)
+            }
+            head = storeCommit(tree: tree, parents: [head])
+        }
+    }
+
+    func removeDirectly(paths: [String]) {
+        locked {
+            var tree = commits[head]?.tree ?? ""
+            for path in paths {
+                tree = insert(nil, at: path.split(separator: "/").map(String.init), into: tree)
             }
             head = storeCommit(tree: tree, parents: [head])
         }
@@ -107,6 +118,10 @@ final class FakeGitHubRepository: @unchecked Sendable {
             }
             if method == "GET", let sha = suffix(path, after: "/git/blobs/"), let data = blobs[sha] {
                 if let blobReadStatus { return .json(["message": "boom"], statusCode: blobReadStatus) }
+                if blobReadFailures > 0 {
+                    blobReadFailures -= 1
+                    return .json(["message": "bad gateway"], statusCode: 502)
+                }
                 let wrapped = data.base64EncodedString(options: [.lineLength64Characters, .endLineWithLineFeed])
                 return .json(["sha": sha, "content": wrapped, "encoding": "base64"])
             }
