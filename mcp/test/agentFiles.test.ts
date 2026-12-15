@@ -276,7 +276,7 @@ describe('weekly digests next to the day folders', () => {
         for (const name of chunk) {
           const column = table.columns.indexOf(sources.get(name) as string);
           const values = table.rows.map((row) => row[column]).filter((value): value is number => typeof value === 'number');
-          const stat = digest.metrics[name];
+          const stat = digest.metrics[name] as { value_days: number; mean: number; min: number; max: number; previous_mean?: number; change?: number };
           expect(stat.value_days, `${week} ${name}`).toBe(values.length);
           if (stat.previous_mean !== undefined) expect(stat.change, `${week} ${name}`).toBe(roundHalfAway(stat.mean - stat.previous_mean));
           expect(stat.min, `${week} ${name}`).toBe(Math.min(...values));
