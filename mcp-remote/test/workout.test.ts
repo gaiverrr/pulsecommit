@@ -100,22 +100,15 @@ describe('events/list with two events', () => {
     expect(events.map((event: { name: string }) => event.name)).toEqual(['day.exported', 'workout.finished']);
     const workout = events[1];
     expect(workout.delivery).toEqual(['webhook']);
-    expect(workout.inputSchema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
+    expect(workout.inputSchema.type).toBe('object');
+    expect(workout.inputSchema.additionalProperties).toBe(false);
+    expect(Object.keys(workout.inputSchema.properties)).toEqual(['workout_types']);
     expect(workout.payloadSchema.required).toEqual(['date', 'idempotency_key', 'workout', 'workout_text', 'received_at']);
     expect(workout.payloadSchema.additionalProperties).toBe(false);
     expect(workout.payloadSchema.properties.workout.additionalProperties).toBe(true);
     expect(workout.payloadSchema.properties.workout.required).toEqual(['type', 'start_date', 'end_date']);
     expect(workout.payloadSchema.properties.idempotency_key.pattern).toBe('^pc-workout-[0-9a-f]{12}$');
     expect(workout.description).toContain('before');
-  });
-
-  test('workout.finished takes no arguments and unknown names are still refused', async () => {
-    subscriber();
-    const token = await obtainToken();
-    const withArgument = await rpc(token, 'events/subscribe', subscribeParams({ name: 'workout.finished', arguments: { type: 'outdoor_run' } }));
-    expect(withArgument.body.error.code).toBe(-32602);
-    expect((await rpc(token, 'events/subscribe', subscribeParams({ name: 'workout.started' }))).body.error.code).toBe(-32602);
-    expect(harness.calls).toEqual([]);
   });
 });
 

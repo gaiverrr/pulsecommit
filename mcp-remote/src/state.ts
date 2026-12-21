@@ -10,6 +10,7 @@ import {
   EVENT_NAMES,
   MAX_EVENT_BYTES,
   WORKOUT_EVENT_NAME,
+  WORKOUT_TYPE_SET,
   failure,
   MAX_EVENT_DATES,
   type RpcOutcome,
@@ -165,6 +166,38 @@ export function subscriptionId(principal: string, url: string, name: string, arg
   return `sub_${sha256Hex(canonicalJson([principal, url, name, args])).slice(0, 32)}`;
 }
 
+function truncated(values: unknown[]): unknown[] {
+  return values.slice(0, 10).map((value) => (typeof value === 'string' ? value.slice(0, 64) : typeof value));
+}
+
+type NormalizedArguments = { ok: true; args: Record<string, unknown> } | { ok: false; outcome: RpcOutcome };
+
+function normalizeArguments(name: string, args: Record<string, unknown>): NormalizedArguments {
+  const allowed = name === WORKOUT_EVENT_NAME ? ['workout_types'] : [];
+  const unknown = Object.keys(args).filter((key) => !allowed.includes(key));
+  if (unknown.length > 0) {
+    const message = allowed.length === 0 ? `${name} takes no arguments` : `${name} does not take these arguments`;
+    return { ok: false, outcome: failure(ERROR_INVALID_PARAMS, message, { unknown: truncated(unknown) }) };
+  }
+  if (args.workout_types === undefined) return { ok: true, args: {} };
+  const list = args.workout_types;
+  if (!Array.isArray(list)) return { ok: false, outcome: failure(ERROR_INVALID_PARAMS, 'workout_types must be an array of strings', { invalid: truncated([list]) }) };
+  const bad = list.filter((item) => typeof item !== 'string' || !WORKOUT_TYPE_SET.has(item));
+  if (bad.length > 0) return { ok: false, outcome: failure(ERROR_INVALID_PARAMS, 'workout_types contains unknown workout types', { invalid: truncated(bad) }) };
+  const types = [...new Set(list as string[])].sort();
+  return { ok: true, args: types.length === 0 ? {} : { workout_types: types } };
+}
+
+function unsubscribeArguments(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  const normalized = normalizeArguments(name, args);
+  return normalized.ok ? normalized.args : args;
+}
+
+function wantsWorkout(argumentsJson: string, type: unknown): boolean {
+  const parsed = JSON.parse(argumentsJson) as { workout_types?: string[] };
+  return parsed.workout_types === undefined || (typeof type === 'string' && parsed.workout_types.includes(type));
+}
+
 export function grantedTtlMs(ttlMs: unknown): number | undefined {
   if (ttlMs === undefined) return DEFAULT_TTL_MS;
   if (ttlMs === null) return MAX_TTL_MS;
@@ -242,7 +275,8 @@ export class PulseState extends DurableObject<Env> {
     if (retryAt > 0) return { duplicate: false, retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now) / SECOND)) };
     const subscriptions = this.sql
       .exec<SubscriptionRow>('SELECT * FROM subscriptions WHERE name = ? AND expires_at > ? ORDER BY id', WORKOUT_EVENT_NAME, now)
-      .toArray();
+      .toArray()
+      .filter((row) => wantsWorkout(row.arguments, workout.type));
     const timestamp = iso(now);
     let data: Record<string, unknown> | undefined;
     let bytes = 0;
@@ -534,8 +568,8 @@ export class PulseState extends DurableObject<Env> {
     if (typeof name !== 'string' || !EVENT_NAMES.has(name)) return failure(ERROR_INVALID_PARAMS, 'Unknown event name', { kind: 'event' });
     const args = params.arguments === undefined ? {} : params.arguments;
     if (!isRecord(args)) return failure(ERROR_INVALID_PARAMS, 'arguments must be an object');
-    const unknown = Object.keys(args);
-    if (unknown.length > 0) return failure(ERROR_INVALID_PARAMS, `${name} takes no arguments`, { unknown: unknown.slice(0, 10).map((k) => k.slice(0, 64)) });
+    const normalized = normalizeArguments(name, args);
+    if (!normalized.ok) return normalized.outcome;
     const delivery = params.delivery;
     if (!isRecord(delivery) || delivery.mode !== 'webhook') {
       return failure(ERROR_INVALID_PARAMS, 'delivery.mode must be "webhook"', { feature: 'deliveryMode' });
@@ -552,7 +586,7 @@ export class PulseState extends DurableObject<Env> {
     const checked = checkCallbackUrl(delivery.url);
     if (!checked.ok) return failure(ERROR_CALLBACK_ENDPOINT, 'CallbackEndpointError', { reason: checked.reason });
     const url = checked.href;
-    const id = subscriptionId(principal, url, name, args);
+    const id = subscriptionId(principal, url, name, normalized.args);
 
     this.purge(runtime.now());
     if (!this.subscription(id)) {
@@ -607,7 +641,7 @@ export class PulseState extends DurableObject<Env> {
         id,
         principal,
         name,
-        canonicalJson(args),
+        canonicalJson(normalized.args),
         url,
         secret,
         expiresAt,
@@ -638,7 +672,7 @@ export class PulseState extends DurableObject<Env> {
     const delivery = params.delivery;
     if (!isRecord(delivery) || typeof delivery.url !== 'string') return failure(ERROR_INVALID_PARAMS, 'delivery.url must be a string');
     const checked = checkCallbackUrl(delivery.url);
-    if (checked.ok) this.removeSubscription(subscriptionId(principal, checked.href, params.name, args));
+    if (checked.ok) this.removeSubscription(subscriptionId(principal, checked.href, params.name, unsubscribeArguments(params.name, args)));
     await this.scheduleAlarm();
     logEvent({ event: 'unsubscribe', result: 'ok' });
     return { ok: true, result: {} };
