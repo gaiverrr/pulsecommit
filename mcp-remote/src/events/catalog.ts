@@ -1,3 +1,5 @@
+import { WORKOUT_TYPES } from '../../../mcp/src/schema/catalog.js';
+
 export const EVENT_NAME = 'day.exported';
 export const MAX_EVENT_DATES = 400;
 
@@ -40,7 +42,13 @@ export const WORKOUT_FINISHED_EVENT = {
   delivery: ['webhook'],
   inputSchema: {
     type: 'object',
-    properties: {},
+    properties: {
+      workout_types: {
+        type: 'array',
+        items: { type: 'string', enum: [...WORKOUT_TYPES] },
+        description: 'Only deliver workouts of these types. Omit or pass an empty array to receive every workout.',
+      },
+    },
     additionalProperties: false,
   },
   payloadSchema: {
@@ -66,6 +74,8 @@ export const WORKOUT_FINISHED_EVENT = {
     additionalProperties: false,
   },
 } as const;
+
+export const WORKOUT_TYPE_SET: ReadonlySet<string> = new Set(WORKOUT_TYPES);
 
 export const EVENTS = [DAY_EXPORTED_EVENT, WORKOUT_FINISHED_EVENT] as const;
 export const EVENT_NAMES: ReadonlySet<string> = new Set(EVENTS.map((event) => event.name));
