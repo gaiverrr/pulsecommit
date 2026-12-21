@@ -90,6 +90,18 @@ final class HistoryStore {
         return try context.fetch(descriptor).map(HistoryEntrySnapshot.init(entry:))
     }
 
+    func recentExportEntries(limit: Int) throws -> [HistoryEntrySnapshot] {
+        guard let container else { return [] }
+        let context = ModelContext(container)
+        let prefix = ShortcutsOutputKind.historySinkPrefix
+        var descriptor = FetchDescriptor<HistoryEntry>(
+            predicate: #Predicate { !$0.sinksJoined.starts(with: prefix) },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = limit
+        return try context.fetch(descriptor).map(HistoryEntrySnapshot.init(entry:))
+    }
+
     func entry(id: UUID) throws -> HistoryEntrySnapshot? {
         guard let container else { return nil }
         let context = ModelContext(container)

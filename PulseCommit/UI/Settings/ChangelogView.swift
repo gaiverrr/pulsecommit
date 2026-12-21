@@ -9,6 +9,12 @@ struct ChangelogEntry: Identifiable, Equatable {
 
 struct ChangelogView: View {
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.2.0", items: [
+            "New GitHub option, Agent files. Each export also writes latest.json, index.json, daily.csv and README.md to the repo root, plus a weekly summary in weekly/. Turn it on in Destinations → GitHub. On for new installs, off after an update.",
+            "Two new Shortcuts actions, Get Health Data and Get Health Data ZIP, hand one day of data to the next action in your shortcut. The first time, allow it in Settings → Schedule via Shortcuts.",
+            "Share a day without a destination. On Home (Today or Yesterday) or in a History entry, share the ZIP or summary.md, or copy the summary as Markdown.",
+            "Webhook: new Send finished workouts option in Destinations → Webhook posts one JSON event per saved workout. Needs separate consent and Workouts on. Off by default."
+        ]),
         ChangelogEntry(version: "1.1.0", items: [
             "Every workout type is exported by name. Basketball no longer shows as other.",
             "New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass. On for new installs, off after an update.",

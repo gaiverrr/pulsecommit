@@ -44,6 +44,41 @@ final class HistoryDetailViewTests: XCTestCase {
         XCTAssertEqual(view.fullErrorMessage, "export failed")
     }
 
+    func test_successNote_showsDestinationNoticeOfASuccessfulRun() {
+        let note = "index.json in the repository was not a Pulse Commit index. It was replaced and lists only the days of this run."
+        let entry = HistoryEntry(
+            startedAt: Date(),
+            finishedAt: Date(),
+            status: .success,
+            sinks: ["github"],
+            daysCovered: ["2026-05-14"],
+            errorMessage: note,
+            errorKind: HistoryErrorKind.destinationNotice,
+            githubCommitSha: "abcdef0123456789"
+        )
+        XCTAssertEqual(HistoryDetailView(entry: entry).successNote, note)
+    }
+
+    func test_successNote_isAbsentWithoutANotice() {
+        let entry = HistoryEntry(
+            startedAt: Date(),
+            finishedAt: Date(),
+            status: .success,
+            sinks: ["github"],
+            daysCovered: ["2026-05-14"]
+        )
+        XCTAssertNil(HistoryDetailView(entry: entry).successNote)
+        let failed = HistoryEntry(
+            startedAt: Date(),
+            finishedAt: Date(),
+            status: .failed,
+            sinks: ["github"],
+            daysCovered: [],
+            errorMessage: "sink failed"
+        )
+        XCTAssertNil(HistoryDetailView(entry: failed).successNote)
+    }
+
     func test_shortHash_usesGithubShaWhenAvailable() {
         let entry = HistoryEntry(
             startedAt: Date(),
