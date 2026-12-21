@@ -24,6 +24,7 @@ The webhook destination is available from release 1.0.2; the payload is describe
 - [OpenClaw](openclaw.md)
 - [Hermes Agent](hermes.md)
 - [Telegram bot-to-bot](telegram-bot-to-bot.md)
+- [ChatGPT dots](chatgpt-dots.md): run a ChatGPT task for each finished workout, through your own relay. Not yet tested with a real ChatGPT client.
 - [SKILL.md: read the GitHub export](skills/pulse-commit-health/SKILL.md)
 - [pulsecommit-mcp](../../mcp/README.md): a read-only MCP server over a clone of the GitHub export or the repository itself, with tools for date ranges, workouts and samples. Not yet tested end to end.
 
