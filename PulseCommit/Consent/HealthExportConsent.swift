@@ -132,6 +132,7 @@ final class HealthExportConsentStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let clock: @Sendable () -> Date
     private let lock = NSLock()
+    private var shareDayInvalidation: (@Sendable () -> Void)?
 
     init(defaults: UserDefaults = .standard, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.defaults = defaults
@@ -172,6 +173,62 @@ final class HealthExportConsentStore: @unchecked Sendable {
             for destination in HealthExportDestinationKind.allCases {
                 defaults.removeObject(forKey: Self.storageKey(for: destination))
             }
+            defaults.removeObject(forKey: Self.shareDayStorageKey)
+            defaults.removeObject(forKey: Self.shortcutsOutputStorageKey)
+        }
+        let handler = lock.withLock { shareDayInvalidation }
+        handler?()
+    }
+
+    func bindShareDayInvalidation(_ handler: @escaping @Sendable () -> Void) {
+        lock.withLock { shareDayInvalidation = handler }
+    }
+
+    static let shareDayStorageKey = "healthExportConsent.shareDay"
+
+    func acceptShareDay(_ scope: ShareDayConsentScope) {
+        let record = ShareDayConsentRecord(scope: scope, acceptedAt: clock())
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        lock.withLock {
+            defaults.set(data, forKey: Self.shareDayStorageKey)
+        }
+    }
+
+    func hasCurrentShareDayConsent(for scope: ShareDayConsentScope) -> Bool {
+        shareDayRecord()?.scope == scope
+    }
+
+    func shareDayRecord() -> ShareDayConsentRecord? {
+        lock.withLock {
+            guard let data = defaults.data(forKey: Self.shareDayStorageKey) else { return nil }
+            return try? JSONDecoder().decode(ShareDayConsentRecord.self, from: data)
+        }
+    }
+
+    static let shortcutsOutputStorageKey = "healthExportConsent.shortcutsOutput"
+
+    func acceptShortcutsOutput(_ scope: ShortcutsOutputConsentScope) {
+        let record = ShortcutsOutputConsentRecord(scope: scope, acceptedAt: clock())
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        lock.withLock {
+            defaults.set(data, forKey: Self.shortcutsOutputStorageKey)
+        }
+    }
+
+    func hasCurrentShortcutsOutputConsent(for scope: ShortcutsOutputConsentScope) -> Bool {
+        shortcutsOutputRecord()?.scope == scope
+    }
+
+    func shortcutsOutputRecord() -> ShortcutsOutputConsentRecord? {
+        lock.withLock {
+            guard let data = defaults.data(forKey: Self.shortcutsOutputStorageKey) else { return nil }
+            return try? JSONDecoder().decode(ShortcutsOutputConsentRecord.self, from: data)
+        }
+    }
+
+    func revokeShortcutsOutput() {
+        lock.withLock {
+            defaults.removeObject(forKey: Self.shortcutsOutputStorageKey)
         }
     }
 }

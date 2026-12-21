@@ -17,6 +17,7 @@ struct HomeContainerView: View {
     @State private var recentCommits: [HomeView.RecentCommitRow] = []
     @State private var recentCommitsBranchHint: String?
     @State private var latestEntry: HistoryEntrySnapshot?
+    @State private var purgedShareLeftovers = false
 
     var body: some View {
         Group {
@@ -80,7 +81,8 @@ struct HomeContainerView: View {
                     onSelectPeriod: { period in
                         viewModel.currentPeriod = period
                         container.preferences.selectedPeriod = period.storageKey
-                    }
+                    },
+                    shareDay: container.shareDay
                 )
                 .sheet(item: Binding(
                     get: { viewModel.pendingConsentScope },
@@ -99,7 +101,7 @@ struct HomeContainerView: View {
                 }
                 .sheet(item: $latestEntry) { entry in
                     NavigationStack {
-                        HistoryDetailView(entry: entry)
+                        HistoryDetailView(entry: entry, shareDay: container.shareDay)
                             .navigationTitle("Run details")
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar {
@@ -122,6 +124,10 @@ struct HomeContainerView: View {
         .onAppear {
             if viewModel == nil {
                 viewModel = HomeViewModel(container: container)
+            }
+            if !purgedShareLeftovers {
+                purgedShareLeftovers = true
+                if !container.shareDay.isBusy { ShareTemporaryFiles().purge() }
             }
             if livePreview == nil {
                 livePreview = HomeLivePreviewModel(registry: container.registry)
@@ -166,7 +172,7 @@ struct HomeContainerView: View {
     }
 
     private func loadRecentCommits() -> [HomeView.RecentCommitRow] {
-        let entries = (try? container.history.recentEntries(limit: 4)) ?? []
+        let entries = (try? container.history.recentExportEntries(limit: 4)) ?? []
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd"

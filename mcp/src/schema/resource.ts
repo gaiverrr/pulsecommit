@@ -44,6 +44,8 @@ export function schemaMarkdown(): string {
     '',
     'The folder name is the local day in the export timezone. Files are never deleted by a re-export, so `summary.json` decides which workouts and sample files count. A sample file for a category in `unavailable_categories` is ignored.',
     '',
+    'Optional agent files next to the day folders (`latest.json`, `index.json`, `daily.csv`, `README.md` and the weekly digests in `weekly/`) are for readers without this server. It does not read them: days come only from `<YYYY-MM-DD>/summary.json`.',
+    '',
     '## Metrics',
     '',
     'Names are `category.key`; `{a,b}` lists several names with the same unit, type and aggregation. Units are keyed by category: `heart_rate` is exported as `count/min` and reported as `bpm`. Aggregation is how week and month buckets combine days: sum for daily totals, max for daily maxima and flags, min for daily minima, last for the value of the latest day in the bucket, mean otherwise. Timestamps are shown in the day timezone with its offset.',

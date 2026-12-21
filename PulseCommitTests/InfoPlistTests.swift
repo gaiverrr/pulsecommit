@@ -2,7 +2,7 @@ import XCTest
 @testable import PulseCommit
 
 final class InfoPlistTests: XCTestCase {
-    private let expectedHealthUsage = "Pulse Commit reads Apple Health data you select for manual exports to your GitHub repository, Telegram chat or HTTPS webhook. If you separately turn on finished-workout messages, it also reads recently saved workouts and their heart-rate readings in the background and sends one text summary to the Telegram chat and optional topic you approve."
+    private let expectedHealthUsage = "Pulse Commit reads Apple Health data you select for manual exports to your GitHub repository, Telegram chat or HTTPS webhook, for a day you share through the iOS share sheet or copy to the clipboard, and for a day the Get Health Data actions return to a shortcut you run. If you separately turn on finished-workout delivery, it also reads recently saved workouts and their heart-rate readings in the background and sends one summary per workout to each destination you approved for it: a Telegram chat and optional topic, an HTTPS webhook, or both."
 
     private func hostInfoDictionary() -> [String: Any] {
         if let testHostPath = Bundle(for: type(of: self)).infoDictionary?["BUNDLE_LOADER"] as? String {
@@ -30,7 +30,7 @@ final class InfoPlistTests: XCTestCase {
     func test_healthUpdateUsageDescription_statesAppNeverWrites() {
         let info = hostInfoDictionary()
         let value = info["NSHealthUpdateUsageDescription"] as? String
-        XCTAssertEqual(value, "Pulse Commit does not write to Apple Health. It only reads the data you select so you can export it to your GitHub repository, Telegram chat or HTTPS webhook.")
+        XCTAssertEqual(value, "Pulse Commit does not write to Apple Health. It only reads the data you select so you can export it to your GitHub repository, Telegram chat or HTTPS webhook, share a day through the iOS share sheet, copy it to the clipboard or return it to a shortcut you run.")
     }
 
     func test_queriesSchemesDeclareShortcuts_soAddToShortcutsButtonWorks() {
