@@ -27,7 +27,7 @@ node scripts/hash-passphrase.mjs --generate | npx wrangler secret put OWNER_PASS
 node scripts/ingest-token.mjs | tee /dev/stderr | npx wrangler secret put INGEST_TOKEN
 ```
 
-The first command prints the passphrase once. Save it. The second prints the ingest token once. Copy it for the next step. `GITHUB_REPO` and `GITHUB_TOKEN` are optional here: they only give the six read tools a GitHub export to read.
+The first command prints the passphrase once. Save it. The second prints the ingest token once. Copy it for the next step. `GITHUB_REPO` and `GITHUB_TOKEN` do not affect workout events, but they decide what the six read tools return. Without both, the tools serve 13 synthetic demo days that belong to no one (`get_overview` says `"source": "demo"`). With only one of the two set, `/mcp` answers `500 github_source_incomplete`. To read your own export, set both: see [Data source](../../mcp-remote/README.md#data-source).
 
 ## 3. Point the app at the relay
 
@@ -79,7 +79,7 @@ Record or save a short workout in Apple Health, or finish one on the Watch. The 
 - The workout event arrives before the daily export of that day.
 - The event `date` is the local day the workout ended, in the iPhone's timezone at send time. A workout that crosses midnight can have a different date in the daily export, which files it under the day it started.
 - The event carries the whole workout summary: type, times, duration, distance, energy and heart rate where recorded. Tell the dot to work from the event data.
-- The six read tools read the GitHub export only. They show the workout after the next daily export lands there.
+- The six read tools read your GitHub export when `GITHUB_REPO` and `GITHUB_TOKEN` are both set, and demo data otherwise. They show a workout only after the next daily export lands in that repository. The event itself always carries your real workout.
 - The workout summary reaches OpenAI. That is a new recipient of Health data. Read OpenAI's terms for the plan you use before you turn this on.
 - The relay keeps a workout body only while its delivery is pending, at most 15 minutes. It stores no workouts after that.
 
