@@ -47,6 +47,7 @@ struct WebhookDestinationView: View {
                     testCard.id("test")
                     continueButton
                     consentCard
+                    workoutEventsCard.id("workouts")
                     removeButton
                 }
                 .padding(16)
@@ -63,6 +64,13 @@ struct WebhookDestinationView: View {
             model.attach(container)
             await model.load()
         }
+        .task(id: container.automaticWorkoutStateRevision) {
+            model.attach(container)
+            await model.refreshWorkoutEvents()
+        }
+        .onChange(of: container.webhookRevision) { _, _ in
+            Task { @MainActor in await model.refreshWorkoutEvents() }
+        }
         .onDisappear { model.leave() }
         .onChange(of: model.endpoint) { _, _ in copied = false }
         .onChange(of: model.token) { _, _ in copied = false }
@@ -75,6 +83,34 @@ struct WebhookDestinationView: View {
                 },
                 onDecline: { model.declineConsent() }
             )
+        }
+        .sheet(item: $model.presentedWorkoutConsent) { scope in
+            AutomaticWorkoutWebhookConsentSheet(
+                scope: scope,
+                onAllow: {
+                    Task { @MainActor in await model.allowWorkoutConsent(scope) }
+                },
+                onDecline: { model.declineWorkoutConsent() }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var workoutEventsCard: some View {
+        if model.hasStoredSettings {
+            AutomaticWorkoutDeliveryCard(
+                copy: .webhook,
+                isOn: model.workoutEventsEnabled,
+                state: model.workoutEventsState,
+                onToggle: { enabled in
+                    Task { @MainActor in await model.setWorkoutEvents(enabled: enabled) }
+                },
+                onRetry: { id in
+                    Task { @MainActor in await model.retryWorkoutEvent(id) }
+                }
+            )
+            PCCodeBlock(content: WebhookTokenFormatting.workoutPayloadPreview)
+                .accessibilityIdentifier("webhookWorkout.payload")
         }
     }
 
@@ -248,7 +284,7 @@ struct WebhookDestinationView: View {
 
     private var payloadCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PCSectionHeader(title: "Payload", hint: "1 request per day")
+            PCSectionHeader(title: "Payload", hint: WebhookTokenFormatting.payloadHint(workoutEvents: model.workoutEventsEnabled))
             PCCodeBlock(content: WebhookTokenFormatting.payloadPreview(header: model.tokenHeader, hasToken: !model.token.isEmpty))
         }
     }
@@ -388,6 +424,21 @@ enum WebhookTokenFormatting {
         guard token.count > 8 else { return String(repeating: "•", count: 12) }
         return String(repeating: "•", count: 12) + token.suffix(4)
     }
+
+    static func payloadHint(workoutEvents: Bool) -> String {
+        workoutEvents ? "1 per day + 1 per workout" : "1 request per day"
+    }
+
+    static let workoutPayloadPreview = [
+        "{",
+        "  \"schema_version\": \"1.0\",",
+        "  \"event_type\": \"workout\",",
+        "  \"date\": \"2026-11-23\",",
+        "  \"idempotency_key\": \"pc-workout-…\",",
+        "  \"workout\": { type, start_date, end_date, … },",
+        "  \"workout_text\": \"…\"",
+        "}"
+    ].joined(separator: "\n")
 
     static func payloadPreview(header: String, hasToken: Bool) -> String {
         var lines = [

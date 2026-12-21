@@ -7,10 +7,10 @@ Pulse Commit has no AI service and no backend. It sends your Health export to de
 | Way in | The agent gets | Use it when |
 |---|---|---|
 | Telegram chat | The daily message text and a ZIP of the JSON files, in a chat the agent is part of | The agent already lives in Telegram and you want the day in the conversation |
-| GitHub repo | One commit per day with `summary.json`, `summary.md`, samples, workouts and routes | The agent can read a repository and you want history, raw samples and routes |
-| Webhook | One JSON `POST` per exported day with the summary and a file manifest | The agent has an HTTP endpoint and you want it to react right away |
+| GitHub repo | One commit per day with `summary.json`, `summary.md`, samples, workouts and routes. With Agent files on, also `latest.json`, `index.json`, `daily.csv`, a `README.md` and one small digest per ISO week (`weekly/2026-W20.json` and `.md`) at the export root | The agent can read a repository and you want history, raw samples and routes |
+| Webhook | One JSON `POST` per exported day with the summary and a file manifest and, optionally, one per finished workout | The agent has an HTTP endpoint and you want it to react right away |
 
-The webhook destination is available from release 1.0.2; the payload is described in [the webhook spec](../specs/2026-11-26-webhook-destination.md). Each POST carries `summary` (the day's `summary.json`, including each workout's details such as source app or device, elapsed and moving time, heart rate, effort and 1-minute heart rate recovery, per-source energy totals and State of Mind entries for the selected categories), `summary_markdown` and a file manifest. Raw sample files, workout files and GPX routes are not sent; they are in GitHub exports and the Telegram ZIP.
+The webhook destination is available from release 1.0.2; the payload is described in [the webhook spec](../specs/2026-11-26-webhook-destination.md). From 1.2.0 an optional second event, `event_type: "workout"`, is sent per finished workout with `workout` and `workout_text` only; receivers must ignore an `event_type` they do not handle and answer 2xx. Each daily POST carries `summary` (the day's `summary.json`, including each workout's details such as source app or device, elapsed and moving time, heart rate, effort and 1-minute heart rate recovery, per-source energy totals and State of Mind entries for the selected categories), `summary_markdown` and a file manifest. Raw sample files, workout files and GPX routes are not sent; they are in GitHub exports and the Telegram ZIP.
 
 ## Which one
 
@@ -24,6 +24,7 @@ The webhook destination is available from release 1.0.2; the payload is describe
 - [OpenClaw](openclaw.md)
 - [Hermes Agent](hermes.md)
 - [Telegram bot-to-bot](telegram-bot-to-bot.md)
+- [ChatGPT dots](chatgpt-dots.md): run a ChatGPT task for each finished workout, through your own relay. Not yet tested with a real ChatGPT client.
 - [SKILL.md: read the GitHub export](skills/pulse-commit-health/SKILL.md)
 - [pulsecommit-mcp](../../mcp/README.md): a read-only MCP server over a clone of the GitHub export or the repository itself, with tools for date ranges, workouts and samples. Not yet tested end to end.
 

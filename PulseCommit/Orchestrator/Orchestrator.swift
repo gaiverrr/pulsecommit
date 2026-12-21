@@ -373,6 +373,10 @@ actor Orchestrator {
         let totalDays = deliverableDays.count
         await progress?(.serializing(day: 0, totalDays: totalDays))
 
+        for sink in activeSinks {
+            await (sink as? any RunAwareSink)?.beginRun(days: dayKeys)
+        }
+
         var sinkResults: [String: SinkResult] = [:]
         var completedDayKeys: [String] = []
         do {
@@ -380,7 +384,8 @@ actor Orchestrator {
                 if await consentIsValid(for: request) == false {
                     return await recordInterruptedByConsent(
                         request: request, startedAt: startedAt,
-                        deliveredDays: Array(dayKeys.prefix(dayIndex))
+                        deliveredDays: Array(dayKeys.prefix(dayIndex)),
+                        notices: await drainNotices(from: activeSinks)
                     )
                 }
                 try await withThrowingTaskGroup(of: (String, SinkResult).self) { group in
@@ -434,19 +439,22 @@ actor Orchestrator {
             if error is HealthExportAuthorizationError {
                 return await recordInterruptedByConsent(
                     request: request, startedAt: startedAt,
-                    deliveredDays: completedDayKeys
+                    deliveredDays: completedDayKeys,
+                    notices: await drainNotices(from: activeSinks)
                 )
             }
             let kind: String? = (error as? GitHubAuthError) == .sessionExpired
                 ? HistoryErrorKind.sessionExpired
                 : nil
+            let committedNotices = await drainNotices(from: activeSinks)
+            let message = (["sink failed: \(error.localizedDescription)"] + committedNotices).joined(separator: "\n")
             return await record(
                 startedAt: startedAt,
                 finishedAt: clock(),
                 status: .failed,
                 sinkIds: activeSinks.map(\.id),
                 daysCovered: dayKeys,
-                errorMessage: "sink failed: \(error.localizedDescription)",
+                errorMessage: message,
                 errorKind: kind
             )
         }
@@ -484,6 +492,10 @@ actor Orchestrator {
             advancesCursor = false
         }
 
+        let notices = await drainNotices(from: activeSinks)
+        let notice = notices.isEmpty ? nil : notices.joined(separator: "\n")
+        let noticeKind = notice == nil ? nil : HistoryErrorKind.destinationNotice
+
         let finishedAt = clock()
         let sinkIds = activeSinks.map(\.id)
 
@@ -500,7 +512,8 @@ actor Orchestrator {
                         status: .success,
                         sinks: sinkIds,
                         daysCovered: dayKeys,
-                        errorMessage: nil,
+                        errorMessage: notice,
+                        errorKind: noticeKind,
                         githubCommitSha: githubSha,
                         githubCommitURLString: githubURL,
                         githubBranch: githubBranch,
@@ -517,7 +530,8 @@ actor Orchestrator {
                         status: .success,
                         sinks: sinkIds,
                         daysCovered: dayKeys,
-                        errorMessage: nil,
+                        errorMessage: notice,
+                        errorKind: noticeKind,
                         githubCommitSha: githubSha,
                         githubCommitURLString: githubURL,
                         githubBranch: githubBranch,
@@ -542,6 +556,16 @@ actor Orchestrator {
 
         await progress?(.finished)
         return .success
+    }
+
+    private func drainNotices(from sinks: [any Sink]) async -> [String] {
+        var notices: [String] = []
+        for sink in sinks {
+            if let reporting = sink as? any SinkNoticeReporting {
+                notices += await reporting.drainNotices()
+            }
+        }
+        return notices
     }
 
     private func record(
@@ -656,15 +680,17 @@ actor Orchestrator {
     private func recordInterruptedByConsent(
         request: ExportRequest,
         startedAt: Date,
-        deliveredDays: [String]
+        deliveredDays: [String],
+        notices: [String]
     ) async -> HistoryEntry.Status {
-        await record(
+        let text = "Health export consent was revoked during this run. Earlier or in-flight payload requests may have reached the destination."
+        return await record(
             startedAt: startedAt,
             finishedAt: clock(),
             status: .failed,
             sinkIds: Array(request.enabledSinkIds),
             daysCovered: deliveredDays,
-            errorMessage: "Health export consent was revoked during this run. Earlier or in-flight payload requests may have reached the destination.",
+            errorMessage: ([text] + notices).joined(separator: "\n"),
             errorKind: HistoryErrorKind.consentRequired
         )
     }
