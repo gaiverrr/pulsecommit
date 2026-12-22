@@ -6,7 +6,7 @@ export const MAX_EVENT_DATES = 400;
 export const DAY_EXPORTED_EVENT = {
   name: EVENT_NAME,
   description:
-    'One or more days were exported from Pulse Commit. Carries the exported dates only, never health values. Read the data with get_overview and get_day.',
+    'One or more days were exported from Pulse Commit. Carries the summary of each exported day: metrics, sleep and workouts for the categories the owner exports. Work from summaries. A date listed in dates but missing from summaries was left out for size; read it with get_day if the server has a repository to read.',
   delivery: ['webhook'],
   inputSchema: {
     type: 'object',
@@ -25,9 +25,23 @@ export const DAY_EXPORTED_EVENT = {
       },
       latest_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
       days: { type: 'integer', minimum: 1, maximum: MAX_EVENT_DATES },
+      summaries: {
+        type: 'array',
+        description: 'Day summaries, ascending by date, newest days kept first when the event would be too large.',
+        items: {
+          type: 'object',
+          properties: {
+            date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+            summary: { type: 'object', description: 'The summary.json object of that day. A missing or null value was not recorded; it is not zero.', additionalProperties: true },
+          },
+          required: ['date', 'summary'],
+          additionalProperties: false,
+        },
+        maxItems: MAX_EVENT_DATES,
+      },
       received_at: { type: 'string', format: 'date-time' },
     },
-    required: ['dates', 'latest_date', 'days', 'received_at'],
+    required: ['dates', 'latest_date', 'days', 'summaries', 'received_at'],
     additionalProperties: false,
   },
 } as const;

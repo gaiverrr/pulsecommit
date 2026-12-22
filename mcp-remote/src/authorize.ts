@@ -82,7 +82,7 @@ function consentPage(details: ShownConsent, handle: string, error?: string): str
 <p>${origin}</p>
 <p>Access will be sent to <code>${escapeHtml(details.redirectHost)}</code>.</p>
 ${loopback}
-<p>The app gets read-only tools over the exported health data and may subscribe to <code>day.exported</code> events.</p>
+<p>The app gets read-only tools over the exported health data and may subscribe to <code>day.exported</code> and <code>workout.finished</code> events, which carry day and workout summaries.</p>
 ${error ? `<p class="error">${escapeHtml(error)}</p>` : ''}
 <form method="post">
 <input type="hidden" name="handle" value="${escapeHtml(handle)}">

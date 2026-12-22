@@ -1,6 +1,6 @@
 # ChatGPT dots
 
-Status: not yet tested with a real ChatGPT client.
+Status: on 2026-12-22 a `day.exported` event with dates only reached a dot from a private plugin. Day summaries and `workout.finished` have not been tested with a real ChatGPT client yet.
 
 A dot is an event-triggered task in ChatGPT. This guide sets one up so that each finished workout reaches ChatGPT a moment after Apple Health saves it. The path is: Pulse Commit app, your own relay in [`mcp-remote/`](../../mcp-remote/README.md) on Cloudflare, ChatGPT. The relay passes the workout on as a signed `workout.finished` event.
 
@@ -69,6 +69,12 @@ Example instruction for the dot, run once per workout:
 Watch for workout.finished. When one arrives, work from the event data only. Give me three lines: type, duration and distance, then average and max heart rate, then one thing that differs from a typical session of that type. If a value is missing, say it was not recorded. Do not give medical advice.
 ```
 
+To get the numbers of each exported day as well, subscribe to `day.exported`:
+
+```
+Subscribe to day.exported. When one arrives, work from summaries in the event data only. Give me steps, sleep and resting heart rate for each day. If a value is missing, say it was not recorded. Do not give medical advice.
+```
+
 ## 7. Send a test
 
 Record or save a short workout in Apple Health, or finish one on the Watch. The app sends the event when Health wakes it for the new workout, so it can take a while. Check the dot for the run.
@@ -80,8 +86,8 @@ Record or save a short workout in Apple Health, or finish one on the Watch. The 
 - The event `date` is the local day the workout ended, in the iPhone's timezone at send time. A workout that crosses midnight can have a different date in the daily export, which files it under the day it started.
 - The event carries the whole workout summary: type, times, duration, distance, energy and heart rate where recorded. Tell the dot to work from the event data.
 - The six read tools read the GitHub export only. They show the workout after the next daily export lands there.
-- The workout summary reaches OpenAI. That is a new recipient of Health data. Read OpenAI's terms for the plan you use before you turn this on.
-- The relay keeps a workout body only while its delivery is pending, at most 15 minutes. It stores no workouts after that.
+- The workout summary, and the day summary if you subscribe to `day.exported`, reach OpenAI. That is a new recipient of Health data. Read OpenAI's terms for the plan you use before you turn this on.
+- The relay keeps a workout body only while its delivery is pending, at most 15 minutes. A day summary waits up to 5 minutes for its event, then the same 15-minute limit applies. It stores neither after that.
 
 ## When something does not arrive
 

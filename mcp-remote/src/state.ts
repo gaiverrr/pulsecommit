@@ -44,6 +44,7 @@ export const SECRET_OVERLAP_MS = 10 * MINUTE;
 export const VERIFICATION_TTL_MS = DAY;
 export const MAX_PENDING_DELIVERIES = 200;
 export const MAX_PENDING_BYTES = 16 * 1024 * 1024;
+export const MAX_PENDING_SUMMARY_BYTES = 224 * 1024;
 export const PENDING_MAX_AGE_MS = 15 * MINUTE;
 export const MAX_SUBSCRIPTIONS = 25;
 export const MAX_SUBSCRIPTIONS_PER_CLIENT = 5;
@@ -120,6 +121,7 @@ export interface WorkoutIngest {
 }
 
 const EVENT_ENVELOPE_BYTES = 256;
+const SUMMARY_ENTRY_BYTES = 40;
 
 function fitWorkout(
   key: string,
@@ -221,6 +223,8 @@ export class PulseState extends DurableObject<Env> {
         principal TEXT NOT NULL, url TEXT NOT NULL, verified_at INTEGER NOT NULL, PRIMARY KEY (principal, url));
       CREATE TABLE IF NOT EXISTS ingest_keys (key TEXT PRIMARY KEY, date TEXT NOT NULL, received_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS pending_dates (date TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS pending_summaries (
+        date TEXT PRIMARY KEY, bytes INTEGER NOT NULL, received_at INTEGER NOT NULL, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deliveries (
@@ -251,7 +255,7 @@ export class PulseState extends DurableObject<Env> {
     this.sql.exec('DELETE FROM meta WHERE key = ?', key);
   }
 
-  async ingest(key: string, date: string, warm?: WarmConfig): Promise<{ duplicate: boolean }> {
+  async ingest(key: string, date: string, warm?: WarmConfig, summary?: string): Promise<{ duplicate: boolean }> {
     const now = runtime.now();
     this.warmOverride = warm;
     this.sql.exec('DELETE FROM ingest_keys WHERE received_at <= ?', now - IDEMPOTENCY_TTL_MS);
@@ -260,10 +264,29 @@ export class PulseState extends DurableObject<Env> {
     if (seen) return { duplicate: true };
     this.sql.exec('INSERT INTO ingest_keys (key, date, received_at) VALUES (?, ?, ?)', stored, date, now);
     this.sql.exec('INSERT OR IGNORE INTO pending_dates (date) VALUES (?)', date);
+    this.holdSummary(date, summary, now);
     if (this.meta('window_first') === undefined) this.setMeta('window_first', now);
     this.setMeta('window_last', now);
     await this.scheduleAlarm();
     return { duplicate: false };
+  }
+
+  private holdSummary(date: string, summary: string | undefined, now: number): void {
+    this.sql.exec('DELETE FROM pending_summaries WHERE date = ?', date);
+    if (summary === undefined) return;
+    const bytes = Buffer.byteLength(summary) + SUMMARY_ENTRY_BYTES;
+    if (bytes > MAX_PENDING_SUMMARY_BYTES) return;
+    const wanted = this.sql.exec('SELECT 1 FROM subscriptions WHERE name = ? AND expires_at > ? LIMIT 1', EVENT_NAME, now).toArray().length > 0;
+    if (!wanted) return;
+    this.sql.exec('INSERT INTO pending_summaries (date, bytes, received_at, body) VALUES (?, ?, ?, ?)', date, bytes, now, summary);
+    let total = 0;
+    for (const row of this.sql.exec<{ date: string; bytes: number }>('SELECT date, bytes FROM pending_summaries ORDER BY date DESC').toArray()) {
+      total += row.bytes;
+      if (total > MAX_PENDING_SUMMARY_BYTES) {
+        this.sql.exec('DELETE FROM pending_summaries WHERE date <= ?', row.date);
+        return;
+      }
+    }
   }
 
   async ingestWorkout(key: string, date: string, workout: Record<string, unknown>, workoutText: string): Promise<WorkoutIngest> {
@@ -763,6 +786,7 @@ export class PulseState extends DurableObject<Env> {
       now,
       now - PENDING_MAX_AGE_MS,
     );
+    this.sql.exec('DELETE FROM pending_summaries WHERE received_at <= ?', now - PENDING_MAX_AGE_MS);
     this.sql.exec('UPDATE subscriptions SET previous_secret = NULL, previous_secret_until = NULL WHERE previous_secret_until <= ?', now);
     this.sql.exec('DELETE FROM verified_callbacks WHERE verified_at <= ?', now - VERIFICATION_TTL_MS);
     this.sql.exec('DELETE FROM ingest_keys WHERE received_at <= ?', now - IDEMPOTENCY_TTL_MS);
@@ -789,7 +813,9 @@ export class PulseState extends DurableObject<Env> {
     const first = this.meta('window_first') as number;
     const last = this.meta('window_last') as number;
     const all = this.sql.exec<{ date: string }>('SELECT date FROM pending_dates ORDER BY date').toArray().map((row) => row.date);
+    const held = this.sql.exec<{ date: string; body: string }>('SELECT date, body FROM pending_summaries ORDER BY date').toArray();
     this.sql.exec('DELETE FROM pending_dates');
+    this.sql.exec('DELETE FROM pending_summaries');
     this.sql.exec("DELETE FROM meta WHERE key IN ('window_first', 'window_last')");
     const dates = all.slice(-MAX_EVENT_DATES);
     if (dates.length === 0) return;
@@ -797,13 +823,17 @@ export class PulseState extends DurableObject<Env> {
     const batch = sha256Hex(`${first}|${dates.join(',')}`).slice(0, 24);
     const timestamp = iso(last);
     const subscriptions = this.sql.exec<SubscriptionRow>('SELECT * FROM subscriptions WHERE name = ? AND expires_at > ? ORDER BY id', EVENT_NAME, now).toArray();
+    const kept = new Set(dates);
+    const summaries = held.filter((row) => kept.has(row.date)).map((row) => ({ date: row.date, summary: JSON.parse(row.body) as Record<string, unknown> }));
+    const pending = this.sql.exec<{ bytes: number | null }>("SELECT SUM(LENGTH(body)) AS bytes FROM deliveries WHERE status = 'pending'").one().bytes ?? 0;
+    const fits = pending + MAX_EVENT_BYTES * subscriptions.length <= MAX_PENDING_BYTES;
     for (const subscription of subscriptions) {
       const eventId = `evt_${sha256Hex(`${batch}|${subscription.id}`).slice(0, 32)}`;
       const body = JSON.stringify({
         eventId,
         name: EVENT_NAME,
         timestamp,
-        data: { dates, latest_date: dates[dates.length - 1], days: dates.length, received_at: timestamp },
+        data: { dates, latest_date: dates[dates.length - 1], days: dates.length, summaries: fits ? summaries : [], received_at: timestamp },
         cursor: null,
       });
       if (new TextEncoder().encode(body).byteLength > MAX_EVENT_BYTES) continue;
@@ -897,6 +927,7 @@ export class PulseState extends DurableObject<Env> {
       ['SELECT MIN(received_at) AS t FROM ingest_keys', IDEMPOTENCY_TTL_MS],
       ["SELECT MIN(updated_at) AS t FROM deliveries WHERE status != 'pending'", LEDGER_TTL_MS],
       ["SELECT MIN(created_at) AS t FROM deliveries WHERE status = 'pending'", PENDING_MAX_AGE_MS],
+      ['SELECT MIN(received_at) AS t FROM pending_summaries', PENDING_MAX_AGE_MS],
     ];
     for (const [query, ttl] of expiries) {
       const oldest = this.sql.exec<{ t: number | null }>(query).one().t;
