@@ -193,7 +193,7 @@ A task can start without the payload, so the server instructions tell the model 
 - Arguments: `day.exported` takes none. `workout.finished` takes an optional `workout_types`, an array of `summary.json` workout type names such as `["outdoor_run"]`. Any other argument, a non-array, or an unknown type name is `-32602`. The list is sorted and de-duplicated, so the same set in any order is the same subscription. Absent or empty means all types.
 - The subscription id is derived from the owner, the OAuth client, the callback URL, the event name and the canonical-JSON arguments. Repeating a subscribe from the same client updates the same subscription. Another client cannot replace or remove it, even with the same callback URL, and its callback is verified separately.
 - After 10 failed callback verifications in 1 hour from one client, further subscribes to unverified URLs get `-32000` with `data.limit: "callback_verifications"` and no request is sent.
-- Lifetime: 7 days by default; `ttlMs` is clamped to 1 hour to 30 days; `ttlMs: null` gets 30 days. Delivery stops at expiry. At most 5 subscriptions per client and 25 in total (`-32000` beyond either, with `data.limit` naming which).
+- Lifetime: 30 days by default; `ttlMs` is clamped to 1 hour to 30 days; `ttlMs: null` gets 30 days. Each delivery answered `2xx` moves the expiry to at least 30 days from then, whatever `ttlMs` was, so a subscription in use does not lapse. Failed deliveries do not extend it. Delivery stops at expiry. At most 5 subscriptions per client and 25 in total (`-32000` beyond either, with `data.limit` naming which).
 - A refresh with a new secret keeps the old one for 10 minutes; deliveries in that time carry both signatures, separated by a space.
 - Each delivery is one JSON object, serialized once, signed with Standard Webhooks: HMAC-SHA256 over `<eventId>.<timestamp>.<body>`, header value `v1,<base64>`. Headers: `Content-Type`, `webhook-id` (the `eventId`), `webhook-timestamp`, `webhook-signature`, `X-MCP-Subscription-Id`.
 - Retries: up to 3, after 30 seconds, 2 minutes and 8 minutes, with the same `eventId` and a new timestamp and signature. `410` deletes the subscription. `413` and any `3xx` are not retried.
@@ -209,7 +209,7 @@ What the Worker stores, where and for how long. Expired rows are deleted by a Du
 | Decoded text of your own repository files, keyed by Git SHA. This is health data. | Durable Object | 30 days after the last read (the date moves at most once a day), at most 200 MB, files over 1.5 MB are not stored |
 | The last finished `get_overview` result, keyed by tree SHA. This is health data. | Durable Object | 30 days after the last read, replaced by the next one |
 | Ingest idempotency key, date, receive time | Durable Object | 7 days |
-| Subscription: OAuth client id, callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days), unsubscribe, or a `410` |
+| Subscription: OAuth client id, callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days after the last subscribe or accepted delivery), unsubscribe, or a `410` |
 | Day summary waiting for the `day.exported` window, only while somebody is subscribed to that event. This is health data. | Durable Object | until the window closes (30 seconds after the last ingest, at most 5 minutes after the first), then it moves into the event body; at most 15 minutes |
 | Event body of a delivery that is pending or waiting for a retry. For `workout.finished` this is the workout summary and text, which is health data; for `day.exported` it is dates and day summaries, also health data. | Durable Object | until the receiver answers `2xx`, the delivery fails for good (`413`, a `3xx`, or the third retry, about 11 minutes after the ingest), the receiver answers `410`, the subscription is removed or expires, or the delivery is 15 minutes old, whichever comes first. The 15-minute rule is applied on every ingest, subscribe and alarm, so it does not depend on the alarm alone. |
 | Delivery ledger: event id, subscription id, attempt count, last status, timestamps. No body. | Durable Object | 7 days |
@@ -241,7 +241,7 @@ npx wrangler delete                                            # the Worker and 
 npx wrangler kv namespace delete --namespace-id <id>           # OAuth clients, grants, tokens
 ```
 
-To sign every client out without deleting the cache, delete the KV namespace, create a new one and deploy again. This does not stop event delivery: subscriptions live in the Durable Object and keep delivering day and workout summaries until they expire (at most 30 days) or the receiver answers `410`. To stop them at once, unsubscribe from the client first, or delete the Worker.
+To sign every client out without deleting the cache, delete the KV namespace, create a new one and deploy again. This does not stop event delivery: subscriptions live in the Durable Object and keep delivering day and workout summaries for as long as the receiver accepts them. They end 30 days after the last accepted delivery, or when the receiver answers `410`. To stop them at once, unsubscribe from the client first, or delete the Worker.
 
 ## Limits to know about
 
