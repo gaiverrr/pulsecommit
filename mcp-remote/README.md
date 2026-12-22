@@ -118,7 +118,7 @@ In Pulse Commit: Destinations, Webhook.
 
 "Send test" posts `event_type: "test"`. The Worker answers `200 {"ok":true,"test":true}` and does nothing else. Any other `event_type` the Worker does not know is answered `200 {"ok":true,"ignored":true}` after the token and `schema_version` checks, with nothing stored, so a newer app does not count it as a failure.
 
-For each exported day the app posts one envelope. The Worker checks `schema_version`, `event_type`, `date` and `idempotency_key`, refuses bodies over 1 MiB with `413`, and then discards the body. It keeps the date, the key and the receive time. `summary` and `summary_markdown` are never stored and never logged.
+For each exported day the app posts one envelope. The Worker checks `schema_version`, `event_type`, `date` and `idempotency_key`, refuses bodies over 1 MiB with `413`, and keeps the date, the key and the receive time. When somebody is subscribed to `day.exported`, it also holds `summary` until the event is sent (see [Privacy](#privacy)). Without a subscriber `summary` is discarded at once. `summary_markdown` and `files` are always discarded. None of them is logged.
 
 Dates are collected until 30 seconds pass with no new ingest, or 5 minutes pass since the first one. Then one `day.exported` event goes to each subscription. A repeated `idempotency_key` within 7 days is answered `200 {"ok":true,"duplicate":true}` and triggers nothing.
 
@@ -136,7 +136,7 @@ An event is limited to 256 KiB. If a workout does not fit, the Worker drops `rec
 
 At most 60 workout events are accepted per hour, and at most 200 deliveries or 16 MiB of event bodies may be waiting at once. Beyond that `/ingest` answers `429` with `Retry-After` and does not record the key; the app retries a `429` without counting it as a failed pass.
 
-A `workout.finished` event goes to each subscriber of that event at once: no 30-second window, no grouping with days, no cache fill. Unlike `day.exported`, this event carries health values (the workout summary), and they pass through the Worker. See [Privacy](#privacy) for how long they stay.
+A `workout.finished` event goes to each subscriber of that event at once: no 30-second window, no grouping with days, no cache fill. Like `day.exported`, this event carries health values (the workout summary), and they pass through the Worker. See [Privacy](#privacy) for how long they stay.
 
 The workout event arrives before the daily export that contains the same workout. The daily export files a workout under the day it started, while the event `date` is the day it ended, so the two can differ for a workout that crosses midnight. Until a later `day.exported` names the day the workout started, `get_workout`, `list_workouts` and `get_day` do not show it; the server instructions tell the model to work from the event data. To join the two later, do not compare dates: take `workouts[].id` from `summary.json` (the uppercase UUID string), compute SHA-256 over it, and compare `pc-workout-` plus the first 12 hex characters with the event's `idempotency_key`.
 
@@ -167,24 +167,26 @@ In a Work chat, or with a dot, ask for example: "Watch for day.exported. When it
 
 For a workout: "Watch for workout.finished. When one arrives, give me a 3-line summary of it."
 
-The `day.exported` payload holds dates only:
+The `day.exported` payload holds the dates and the `summary.json` object of each day, so an agent can answer without a GitHub source (`summary` is shortened here):
 
 ```json
 {
   "eventId": "evt_3f9a...",
   "name": "day.exported",
   "timestamp": "2026-11-23T21:00:31Z",
-  "data": { "dates": ["2026-11-23"], "latest_date": "2026-11-23", "days": 1, "received_at": "2026-11-23T21:00:31Z" },
+  "data": { "dates": ["2026-11-23"], "latest_date": "2026-11-23", "days": 1, "summaries": [{ "date": "2026-11-23", "summary": { "date": "2026-11-23", "metrics": {} } }], "received_at": "2026-11-23T21:00:31Z" },
   "cursor": null
 }
 ```
+
+`summaries` is ascending by date. Summaries held for one event are limited to 224 KiB; above that the oldest days lose theirs, so a date can be in `dates` and not in `summaries`. The same happens when `/ingest` got no usable `summary`, or when too many deliveries are pending. If a day is exported twice inside the window, the later summary is sent.
 
 A task can start without the payload, so the server instructions tell the model to call `get_overview` and read `latest.date`.
 
 ## MCP Events behaviour
 
 - Webhook delivery only. No polling, no streaming, no replay (`cursor` is always `null`).
-- Two events: `day.exported` (dates only, sent after the 30-second window) and `workout.finished` (the workout summary, sent at once). They are subscribed to separately and each goes only to its own subscribers. Everything below applies to both.
+- Two events: `day.exported` (dates and day summaries, sent after the 30-second window) and `workout.finished` (the workout summary, sent at once). They are subscribed to separately and each goes only to its own subscribers. Everything below applies to both.
 - `workout.finished` data: `date`, `idempotency_key`, `workout` (the object the app sent; `type`, `start_date` and `end_date` always, other keys when recorded), `workout_text`, `received_at`.
 - `events/subscribe` validates the name (`day.exported` or `workout.finished`), the arguments (see below), the secret (`whsec_` plus base64 of 24 to 64 bytes) and the callback URL. The URL must be `https`, without credentials or a fragment, and must not be `localhost`, a single-label or `.local`/`.internal` name, or a private, loopback, link-local, CGNAT, unique-local or IPv4-mapped address literal. A refused URL is `-32015` with `data.reason`.
 - Before a subscription is stored, the Worker posts a signed `{"type":"verification","challenge":"..."}` to the callback and requires a `2xx` JSON answer with the same challenge. The timeout of 10 seconds covers the response body too, and at most 64 KiB of it is read. Redirects are not followed. Failure is `-32015` with `data.reason` one of `challenge_failed`, `timeout`, `connection_refused`, `redirect`, `http_4xx`, `http_5xx`. A successful verification is remembered per callback URL for 24 hours.
@@ -208,7 +210,8 @@ What the Worker stores, where and for how long. Expired rows are deleted by a Du
 | The last finished `get_overview` result, keyed by tree SHA. This is health data. | Durable Object | 30 days after the last read, replaced by the next one |
 | Ingest idempotency key, date, receive time | Durable Object | 7 days |
 | Subscription: OAuth client id, callback URL, signing secret (plain text, needed to sign), expiry | Durable Object | until expiry (at most 30 days), unsubscribe, or a `410` |
-| Event body of a delivery that is pending or waiting for a retry. For `workout.finished` this is the workout summary and text, which is health data; for `day.exported` it is dates. | Durable Object | until the receiver answers `2xx`, the delivery fails for good (`413`, a `3xx`, or the third retry, about 11 minutes after the ingest), the receiver answers `410`, the subscription is removed or expires, or the delivery is 15 minutes old, whichever comes first. The 15-minute rule is applied on every ingest, subscribe and alarm, so it does not depend on the alarm alone. |
+| Day summary waiting for the `day.exported` window, only while somebody is subscribed to that event. This is health data. | Durable Object | until the window closes (30 seconds after the last ingest, at most 5 minutes after the first), then it moves into the event body; at most 15 minutes |
+| Event body of a delivery that is pending or waiting for a retry. For `workout.finished` this is the workout summary and text, which is health data; for `day.exported` it is dates and day summaries, also health data. | Durable Object | until the receiver answers `2xx`, the delivery fails for good (`413`, a `3xx`, or the third retry, about 11 minutes after the ingest), the receiver answers `410`, the subscription is removed or expires, or the delivery is 15 minutes old, whichever comes first. The 15-minute rule is applied on every ingest, subscribe and alarm, so it does not depend on the alarm alone. |
 | Delivery ledger: event id, subscription id, attempt count, last status, timestamps. No body. | Durable Object | 7 days |
 | Open consent forms: hash of the form handle and its cookie, client name, redirect host | Durable Object | 10 minutes |
 | Rate limit records: IP address and time for failed passphrase attempts, registrations and opened consent pages; client id and time for failed callback verifications | Durable Object | 1 hour for passphrase attempts and verifications, 1 day for registrations and consent pages |
@@ -220,12 +223,12 @@ The file cache and the stored overview are wiped on the next `/mcp` request afte
 
 "Erased" means removed from the live database. Erased bodies may remain in the Durable Object's point-in-time recovery history for up to 30 days. This is unverified platform behaviour: neither the retention nor whether a body can be recovered from it was checked, and this code has no way to restore it.
 
-What it does not store: `summary` and `summary_markdown` from `/ingest`, a workout envelope when nobody is subscribed to `workout.finished` (only its key, date and receive time are kept, for 7 days), the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and the GitHub token (it stays a Worker secret and is held in memory only). A Worker that has always run in demo mode holds no health data. A Worker switched to demo mode drops its cached files on the next `/mcp` request.
+What it does not store: `summary_markdown` and `files` from `/ingest`, `summary` when nobody is subscribed to `day.exported`, a workout envelope when nobody is subscribed to `workout.finished` (only its key, date and receive time are kept, for 7 days), the passphrase (only its PBKDF2 hash, as a Worker secret), tool results, and the GitHub token (it stays a Worker secret and is held in memory only). A Worker that has always run in demo mode holds no health data except summaries and event bodies on their way to a subscriber. A Worker switched to demo mode drops its cached files on the next `/mcp` request.
 
 Where data goes:
 
 - `api.github.com`, with your token, for `GET` requests only.
-- Callback URLs that an authorized client registered. A `day.exported` subscriber receives dates, never values. A `workout.finished` subscriber receives the workout summary and text.
+- Callback URLs that an authorized client registered. A `day.exported` subscriber receives dates and day summaries. A `workout.finished` subscriber receives the workout summary and text.
 - Tool results go to whichever model the connected client uses. That hop is outside this Worker's control.
 - No analytics, no telemetry, no third-party scripts. The consent page loads nothing from another origin.
 
@@ -238,7 +241,7 @@ npx wrangler delete                                            # the Worker and 
 npx wrangler kv namespace delete --namespace-id <id>           # OAuth clients, grants, tokens
 ```
 
-To sign every client out without deleting the cache, delete the KV namespace, create a new one and deploy again. This does not stop event delivery: subscriptions live in the Durable Object and keep delivering dates until they expire (at most 30 days) or the receiver answers `410`. To stop them at once, unsubscribe from the client first, or delete the Worker.
+To sign every client out without deleting the cache, delete the KV namespace, create a new one and deploy again. This does not stop event delivery: subscriptions live in the Durable Object and keep delivering day and workout summaries until they expire (at most 30 days) or the receiver answers `410`. To stop them at once, unsubscribe from the client first, or delete the Worker.
 
 ## Limits to know about
 
@@ -255,7 +258,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 
 ## Not yet verified
 
-- A real `day.exported` delivery reaching a ChatGPT dot or Work chat from an unpublished connector.
+- A real `day.exported` with `summaries` reaching a ChatGPT dot. The earlier dates-only event reached one from a private plugin on 2026-12-22.
 - Which ChatGPT plans and regions offer MCP Events and custom plugins.
 - A real run from an iPhone: app export, `/ingest`, GitHub commit, event, agent reading the new day. The same for a finished workout from app 1.2.0.
 - Whether erased event bodies remain in Durable Object point-in-time recovery history (see Privacy).

@@ -70,7 +70,7 @@ describe('events/list', () => {
     expect(events[0].name).toBe('day.exported');
     expect(events[0].delivery).toEqual(['webhook']);
     expect(events[0].inputSchema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
-    expect(events[0].payloadSchema.required).toEqual(['dates', 'latest_date', 'days', 'received_at']);
+    expect(events[0].payloadSchema.required).toEqual(['dates', 'latest_date', 'days', 'summaries', 'received_at']);
     expect(events[0].payloadSchema.properties.dates.maxItems).toBe(400);
     expect(events[0].payloadSchema.additionalProperties).toBe(false);
     expect(listed.body.result.nextCursor).toBeUndefined();
@@ -467,6 +467,7 @@ describe('delivery', () => {
       dates: ['2026-05-12', '2026-05-13', '2026-05-14'],
       latest_date: '2026-05-14',
       days: 3,
+      summaries: ['2026-05-12', '2026-05-13', '2026-05-14'].map((date) => ({ date, summary: { date, metrics: { steps: { total: 424242 } } } })),
       received_at: new Date(Math.floor(lastIngestAt / 1000) * 1000).toISOString().replace('.000Z', 'Z'),
     });
     expect(event.timestamp).toBe(event.data.received_at);
@@ -479,7 +480,6 @@ describe('delivery', () => {
     expect(verifies(SECRET_A, call)).toBe(true);
     expect(verifies(SECRET_B, call)).toBe(false);
     expect(verifies(SECRET_A, { ...call, body: call.body.replace('2026-05-14', '2026-05-15') })).toBe(false);
-    expect(call.body).not.toContain('424242');
     expect(call.body).not.toContain('CANARY');
     expect(new TextEncoder().encode(call.body).byteLength).toBeLessThan(256 * 1024);
 
@@ -831,7 +831,7 @@ describe('retention without any traffic', () => {
     harness.clock.now += 23 * DAY;
     expect(await fireAlarm()).toBe(true);
     const empty = JSON.parse(await dumpState());
-    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'pending_dates', 'deliveries', 'rate_events', 'consents', 'blob_cache', 'derived']) {
+    for (const table of ['subscriptions', 'verified_callbacks', 'ingest_keys', 'pending_dates', 'pending_summaries', 'deliveries', 'rate_events', 'consents', 'blob_cache', 'derived']) {
       expect(empty[table]).toEqual([]);
     }
     expect(await fireAlarm()).toBe(false);
