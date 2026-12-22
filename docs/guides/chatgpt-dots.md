@@ -94,4 +94,4 @@ Record or save a short workout in Apple Health, or finish one on the Watch. The 
 - `/ingest` answers `401`: the token in the app does not match `INGEST_TOKEN`.
 - Send test works but no workout event: check that "Send finished workouts" is still on after any URL or category change.
 - No subscriber: the relay answers the app `200` and delivers nothing. Subscribe first.
-- Subscriptions last 7 days by default, up to 30. Ask the dot to subscribe again after expiry.
+- A subscription ends 30 days after the last event ChatGPT accepted. Ask the dot to subscribe again if that happens.

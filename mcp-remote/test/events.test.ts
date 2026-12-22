@@ -193,7 +193,7 @@ describe('events/subscribe', () => {
     expect(result.id).toMatch(/^sub_[0-9a-f]{32}$/);
     expect(result.cursor).toBeNull();
     expect(result.truncated).toBe(false);
-    expect(Date.parse(result.refreshBefore)).toBe(Math.floor((harness.clock.now + 7 * DAY) / 1000) * 1000);
+    expect(Date.parse(result.refreshBefore)).toBe(Math.floor((harness.clock.now + 30 * DAY) / 1000) * 1000);
 
     expect(seen.verifications).toHaveLength(1);
     const call = seen.verifications[0]!;
@@ -210,7 +210,7 @@ describe('events/subscribe', () => {
     expect(body.type).toBe('verification');
     expect(body.challenge.length).toBeGreaterThanOrEqual(32);
 
-    expect(await state().listSubscriptions()).toMatchObject([{ id: result.id, expiresAt: harness.clock.now + 7 * DAY, hasPreviousSecret: false }]);
+    expect(await state().listSubscriptions()).toMatchObject([{ id: result.id, expiresAt: harness.clock.now + 30 * DAY, hasPreviousSecret: false }]);
     expect(call.redirect).toBe('manual');
   });
 
@@ -360,7 +360,7 @@ describe('events/subscribe', () => {
   });
 
   test.each([
-    ['omitted', undefined, 7 * DAY],
+    ['omitted', undefined, 30 * DAY],
     ['null', null, 30 * DAY],
     ['1 second', 1000, HOUR],
     ['0', 0, HOUR],
@@ -720,7 +720,7 @@ describe('subscription lifecycle', () => {
     await fireAlarm();
     expect(seen.events).toHaveLength(1);
 
-    harness.clock.now += 60_000;
+    harness.clock.now += 30 * DAY;
     await exportDays(['2026-05-14']);
     harness.clock.now += 31_000;
     await fireAlarm();
@@ -815,7 +815,7 @@ describe('retention without any traffic', () => {
 
     harness.clock.now += HOUR;
     expect(await fireAlarm()).toBe(true);
-    expect(JSON.parse(await dumpState()).subscriptions).toEqual([]);
+    expect(JSON.parse(await dumpState()).subscriptions).toHaveLength(1);
 
     harness.clock.now += DAY;
     expect(await fireAlarm()).toBe(true);

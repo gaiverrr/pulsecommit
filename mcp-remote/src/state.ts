@@ -37,7 +37,7 @@ const DAY = 24 * HOUR;
 export const COALESCE_QUIET_MS = 30 * SECOND;
 export const COALESCE_MAX_MS = 5 * MINUTE;
 export const IDEMPOTENCY_TTL_MS = 7 * DAY;
-export const DEFAULT_TTL_MS = 7 * DAY;
+export const DEFAULT_TTL_MS = 30 * DAY;
 export const MIN_TTL_MS = HOUR;
 export const MAX_TTL_MS = 30 * DAY;
 export const SECRET_OVERLAP_MS = 10 * MINUTE;
@@ -878,6 +878,7 @@ export class PulseState extends DurableObject<Env> {
     const redirected = outcome.kind === 'response' && outcome.status >= 300 && outcome.status <= 399;
     if (result === 'delivered') {
       this.finish(delivery.event_id, 'delivered', attempts, result, now);
+      this.sql.exec('UPDATE subscriptions SET expires_at = MAX(expires_at, ?) WHERE id = ?', now + MAX_TTL_MS, subscription.id);
     } else if (result === 'http_410') {
       this.removeSubscription(subscription.id);
       this.sql.exec('DELETE FROM deliveries WHERE event_id = ?', delivery.event_id);
