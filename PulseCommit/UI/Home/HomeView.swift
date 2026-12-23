@@ -801,7 +801,7 @@ struct HomeView: View {
         }
     }
 
-    private func recentCommitRow(_ row: RecentCommitRow, isFirst: Bool, isLast: Bool) -> some View {
+    func recentCommitRow(_ row: RecentCommitRow, isFirst: Bool, isLast: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             commitNode(ok: row.ok, isFirst: isFirst, isLast: isLast)
                 .frame(width: 16)

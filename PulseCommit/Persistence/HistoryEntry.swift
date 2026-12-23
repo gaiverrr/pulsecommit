@@ -30,6 +30,17 @@ enum HistoryErrorKind {
     /// example a foreign index.json that was replaced). The text is in
     /// `errorMessage`; the status stays `success`.
     static let destinationNotice = "destinationNotice"
+
+    private static let shortenedHistoryWindowPrefix = "shortenedHistoryWindow:"
+
+    static func shortenedHistoryWindow(requestedDays: Int) -> String {
+        "\(shortenedHistoryWindowPrefix)\(requestedDays)"
+    }
+
+    static func requestedDays(inShortenedHistoryWindow kind: String?) -> Int? {
+        guard let kind, kind.hasPrefix(shortenedHistoryWindowPrefix) else { return nil }
+        return Int(kind.dropFirst(shortenedHistoryWindowPrefix.count))
+    }
 }
 
 @Model

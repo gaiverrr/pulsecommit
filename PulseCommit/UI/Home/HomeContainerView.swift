@@ -182,23 +182,22 @@ struct HomeContainerView: View {
             let shortSha = entry.githubCommitSha.map { String($0.prefix(7)) }
             let dateLabel = dateFormatter.string(from: entry.startedAt)
             let timeAgo = relative.localizedString(for: entry.startedAt, relativeTo: Date())
-            let summary: String
-            if entry.status == .success {
-                let days = entry.daysCovered.count
-                summary = days == 1 ? "exported 1 day" : "exported \(days) days"
-            } else {
-                let raw = entry.displayErrorMessage ?? "failed"
-                summary = String(raw.prefix(60))
-            }
             return HomeView.RecentCommitRow(
                 id: entry.id,
                 shortSha: shortSha,
                 dateLabel: dateLabel,
                 timeAgo: timeAgo,
-                summary: summary,
+                summary: Self.recentCommitSummary(for: entry),
                 ok: entry.status == .success
             )
         }
+    }
+
+    static func recentCommitSummary(for entry: HistoryEntrySnapshot) -> String {
+        guard entry.status == .success else {
+            return String((entry.displayErrorMessage ?? "failed").prefix(60))
+        }
+        return entry.exportedDaysSummary
     }
 
     private func buildBranchHint() -> String? {
