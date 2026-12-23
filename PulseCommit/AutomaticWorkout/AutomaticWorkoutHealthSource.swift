@@ -5,6 +5,8 @@ import HealthKit
 struct AutomaticWorkoutHealthSource: AutomaticWorkoutQuerying {
     typealias WorkoutFetch = @Sendable (any HealthStoreAuthorizing, NSPredicate) async throws -> [HKWorkout]
 
+    static let defaultQueryTimeoutNanoseconds: UInt64 = 10_000_000_000
+
     let store: any HealthStoreAuthorizing
     let historyProvider: any HealthHistoryDateProviding
     let queryTimeoutNanoseconds: UInt64
@@ -14,7 +16,7 @@ struct AutomaticWorkoutHealthSource: AutomaticWorkoutQuerying {
     init(
         store: any HealthStoreAuthorizing,
         historyProvider: any HealthHistoryDateProviding,
-        queryTimeoutNanoseconds: UInt64 = 15_000_000_000
+        queryTimeoutNanoseconds: UInt64 = Self.defaultQueryTimeoutNanoseconds
     ) {
         self.init(
             store: store,
@@ -141,10 +143,16 @@ private final class TimedWorkoutFetchOperation: @unchecked Sendable {
                 try Task.checkCancellation()
                 let workouts = try await fetchWorkouts(store, predicate)
                 let mapped = workouts.map { (workout: $0, dto: HKWorkoutMapping.map($0)) }
-                self?.recordUnenriched(mapped.map { AutomaticWorkoutCandidate(id: $0.workout.uuid, workout: $0.dto) })
-                let enriched = try await enrichment.applyingHeartRateFallback(mapped)
+                self?.recordUnenriched(mapped.map {
+                    AutomaticWorkoutCandidate(
+                        id: $0.workout.uuid,
+                        workout: $0.dto,
+                        isHeartRateSettled: $0.dto.avgHeartRate != nil
+                    )
+                })
+                let enriched = try await enrichment.applyingHeartRateFallbackWhenSettled(mapped)
                 self?.finish(.success(zip(workouts, enriched).map {
-                    AutomaticWorkoutCandidate(id: $0.uuid, workout: $1)
+                    AutomaticWorkoutCandidate(id: $0.uuid, workout: $1.dto, isHeartRateSettled: $1.isSettled)
                 }))
             } catch {
                 self?.finish(.failure(error))

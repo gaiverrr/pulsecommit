@@ -14,7 +14,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         let controller = AutomaticWorkoutObserverController(
             store: store,
             preferences: preferences,
-            reconcileAction: {}
+            reconcileAction: { .nothingDeferred }
         )
 
         controller.registerSynchronouslyIfOptedIn()
@@ -37,7 +37,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         let controller = AutomaticWorkoutObserverController(
             store: store,
             preferences: preferences,
-            reconcileAction: {}
+            reconcileAction: { .nothingDeferred }
         )
 
         preferences.automaticWorkoutWebhookEnabled = true
@@ -214,7 +214,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         let controller = AutomaticWorkoutObserverController(
             store: store,
             preferences: preferences,
-            reconcileAction: { reconciliations.increment() },
+            reconcileAction: { reconciliations.increment(); return .nothingDeferred },
             observerFactory: capture.factory,
             backgroundTasks: backgroundTasks,
             protectedDataAvailable: { true }
@@ -238,7 +238,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         let controller = AutomaticWorkoutObserverController(
             store: store,
             preferences: preferences,
-            reconcileAction: { await gate.run() },
+            reconcileAction: { await gate.run(); return .nothingDeferred },
             observerFactory: capture.factory,
             backgroundTasks: backgroundTasks,
             protectedDataAvailable: { true }
@@ -268,7 +268,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         let controller = AutomaticWorkoutObserverController(
             store: RecordingObserverHealthStore(),
             preferences: preferences,
-            reconcileAction: { await gate.run() },
+            reconcileAction: { await gate.run(); return .nothingDeferred },
             observerFactory: capture.factory,
             backgroundTasks: backgroundTasks,
             protectedDataAvailable: { true }
@@ -295,7 +295,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         let controller = AutomaticWorkoutObserverController(
             store: RecordingObserverHealthStore(),
             preferences: preferences,
-            reconcileAction: { await gate.run() },
+            reconcileAction: { await gate.run(); return .nothingDeferred },
             observerFactory: capture.factory,
             backgroundTasks: RecordingBackgroundTaskManager(),
             protectedDataAvailable: { true },
@@ -321,7 +321,7 @@ final class AutomaticWorkoutObserverControllerTests: XCTestCase {
         let controller = AutomaticWorkoutObserverController(
             store: store,
             preferences: preferences,
-            reconcileAction: {},
+            reconcileAction: { .nothingDeferred },
             protectedDataAvailable: { true }
         )
         preferences.bindAutomaticWorkoutConfigurationChanged { [weak controller] in
@@ -467,4 +467,6 @@ private final class RecordingObserverHealthStore: AutomaticWorkoutObserverHealth
         disableCount += 1
         completion(true, nil)
     }
+    func enableHeartRateBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
+    func disableHeartRateBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
 }

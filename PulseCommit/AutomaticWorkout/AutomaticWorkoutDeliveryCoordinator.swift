@@ -4,6 +4,22 @@ import HealthCore
 struct AutomaticWorkoutCandidate: Equatable, Sendable {
     let id: UUID
     let workout: WorkoutDTO
+    var isHeartRateSettled = true
+}
+
+struct AutomaticWorkoutReconcileOutcome: Equatable, Sendable {
+    static let nothingDeferred = Self(deferredUntil: nil, isComplete: true)
+    static let interrupted = Self(deferredUntil: nil, isComplete: false)
+
+    var deferredUntil: Date?
+    var isComplete: Bool
+
+    func merging(_ other: Self) -> Self {
+        Self(
+            deferredUntil: [deferredUntil, other.deferredUntil].compactMap { $0 }.min(),
+            isComplete: isComplete && other.isComplete
+        )
+    }
 }
 
 protocol AutomaticWorkoutQuerying: Sendable {
@@ -100,6 +116,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
     static let catchUpInterval: TimeInterval = 72 * 3_600
     static let retentionInterval: TimeInterval = 7 * 24 * 3_600
     static let maximumConfirmedAttempts = 3
+    static let heartRateWaitInterval: TimeInterval = 10 * 60
 
     private let source: any AutomaticWorkoutQuerying
     private let sender: any AutomaticWorkoutSending
@@ -111,6 +128,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
     private let stateDidChange: @Sendable () async -> Void
     private var activePass: Task<Void, Never>?
     private var reconcileAgain = false
+    private var passOutcome = AutomaticWorkoutReconcileOutcome.nothingDeferred
 
     init(
         source: any AutomaticWorkoutQuerying,
@@ -132,27 +150,32 @@ actor AutomaticWorkoutDeliveryCoordinator {
         self.stateDidChange = stateDidChange
     }
 
-    func reconcile() async {
+    @discardableResult
+    func reconcile() async -> AutomaticWorkoutReconcileOutcome {
         if let activePass {
             reconcileAgain = true
             await AutomaticWorkoutPassWaiter.wait(
                 for: activePass,
                 timeoutNanoseconds: passTimeoutNanoseconds
             )
-            return
+            return passOutcome
         }
+        passOutcome = .interrupted
         let pass = Task { await self.runReconciliationPasses() }
         activePass = pass
         await AutomaticWorkoutPassWaiter.wait(
             for: pass,
             timeoutNanoseconds: passTimeoutNanoseconds
         )
+        return passOutcome
     }
 
     private func runReconciliationPasses() async {
         repeat {
             reconcileAgain = false
-            await performReconciliation()
+            passOutcome = .interrupted
+            let isComplete = await performReconciliation()
+            passOutcome.isComplete = isComplete
         } while reconcileAgain && !Task.isCancelled
         activePass = nil
     }
@@ -173,41 +196,47 @@ actor AutomaticWorkoutDeliveryCoordinator {
         await reconcile()
     }
 
-    private func performReconciliation() async {
-        guard !Task.isCancelled, await protectedDataAvailable(),
-              let initial = await configuration() else { return }
+    private func performReconciliation() async -> Bool {
+        guard !Task.isCancelled, await protectedDataAvailable() else { return false }
+        guard let initial = await configuration() else { return true }
         let now = clock()
         let oldestRecent = now.addingTimeInterval(-Self.catchUpInterval)
         let from = max(initial.activationDate, oldestRecent)
-        guard from <= now else { return }
-        guard await attempts.prune(olderThan: now.addingTimeInterval(-Self.retentionInterval)) else { return }
+        guard from <= now else { return true }
+        guard await attempts.prune(olderThan: now.addingTimeInterval(-Self.retentionInterval)) else { return false }
 
         let candidates: [AutomaticWorkoutCandidate]
         do {
             candidates = try await source.workouts(from: from, to: now)
         } catch {
-            return
+            return false
         }
 
         for candidate in candidates.sorted(by: { $0.workout.endDate < $1.workout.endDate }) {
-            guard !Task.isCancelled, await protectedDataAvailable() else { return }
+            guard !Task.isCancelled, await protectedDataAvailable() else { return false }
             guard eligible(candidate, from: from, through: now) else { continue }
-            guard let current = await configuration(), current == initial else { return }
-            guard let attemptEpoch = await attempts.epoch() else { return }
+            guard let current = await configuration(), current == initial else { return false }
+            guard let attemptEpoch = await attempts.epoch() else { return false }
             let lookup = await attempts.lookup(candidate.id)
             switch lookup {
             case .unavailable:
-                return
+                return false
             case .found(var existing):
                 if existing.state == .sending {
                     existing.state = .deliveryUnknown
                     existing.updatedAt = now
-                    guard await saveAndNotify(existing) else { return }
+                    guard await saveAndNotify(existing) else { return false }
                     continue
                 }
                 if !mayRetry(existing, at: now) { continue }
             case .missing:
                 break
+            }
+
+            let heartRateDeadline = candidate.workout.endDate.addingTimeInterval(Self.heartRateWaitInterval)
+            if !candidate.isHeartRateSettled, now < heartRateDeadline {
+                passOutcome.deferredUntil = min(passOutcome.deferredUntil ?? heartRateDeadline, heartRateDeadline)
+                continue
             }
 
             let priorCount: Int
@@ -221,7 +250,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
                 updatedAt: now,
                 state: .sending
             )
-            guard await saveAndNotify(claim) else { return }
+            guard await saveAndNotify(claim) else { return false }
             guard await attempts.epoch() == attemptEpoch,
                   !Task.isCancelled, await protectedDataAvailable(),
                   await configuration() == current else {
@@ -230,7 +259,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
                 if await attempts.epoch() == attemptEpoch {
                     _ = await saveAndNotify(stopped)
                 }
-                return
+                return false
             }
 
             let outcome = await sender.send(
@@ -249,9 +278,10 @@ actor AutomaticWorkoutDeliveryCoordinator {
                 completed.attemptCount = priorCount
             }
             guard await attempts.epoch() == attemptEpoch,
-                  await configuration() == current else { return }
-            guard await saveAndNotify(completed) else { return }
+                  await configuration() == current else { return false }
+            guard await saveAndNotify(completed) else { return false }
         }
+        return true
     }
 
     private func saveAndNotify(_ record: AutomaticWorkoutAttemptRecord) async -> Bool {
