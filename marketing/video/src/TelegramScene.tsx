@@ -1,5 +1,8 @@
 import { HealthAgentAvatar, HealthLogAvatar, PulseBotAvatar } from "./Avatars";
 import { SCREEN } from "./layout";
+import { DEMO_DAY, hoursMinutes, type ReplyPart } from "./demo";
+import { ReplyText } from "./ReplyText";
+import { StatusBar } from "./StatusBar";
 import { color, font } from "./theme";
 import { MARKS, PERIODS, REPLY_WORDS, clamp01, countUp, easeOut, formatInt, replyWordsShown } from "./timeline";
 
@@ -9,34 +12,6 @@ const AGENT = tg.link;
 const agentBlinks = (frame: number) => frame - MARKS.typingFrom >= 12 && frame - MARKS.typingFrom < 14;
 
 const appear = (frame: number, at: number, length = 16) => easeOut(clamp01((frame - at) / length));
-
-const StatusBar: React.FC = () => (
-  <div
-    style={{
-      position: "absolute",
-      left: 0,
-      top: 0,
-      width: SCREEN.width,
-      height: 160,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "space-between",
-      padding: "24px 110px 0 150px",
-      boxSizing: "border-box",
-      fontFamily: font.ui,
-      fontWeight: 600,
-      fontSize: 52,
-      color: color.text,
-    }}
-  >
-    <span>09:41</span>
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <div style={{ width: 78, height: 38, borderRadius: 11, border: `4px solid ${color.muted}`, padding: 4, boxSizing: "border-box" }}>
-        <div style={{ width: "100%", height: "100%", borderRadius: 5, background: color.success }} />
-      </div>
-    </div>
-  </div>
-);
 
 const Header: React.FC<{ typing: boolean }> = ({ typing }) => (
   <div
@@ -101,9 +76,14 @@ const Bubble: React.FC<{
   </div>
 );
 
-const Row: React.FC<{ label: string; value: string; indent?: boolean }> = ({ label, value, indent = true }) => (
+const Row: React.FC<{ label: string; value: string; indent?: boolean; labelWidth?: number }> = ({
+  label,
+  value,
+  indent = true,
+  labelWidth = indent ? 500 : 546,
+}) => (
   <div style={{ display: "flex", whiteSpace: "pre" }}>
-    <span style={{ width: indent ? 500 : 546, paddingLeft: indent ? 46 : 0, color: color.muted }}>{label}</span>
+    <span style={{ width: labelWidth, paddingLeft: indent ? 46 : 0, color: color.muted }}>{label}</span>
     <span style={{ color: color.text }}>{value}</span>
   </div>
 );
@@ -112,22 +92,22 @@ const Section: React.FC<{ title: string }> = ({ title }) => (
   <div style={{ color: color.text, fontWeight: 600, marginTop: 22 }}>{title}</div>
 );
 
-const Summary: React.FC<{ frame: number; date: string }> = ({ frame, date }) => {
+const Summary: React.FC<{ frame: number; date: string; large: boolean }> = ({ frame, date, large }) => {
   const n = (value: number) => formatInt(countUp(value, frame, MARKS.countFrom, MARKS.countTo));
-  const sleep = countUp(451, frame, MARKS.countFrom, MARKS.countTo);
+  const sleep = countUp(DEMO_DAY.sleepMinutes, frame, MARKS.countFrom, MARKS.countTo);
   return (
-    <div style={{ fontFamily: font.mono, fontSize: 42, lineHeight: 1.42, width: 900 }}>
+    <div style={{ fontFamily: font.mono, fontSize: large ? 50 : 42, lineHeight: 1.42, width: 900 }}>
       <div style={{ color: color.accent, fontWeight: 600 }}>Pulse Commit · {date}</div>
       <Section title="Activity" />
-      <Row label="Steps" value={n(12483)} />
-      <Row label="Active energy" value={`${n(642)} kcal`} />
+      <Row label="Steps" value={n(DEMO_DAY.steps)} />
+      <Row label="Active energy" value={`${n(DEMO_DAY.activeKcal)} kcal`} />
       <Section title="Heart" />
-      <Row label="Heart rate" value={`${n(68)} bpm avg`} />
-      <Row label="HRV (SDNN)" value={`${n(47)} ms`} />
+      <Row label="Heart rate" value={`${n(DEMO_DAY.avgHr)} bpm avg`} />
+      <Row label="HRV (SDNN)" value={`${n(DEMO_DAY.hrvMs)} ms`} />
       <Section title="Sleep" />
-      <Row label="Duration" value={`${Math.floor(sleep / 60)}h ${String(sleep % 60).padStart(2, "0")}m`} />
+      <Row label="Duration" value={hoursMinutes(sleep)} />
       <div style={{ height: 22 }} />
-      <Row label="Workouts" value={n(1)} indent={false} />
+      <Row label="Workouts" value={n(DEMO_DAY.workouts)} indent={false} labelWidth={large ? 500 : undefined} />
       <div
         style={{
           display: "flex",
@@ -188,36 +168,49 @@ const TypingDots: React.FC<{ frame: number }> = ({ frame }) => (
   </div>
 );
 
-const Reply: React.FC<{ frame: number }> = ({ frame }) => {
+const Reply: React.FC<{ frame: number; lines?: ReplyPart[][]; large: boolean }> = ({ frame, lines, large }) => {
   const shown = replyWordsShown(frame);
   return (
-    <div style={{ fontFamily: font.ui, fontSize: 46, lineHeight: 1.36, color: color.text, width: 880 }}>
+    <div style={{ fontFamily: font.ui, fontSize: large ? 56 : 46, lineHeight: 1.36, color: color.text, width: large ? 900 : 880 }}>
       <div>
-        {REPLY_WORDS.map((word, i) => (
-          <span
-            key={i}
-            style={{
-              ...(word.mono ? { fontFamily: font.mono, color: color.accent } : {}),
-              opacity: i < shown ? 1 : 0,
-            }}
-          >
-            {i > 0 ? " " : ""}
-            {word.text}
-          </span>
-        ))}
+        {lines ? (
+          <ReplyText lines={lines} gap={large ? 18 : 0} />
+        ) : (
+          REPLY_WORDS.map((word, i) => (
+            <span
+              key={i}
+              style={{
+                ...(word.mono ? { fontFamily: font.mono, color: color.accent } : {}),
+                opacity: i < shown ? 1 : 0,
+              }}
+            >
+              {i > 0 ? " " : ""}
+              {word.text}
+            </span>
+          ))
+        )}
       </div>
       <div style={{ textAlign: "right", color: tg.dim, fontSize: 30, marginTop: 10, fontFamily: font.mono }}>21:01</div>
     </div>
   );
 };
 
-export const TelegramScene: React.FC<{ frame: number; date: string }> = ({ frame, date }) => {
+type TelegramSceneProps = {
+  frame: number;
+  date: string;
+  clock?: string;
+  signal?: boolean;
+  reply?: ReplyPart[][];
+  large?: boolean;
+};
+
+export const TelegramScene: React.FC<TelegramSceneProps> = ({ frame, date, clock, signal, reply, large = false }) => {
   const typing = frame >= MARKS.typingFrom && frame < MARKS.replyIn;
   const typingIn = appear(frame, MARKS.typingFrom, 10);
   const replyIn = appear(frame, MARKS.replyIn);
   return (
     <div style={{ position: "absolute", inset: 0, width: SCREEN.width, height: SCREEN.height, background: tg.bg }}>
-      <StatusBar />
+      <StatusBar clock={clock} signal={signal} />
       <Header typing={typing} />
       <div
         style={{
@@ -239,7 +232,7 @@ export const TelegramScene: React.FC<{ frame: number; date: string }> = ({ frame
           avatar={<PulseBotAvatar size={96} />}
           progress={appear(frame, MARKS.summaryIn)}
         >
-          <Summary frame={frame} date={date} />
+          <Summary frame={frame} date={date} large={large} />
         </Bubble>
         {typing && (
           <Bubble
@@ -253,7 +246,7 @@ export const TelegramScene: React.FC<{ frame: number; date: string }> = ({ frame
         )}
         {frame >= MARKS.replyIn && (
           <Bubble sender="Health agent" senderColor={AGENT} avatar={<HealthAgentAvatar size={96} />} progress={replyIn}>
-            <Reply frame={frame} />
+            <Reply frame={frame} lines={reply} large={large} />
           </Bubble>
         )}
       </div>

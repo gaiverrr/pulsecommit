@@ -14,6 +14,14 @@ enum MarketingDemo {
     static let webhookToken = "demo-webhook-token-7f3c"
     static let webhookSeededDays = 3
 
+    static let githubOwner = "octo-runner"
+    static let githubRepo = "health-log"
+    static let githubBranch = "main"
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
     static let failingGitHubArgument = "-marketingDemoFailGitHub"
 
     struct DemoSinkFailure: LocalizedError {
@@ -28,6 +36,18 @@ enum MarketingDemo {
         arguments.contains(launchArgument)
     }
 
+    static func datedSample(_ sample: String, now: Date = Date()) -> String {
+        let day = Calendar.current.dateComponents([.year, .month, .day], from: now)
+        var iso = Calendar(identifier: .iso8601)
+        iso.timeZone = Calendar.current.timeZone
+        let week = iso.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)
+        let dayText = String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0)
+        let weekText = String(format: "%04d-W%02d", week.yearForWeekOfYear ?? 0, week.weekOfYear ?? 0)
+        return sample
+            .replacingOccurrences(of: #"\d{4}-\d{2}-\d{2}"#, with: dayText, options: .regularExpression)
+            .replacingOccurrences(of: #"\d{4}-W\d{2}"#, with: weekText, options: .regularExpression)
+    }
+
     @MainActor
     static func makeContainer(stepDelay: Duration = .milliseconds(900), now: Date = Date()) -> AppContainer {
         let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
@@ -35,10 +55,11 @@ enum MarketingDemo {
         let preferences = PreferencesStore(defaults: defaults)
         let registry = CategoryRegistry(categories: categories(delay: stepDelay))
         preferences.enabledCategoryIds = Set(registry.all.map(\.id))
-        preferences.githubOwner = "octo-runner"
-        preferences.githubRepo = "health-log"
-        preferences.githubBranch = "main"
+        preferences.githubOwner = githubOwner
+        preferences.githubRepo = githubRepo
+        preferences.githubBranch = githubBranch
         preferences.githubExportEnabled = true
+        preferences.githubAgentFilesEnabled = true
         preferences.telegramExportEnabled = true
         preferences.webhookExportEnabled = true
         preferences.healthPermissionNoticeDismissed = true
@@ -60,6 +81,10 @@ enum MarketingDemo {
                 enabledCategoryIds: preferences.enabledCategoryIds
             ))
         }
+        consentStore.accept(HealthExportConsentScope(
+            destination: githubIdentity,
+            enabledCategoryIds: preferences.enabledCategoryIds
+        ))
         let history = (try? HistoryStore.inMemory()) ?? .noOp()
         seedHistory(history, now: now)
         let runGate = ExportRunGate()
@@ -81,7 +106,7 @@ enum MarketingDemo {
                         registry: container.registry,
                         timezone: .current,
                         deviceName: "iPhone",
-                        appVersion: "1.0.2"
+                        appVersion: appVersion
                     ),
                     sinks: [
                         DemoSink(id: "github", delay: stepDelay * 3, reference: sha(seed: 0), fails: failsGitHub()),
@@ -95,14 +120,30 @@ enum MarketingDemo {
                 )
             }
         )
+        enableFinishedWorkouts(in: container)
         return container
     }
+
+    @MainActor
+    private static func enableFinishedWorkouts(in container: AppContainer) {
+        guard let webhookConfiguration else { return }
+        let scope = AutomaticWorkoutWebhookConsentScope(identity: webhookConfiguration.consentIdentity)
+        guard container.automaticWorkoutWebhookConsentStore.accept(scope) != nil else { return }
+        container.preferences.automaticWorkoutWebhookEnabled = true
+    }
+
+    private static let githubIdentity = HealthExportDestinationIdentity.github(
+        owner: githubOwner,
+        repo: githubRepo,
+        branch: githubBranch,
+        subdir: ""
+    )
 
     private static func consentRequirements() -> [String: ConsentRequirement] {
         var requirements = [
             "github": ConsentRequirement(
                 sinkID: "github",
-                destination: .github(owner: "octo-runner", repo: "health-log", branch: "main", subdir: "")
+                destination: githubIdentity
             ),
             "telegram": ConsentRequirement(
                 sinkID: "telegram",
@@ -122,10 +163,13 @@ enum MarketingDemo {
         WebhookDestinationSink.reference(host: webhookHost, statusCode: 200)
     }
 
+    private static var webhookConfiguration: WebhookConfiguration? {
+        guard let url = URL(string: webhookEndpoint) else { return nil }
+        return try? WebhookConfiguration(endpoint: url, token: webhookToken)
+    }
+
     private static var webhookIdentity: HealthExportDestinationIdentity? {
-        guard let url = URL(string: webhookEndpoint),
-              let configuration = try? WebhookConfiguration(endpoint: url, token: webhookToken) else { return nil }
-        return HealthExportDestinationIdentity(webhook: configuration.consentIdentity)
+        webhookConfiguration.map { HealthExportDestinationIdentity(webhook: $0.consentIdentity) }
     }
 
     static func sha(seed: Int) -> String {
@@ -162,7 +206,7 @@ enum MarketingDemo {
                 sinks: webhook ? ["github", "telegram", WebhookDestinationSink.sinkID] : ["github", "telegram"],
                 daysCovered: [formatter.string(from: day)],
                 githubCommitSha: sha(seed: offset * 7),
-                githubBranch: "main",
+                githubBranch: githubBranch,
                 telegramMessageReference: "\(4182 - offset)",
                 webhookReference: webhook ? webhookReference : nil
             ))
