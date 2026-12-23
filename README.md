@@ -18,7 +18,7 @@ Items marked 1.2.0 need Pulse Commit 1.2.0 or later. The App Store page shows th
 2. Keep every day in one place. Each export is a commit in your GitHub repository. With [Agent files](docs/reference/agent-files.md) on (1.2.0), the repository also has `latest.json`, `index.json`, `daily.csv` and weekly digests.
 3. Take a day anywhere (1.2.0). Share a day as a ZIP or `summary.md`, use Copy as Markdown, or pass the data to your next step with the Shortcuts actions Get Health Data and Get Health Data ZIP.
 
-Delivery depends on iOS waking the app. A locked or offline iPhone, or one that gives the app no background time, can delay it.
+Delivery depends on iOS waking the app. A locked or offline iPhone, or one that gives the app no background time, can delay it. If the heart rate has not reached the iPhone yet, the app waits for it, up to 10 minutes after the workout ends (1.2.0).
 
 ## Destinations
 
