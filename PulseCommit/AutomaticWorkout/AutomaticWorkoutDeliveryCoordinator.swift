@@ -117,6 +117,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
     static let retentionInterval: TimeInterval = 7 * 24 * 3_600
     static let maximumConfirmedAttempts = 3
     static let heartRateWaitInterval: TimeInterval = 10 * 60
+    static let defaultPassTimeoutNanoseconds: UInt64 = 15_000_000_000
 
     private let source: any AutomaticWorkoutQuerying
     private let sender: any AutomaticWorkoutSending
@@ -126,9 +127,18 @@ actor AutomaticWorkoutDeliveryCoordinator {
     private let clock: @Sendable () -> Date
     private let passTimeoutNanoseconds: UInt64
     private let stateDidChange: @Sendable () async -> Void
-    private var activePass: Task<Void, Never>?
-    private var reconcileAgain = false
-    private var passOutcome = AutomaticWorkoutReconcileOutcome.nothingDeferred
+    private final class PassProgress {
+        var outcome = AutomaticWorkoutReconcileOutcome.interrupted
+        var iterationDeferredUntil: Date?
+
+        func deferDelivery(until deadline: Date) {
+            iterationDeferredUntil = min(iterationDeferredUntil ?? deadline, deadline)
+            outcome.deferredUntil = min(outcome.deferredUntil ?? deadline, deadline)
+        }
+    }
+
+    private var activePass: (task: Task<Void, Never>, progress: PassProgress)?
+    private(set) var reconcileAgain = false
 
     init(
         source: any AutomaticWorkoutQuerying,
@@ -137,7 +147,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
         configuration: @escaping @Sendable () async -> AutomaticWorkoutDeliveryConfiguration?,
         protectedDataAvailable: @escaping @Sendable () async -> Bool,
         clock: @escaping @Sendable () -> Date = { Date() },
-        passTimeoutNanoseconds: UInt64 = 15_000_000_000,
+        passTimeoutNanoseconds: UInt64 = AutomaticWorkoutDeliveryCoordinator.defaultPassTimeoutNanoseconds,
         stateDidChange: @escaping @Sendable () async -> Void = {}
     ) {
         self.source = source
@@ -155,27 +165,29 @@ actor AutomaticWorkoutDeliveryCoordinator {
         if let activePass {
             reconcileAgain = true
             await AutomaticWorkoutPassWaiter.wait(
-                for: activePass,
+                for: activePass.task,
                 timeoutNanoseconds: passTimeoutNanoseconds
             )
-            return passOutcome
+            return activePass.progress.outcome
         }
-        passOutcome = .interrupted
-        let pass = Task { await self.runReconciliationPasses() }
-        activePass = pass
+        let progress = PassProgress()
+        let pass = Task { await self.runReconciliationPasses(progress) }
+        activePass = (pass, progress)
         await AutomaticWorkoutPassWaiter.wait(
             for: pass,
             timeoutNanoseconds: passTimeoutNanoseconds
         )
-        return passOutcome
+        return progress.outcome
     }
 
-    private func runReconciliationPasses() async {
+    private func runReconciliationPasses(_ progress: PassProgress) async {
         repeat {
             reconcileAgain = false
-            passOutcome = .interrupted
-            let isComplete = await performReconciliation()
-            passOutcome.isComplete = isComplete
+            progress.outcome.isComplete = false
+            progress.iterationDeferredUntil = nil
+            if await performReconciliation(progress) {
+                progress.outcome = .init(deferredUntil: progress.iterationDeferredUntil, isComplete: true)
+            }
         } while reconcileAgain && !Task.isCancelled
         activePass = nil
     }
@@ -196,7 +208,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
         await reconcile()
     }
 
-    private func performReconciliation() async -> Bool {
+    private func performReconciliation(_ progress: PassProgress) async -> Bool {
         guard !Task.isCancelled, await protectedDataAvailable() else { return false }
         guard let initial = await configuration() else { return true }
         let now = clock()
@@ -235,7 +247,7 @@ actor AutomaticWorkoutDeliveryCoordinator {
 
             let heartRateDeadline = candidate.workout.endDate.addingTimeInterval(Self.heartRateWaitInterval)
             if !candidate.isHeartRateSettled, now < heartRateDeadline {
-                passOutcome.deferredUntil = min(passOutcome.deferredUntil ?? heartRateDeadline, heartRateDeadline)
+                progress.deferDelivery(until: heartRateDeadline)
                 continue
             }
 

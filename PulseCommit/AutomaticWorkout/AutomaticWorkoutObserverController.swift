@@ -41,7 +41,7 @@ final class ApplicationAutomaticWorkoutBackgroundTaskManager: AutomaticWorkoutBa
 
 @MainActor
 final class AutomaticWorkoutObserverController {
-    static let interruptedRetryInterval: TimeInterval = 60
+    static let interruptedRetryDelays: [TimeInterval] = [60, 120, 240, 480, 960]
     static let minimumWakeInterval: TimeInterval = 1
 
     private let store: any AutomaticWorkoutObserverHealthStore
@@ -56,7 +56,10 @@ final class AutomaticWorkoutObserverController {
     private let sleep: @Sendable (TimeInterval) async throws -> Void
     private var observer: HKObserverQuery?
     private var heartRateObserver: HKObserverQuery?
-    private var heartRateWake: Task<Void, Never>?
+    private var scheduledWake: Task<Void, Never>?
+    private var scheduledWakeDate: Date?
+    private var retryDate: Date?
+    private var retriesUsed = 0
     private var heartRateDeliveryIsOff = false
     private var latestRun: UInt64 = 0
     private var latestAppliedRun: UInt64 = 0
@@ -124,6 +127,7 @@ final class AutomaticWorkoutObserverController {
 
     func refreshRegistration() {
         if preferences.automaticWorkoutDeliveryEnabled {
+            resetRetries()
             registerObserverIfNeeded()
             enableBackgroundDelivery()
             reconcile()
@@ -177,18 +181,41 @@ final class AutomaticWorkoutObserverController {
             latestAppliedRun = run
             preferences.automaticWorkoutHeartRateDeadline = deadline
             startHeartRateObserverIfNeeded()
-            scheduleHeartRateWake(at: deadline)
+            if outcome.isComplete {
+                resetRetries()
+                scheduleWake(at: deadline)
+            }
         } else if outcome.isComplete {
             latestAppliedRun = run
             stopHeartRateWait()
-        } else if let deadline = preferences.automaticWorkoutHeartRateDeadline {
-            let now = clock()
-            if now >= deadline.addingTimeInterval(AutomaticWorkoutDeliveryCoordinator.catchUpInterval) {
-                stopHeartRateWait()
-            } else {
-                scheduleHeartRateWake(at: max(deadline, now.addingTimeInterval(Self.interruptedRetryInterval)))
-            }
         }
+        if !outcome.isComplete { retryAfterInterruption() }
+    }
+
+    private func retryAfterInterruption() {
+        let now = clock()
+        if let deadline = preferences.automaticWorkoutHeartRateDeadline,
+           now >= deadline.addingTimeInterval(AutomaticWorkoutDeliveryCoordinator.catchUpInterval) {
+            stopHeartRateWait()
+            return
+        }
+        let deadline = preferences.automaticWorkoutHeartRateDeadline.flatMap { $0 > now ? $0 : nil }
+        guard let next = [deadline, nextRetryDate(after: now)].compactMap({ $0 }).min() else { return }
+        scheduleWake(at: next)
+    }
+
+    private func nextRetryDate(after now: Date) -> Date? {
+        if let retryDate, retryDate > now { return retryDate }
+        guard retriesUsed < Self.interruptedRetryDelays.count else { return nil }
+        let date = now.addingTimeInterval(Self.interruptedRetryDelays[retriesUsed])
+        retriesUsed += 1
+        retryDate = date
+        return date
+    }
+
+    private func resetRetries() {
+        retriesUsed = 0
+        retryDate = nil
     }
 
     private func startHeartRateObserverIfNeeded() {
@@ -200,27 +227,34 @@ final class AutomaticWorkoutObserverController {
         store.enableHeartRateBackgroundDelivery { _, _ in }
     }
 
-    private func scheduleHeartRateWake(at date: Date) {
-        heartRateWake?.cancel()
+    private func scheduleWake(at date: Date) {
+        guard scheduledWake == nil || scheduledWakeDate != date else { return }
+        scheduledWake?.cancel()
+        scheduledWakeDate = date
         let interval = max(date.timeIntervalSince(clock()), Self.minimumWakeInterval)
         let sleep = sleep
-        heartRateWake = Task { [weak self] in
+        scheduledWake = Task { [weak self] in
             do { try await sleep(interval) }
             catch { return }
             guard !Task.isCancelled else { return }
-            await self?.reconcileAfterHeartRateWait()
+            await self?.reconcileAfterWake()
         }
     }
 
-    private func reconcileAfterHeartRateWait() async {
-        heartRateWake = nil
-        guard preferences.automaticWorkoutDeliveryEnabled, protectedDataAvailable() else { return }
+    private func reconcileAfterWake() async {
+        scheduledWake = nil
+        guard preferences.automaticWorkoutDeliveryEnabled else { return }
+        guard protectedDataAvailable() else {
+            retryAfterInterruption()
+            return
+        }
         await runInBackgroundTask(completion: ObserverCompletionOnce {})
     }
 
     private func stopHeartRateWait() {
-        heartRateWake?.cancel()
-        heartRateWake = nil
+        resetRetries()
+        scheduledWake?.cancel()
+        scheduledWake = nil
         if let heartRateObserver { store.stop(heartRateObserver) }
         heartRateObserver = nil
         preferences.automaticWorkoutHeartRateDeadline = nil

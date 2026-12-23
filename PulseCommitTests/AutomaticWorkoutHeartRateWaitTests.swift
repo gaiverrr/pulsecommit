@@ -188,8 +188,81 @@ final class AutomaticWorkoutHeartRateWaitTests: XCTestCase {
         XCTAssertEqual(sent.map(\.avgHeartRate), [120])
     }
 
+    func test_fetchDeadlineAfterTheLimitSendsOnceWithoutHeartRate() async {
+        let clock = MutableClock(end.addingTimeInterval(600))
+        let queries = FakeWorkoutEnrichmentQueries()
+        queries.heartRates = [reading(60, 100), reading(900, 120), reading(1_790, 140)]
+        queries.heartRateDelayNanoseconds = 60_000_000_000
+        let sender = CandidateRecordingSender()
+        let coordinator = makeCoordinator(
+            source: makeSource([makeEnrichmentWorkout(start: start, seconds: 1_800)], queries, timeoutNanoseconds: 200_000_000),
+            sender: sender,
+            clock: clock
+        )
+
+        let outcome = await coordinator.reconcile()
+        queries.heartRateDelayNanoseconds = 0
+        await coordinator.reconcile()
+
+        let sent = await sender.workouts()
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertNil(sent.first?.avgHeartRate)
+        XCTAssertEqual(outcome, .nothingDeferred)
+    }
+
+    func test_overlappingCallersKeepTheDeferralWhenTheSecondIterationFails() async {
+        let source = OverlappingWorkoutSource(first: [candidate(endingAt: end, settled: false)], second: .failure)
+        let outcomes = await overlappingOutcomes(source: source)
+
+        let expected = AutomaticWorkoutReconcileOutcome(deferredUntil: end.addingTimeInterval(600), isComplete: false)
+        XCTAssertEqual(outcomes, [expected, expected])
+        let fetches = await source.fetchCount()
+        XCTAssertEqual(fetches, 2)
+    }
+
+    func test_overlappingCallersKeepTheDeferralWhenTheSecondIterationIsCancelled() async {
+        let source = OverlappingWorkoutSource(first: [candidate(endingAt: end, settled: false)], second: .hang)
+        let outcomes = await overlappingOutcomes(source: source, cancelSecond: true)
+
+        let expected = AutomaticWorkoutReconcileOutcome(deferredUntil: end.addingTimeInterval(600), isComplete: false)
+        XCTAssertEqual(outcomes, [expected, expected])
+    }
+
+    func test_overlappingCallersDropTheDeferralWhenTheSecondIterationCompletes() async {
+        let first = candidate(endingAt: end, settled: false)
+        var settled = first
+        settled.isHeartRateSettled = true
+        let outcomes = await overlappingOutcomes(
+            source: OverlappingWorkoutSource(first: [first], second: .workouts([settled]))
+        )
+
+        XCTAssertEqual(outcomes, [.nothingDeferred, .nothingDeferred])
+    }
+
+    private func overlappingOutcomes(
+        source: OverlappingWorkoutSource,
+        cancelSecond: Bool = false
+    ) async -> [AutomaticWorkoutReconcileOutcome] {
+        let coordinator = makeCoordinator(
+            source: source, sender: CandidateRecordingSender(), clock: MutableClock(end.addingTimeInterval(60))
+        )
+        let first = Task { await coordinator.reconcile() }
+        await source.waitForFetches(1)
+        let second = Task { await coordinator.reconcile() }
+        while await !coordinator.reconcileAgain { await Task.yield() }
+        await source.releaseFirst()
+        if cancelSecond {
+            await source.waitForFetches(2)
+            second.cancel()
+        }
+        return await [first.value, second.value]
+    }
+
     func test_defaultFetchDeadlineEndsBeforeThePassDeadline() {
-        XCTAssertLessThan(AutomaticWorkoutHealthSource.defaultQueryTimeoutNanoseconds, 15_000_000_000)
+        XCTAssertLessThan(
+            AutomaticWorkoutHealthSource.defaultQueryTimeoutNanoseconds,
+            AutomaticWorkoutDeliveryCoordinator.defaultPassTimeoutNanoseconds
+        )
     }
 
     func test_deferredWorkoutDoesNotBlockALaterSettledOne() async {
@@ -411,6 +484,142 @@ final class AutomaticWorkoutHeartRateObserverTests: XCTestCase {
         XCTAssertEqual(fixture.store.heartRateDisables, 1)
     }
 
+    func test_overlappingPassesArmTheWaitWhenTheSecondIterationFails() async {
+        let end = now.addingTimeInterval(-60)
+        let workout = makeEnrichmentWorkout(start: end.addingTimeInterval(-600), seconds: 600)
+        let source = OverlappingWorkoutSource(
+            first: [AutomaticWorkoutCandidate(
+                id: workout.uuid, workout: HKWorkoutMapping.map(workout), isHeartRateSettled: false
+            )],
+            second: .failure
+        )
+        let clock = MutableClock(now)
+        let activation = now.addingTimeInterval(-3_600)
+        let coordinator = AutomaticWorkoutDeliveryCoordinator(
+            source: source,
+            sender: CandidateRecordingSender(),
+            attempts: InMemoryAutomaticWorkoutAttemptStore(),
+            configuration: { .init(scopeID: "scope", activationDate: activation, timeZoneIdentifier: "UTC") },
+            protectedDataAvailable: { true },
+            clock: { clock.now }
+        )
+        let fixture = Fixture(now: now) { await AutomaticWorkoutObserverController.reconcileAll([coordinator]) }
+        fixture.controller.registerSynchronouslyIfOptedIn()
+
+        let first = Task { await fixture.fireWorkoutUpdate() }
+        await source.waitForFetches(1)
+        let second = Task { await fixture.fireWorkoutUpdate() }
+        while await !coordinator.reconcileAgain { await Task.yield() }
+        await source.releaseFirst()
+        await first.value
+        await second.value
+        await fixture.sleeper.waitForRequests(1)
+
+        XCTAssertEqual(fixture.store.executed, [workoutType, heartRateType])
+        XCTAssertEqual(fixture.store.heartRateEnables, 1)
+        XCTAssertEqual(fixture.preferences.automaticWorkoutHeartRateDeadline, end.addingTimeInterval(600))
+        XCTAssertEqual(fixture.sleeper.intervals.last, 60)
+    }
+
+    func test_interruptedPassWithoutADeadlineRetriesABoundedNumberOfTimes() async {
+        let fixture = Fixture(now: now)
+        fixture.controller.registerSynchronouslyIfOptedIn()
+        await fixture.outcomes.set(.interrupted)
+        await fixture.fireWorkoutUpdate()
+        await fixture.fireWorkoutUpdate()
+
+        for (index, delay) in [TimeInterval(60), 120, 240, 480, 960].enumerated() {
+            await fixture.sleeper.waitForRequests(index + 1)
+            guard fixture.sleeper.intervals.last == delay else {
+                return XCTFail("Unexpected retries \(fixture.sleeper.intervals)")
+            }
+            fixture.clock.advance(by: delay)
+            await fixture.fireWake()
+        }
+        for _ in 0..<20 { await Task.yield() }
+
+        XCTAssertEqual(fixture.sleeper.intervals, [60, 120, 240, 480, 960])
+        XCTAssertEqual(fixture.store.executed, [workoutType])
+        XCTAssertEqual(fixture.store.heartRateEnables, 0)
+        let passes = await fixture.outcomes.passCount()
+        XCTAssertEqual(passes, 7)
+
+        fixture.controller.refreshRegistration()
+        await fixture.sleeper.waitForRequests(6)
+        XCTAssertEqual(fixture.sleeper.intervals.last, 60)
+    }
+
+    func test_completedPassEndsTheRetries() async {
+        let fixture = Fixture(now: now)
+        fixture.controller.registerSynchronouslyIfOptedIn()
+        await fixture.outcomes.set(.interrupted)
+        await fixture.fireWorkoutUpdate()
+        await fixture.sleeper.waitForRequests(1)
+
+        await fixture.outcomes.set(.nothingDeferred)
+        await fixture.fireWorkoutUpdate()
+
+        await fixture.sleeper.waitForCancellations(1)
+        XCTAssertEqual(fixture.sleeper.intervals, [60])
+    }
+
+    func test_optOutCancelsTheRetry() async {
+        let fixture = Fixture(now: now)
+        fixture.controller.registerSynchronouslyIfOptedIn()
+        await fixture.outcomes.set(.interrupted)
+        await fixture.fireWorkoutUpdate()
+        await fixture.sleeper.waitForRequests(1)
+
+        fixture.preferences.automaticWorkoutTelegramEnabled = false
+        fixture.controller.refreshRegistration()
+
+        await fixture.sleeper.waitForCancellations(1)
+        let passes = await fixture.outcomes.passCount()
+        XCTAssertEqual(passes, 1)
+    }
+
+    func test_failedDisableIsRetriedOnTheNextCompletedPassOnly() async {
+        let fixture = Fixture(now: now)
+        fixture.store.heartRateDisableResults = [false, true]
+        fixture.controller.registerSynchronouslyIfOptedIn()
+
+        for expected in [1, 2, 2] {
+            await fixture.fireWorkoutUpdate()
+            for _ in 0..<20 { await Task.yield() }
+            XCTAssertEqual(fixture.store.heartRateDisables, expected)
+        }
+    }
+
+    func test_wakeWhileLockedKeepsTheWaitAndUnlockSends() async {
+        let fixture = Fixture(now: now)
+        fixture.controller.registerSynchronouslyIfOptedIn()
+        await fixture.outcomes.set(.init(deferredUntil: now.addingTimeInterval(300), isComplete: true))
+        await fixture.fireWorkoutUpdate()
+        await fixture.sleeper.waitForRequests(1)
+
+        fixture.isUnlocked = false
+        fixture.clock.advance(by: 300)
+        fixture.sleeper.fireLatest()
+        await fixture.sleeper.waitForRequests(2)
+
+        let lockedPasses = await fixture.outcomes.passCount()
+        XCTAssertEqual(lockedPasses, 1)
+        XCTAssertEqual(fixture.sleeper.intervals, [300, 60])
+        XCTAssertTrue(fixture.store.stopped.isEmpty)
+        XCTAssertEqual(fixture.preferences.automaticWorkoutHeartRateDeadline, now.addingTimeInterval(300))
+
+        fixture.isUnlocked = true
+        await fixture.outcomes.set(.nothingDeferred)
+        let stopped = expectation(description: "wait stopped")
+        fixture.store.onHeartRateDisable = { stopped.fulfill() }
+        fixture.controller.refreshRegistration()
+        await fulfillment(of: [stopped], timeout: 5)
+
+        let passes = await fixture.outcomes.passCount()
+        XCTAssertEqual(passes, 2)
+        XCTAssertEqual(fixture.store.stopped, [heartRateType])
+    }
+
     func test_relaunchWithAStoredDeadlineRegistersSynchronouslyAndStopsWhenNothingIsDeferred() async {
         let fixture = Fixture(now: now)
         fixture.preferences.automaticWorkoutHeartRateDeadline = now.addingTimeInterval(-60)
@@ -458,9 +667,15 @@ final class AutomaticWorkoutHeartRateObserverTests: XCTestCase {
         let backgroundTasks = NotifyingBackgroundTasks()
         private let workoutUpdates = HandlerBox()
         private let heartRateUpdates = HandlerBox()
+        private let lockState = LockState()
         let controller: AutomaticWorkoutObserverController
 
-        init(now: Date) {
+        var isUnlocked: Bool {
+            get { lockState.isUnlocked }
+            set { lockState.isUnlocked = newValue }
+        }
+
+        init(now: Date, reconcile: (@Sendable () async -> AutomaticWorkoutReconcileOutcome)? = nil) {
             let suite = "AutomaticWorkoutHeartRateObserverTests.\(UUID().uuidString)"
             let defaults = UserDefaults(suiteName: suite)!
             defaults.removePersistentDomain(forName: suite)
@@ -471,14 +686,23 @@ final class AutomaticWorkoutHeartRateObserverTests: XCTestCase {
             controller = AutomaticWorkoutObserverController(
                 store: store,
                 preferences: preferences,
-                reconcileAction: { [outcomes] in await outcomes.run() },
+                reconcileAction: reconcile ?? { [outcomes] in await outcomes.run() },
                 observerFactory: workoutUpdates.factory(.workoutType()),
                 heartRateObserverFactory: heartRateUpdates.factory(HKQuantityType(.heartRate)),
                 backgroundTasks: backgroundTasks,
-                protectedDataAvailable: { true },
+                protectedDataAvailable: { [lockState] in lockState.isUnlocked },
                 clock: { clock.now },
                 sleep: { [sleeper] in try await sleeper.sleep($0) }
             )
+        }
+
+        func fireWake() async {
+            let finished = XCTestExpectation(description: "wake pass")
+            backgroundTasks.onEnd = { finished.fulfill() }
+            sleeper.fireLatest()
+            let result = await XCTWaiter().fulfillment(of: [finished], timeout: 5)
+            XCTAssertEqual(result, .completed)
+            backgroundTasks.onEnd = nil
         }
 
         func fireWorkoutUpdate() async { await fire(workoutUpdates, error: nil) }
@@ -491,6 +715,66 @@ final class AutomaticWorkoutHeartRateObserverTests: XCTestCase {
             }
         }
     }
+}
+
+@MainActor
+private final class LockState {
+    var isUnlocked = true
+}
+
+private actor OverlappingWorkoutSource: AutomaticWorkoutQuerying {
+    enum Second: Sendable {
+        case failure
+        case hang
+        case workouts([AutomaticWorkoutCandidate])
+    }
+
+    private let first: [AutomaticWorkoutCandidate]
+    private let second: Second
+    private var fetches = 0
+    private var released = false
+    private var release: CheckedContinuation<Void, Never>?
+    private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+    init(first: [AutomaticWorkoutCandidate], second: Second) {
+        self.first = first
+        self.second = second
+    }
+
+    func workouts(from: Date, to: Date) async throws -> [AutomaticWorkoutCandidate] {
+        fetches += 1
+        let ready = waiters.filter { $0.count <= fetches }
+        waiters.removeAll { $0.count <= fetches }
+        ready.forEach { $0.continuation.resume() }
+        if fetches == 1 {
+            if !released { await withCheckedContinuation { release = $0 } }
+            return first
+        }
+        switch second {
+        case .failure:
+            throw SyntheticEnrichmentError.failed
+        case .hang:
+            let (stream, continuation) = AsyncStream<Void>.makeStream()
+            for await _ in stream {}
+            continuation.finish()
+            throw CancellationError()
+        case .workouts(let candidates):
+            return candidates
+        }
+    }
+
+    func waitForFetches(_ count: Int) async {
+        if fetches >= count { return }
+        await withCheckedContinuation { waiters.append((count, $0)) }
+    }
+
+    func releaseFirst() {
+        released = true
+        release?.resume()
+        release = nil
+    }
+
+    func fetchCount() -> Int { fetches }
 }
 
 private final class HandlerBox {
@@ -527,6 +811,8 @@ private final class ManualSleeper: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [TimeInterval] = []
     private var latest: AsyncStream<Void>.Continuation?
+    private var cancellations = 0
+    private var cancellationWaiters: [(count: Int, reached: XCTestExpectation)] = []
     private var waiters: [(count: Int, reached: XCTestExpectation)] = []
 
     var intervals: [TimeInterval] { lock.withLock { recorded } }
@@ -542,7 +828,14 @@ private final class ManualSleeper: @unchecked Sendable {
         }
         ready.forEach { $0.reached.fulfill() }
         for await _ in stream {}
-        try Task.checkCancellation()
+        if Task.isCancelled {
+            let cancelled = lock.withLock {
+                cancellations += 1
+                return cancellationWaiters.filter { $0.count <= cancellations }
+            }
+            cancelled.forEach { $0.reached.fulfill() }
+            throw CancellationError()
+        }
     }
 
     func waitForRequests(_ count: Int) async {
@@ -550,6 +843,18 @@ private final class ManualSleeper: @unchecked Sendable {
         let isReady = lock.withLock {
             if recorded.count >= count { return true }
             waiters.append((count, reached))
+            return false
+        }
+        if isReady { reached.fulfill() }
+        let result = await XCTWaiter().fulfillment(of: [reached], timeout: 5)
+        XCTAssertEqual(result, .completed)
+    }
+
+    func waitForCancellations(_ count: Int) async {
+        let reached = XCTestExpectation(description: "\(count) cancelled sleeps")
+        let isReady = lock.withLock {
+            if cancellations >= count { return true }
+            cancellationWaiters.append((count, reached))
             return false
         }
         if isReady { reached.fulfill() }
@@ -574,6 +879,8 @@ private final class TypedObserverHealthStore: AutomaticWorkoutObserverHealthStor
     private(set) var stopped: [String] = []
     private(set) var heartRateEnables = 0
     private(set) var heartRateDisables = 0
+    var heartRateDisableResults: [Bool] = []
+    var onHeartRateDisable: (() -> Void)?
 
     func execute(_ query: HKQuery) { executed.append(query.objectType?.identifier ?? "") }
     func stop(_ query: HKQuery) { stopped.append(query.objectType?.identifier ?? "") }
@@ -585,7 +892,8 @@ private final class TypedObserverHealthStore: AutomaticWorkoutObserverHealthStor
     }
     func disableHeartRateBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {
         heartRateDisables += 1
-        completion(true, nil)
+        completion(heartRateDisableResults.isEmpty ? true : heartRateDisableResults.removeFirst(), nil)
+        onHeartRateDisable?()
     }
 }
 
