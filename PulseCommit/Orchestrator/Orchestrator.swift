@@ -196,7 +196,7 @@ actor Orchestrator {
             now: startedAt
         )
 
-        let from: Date
+        var from: Date
         let to: Date
         switch resolution {
         case .empty(let reason):
@@ -263,8 +263,11 @@ actor Orchestrator {
             )
         }
 
+        let historyWindowNote: HistoryWindowNote?
         do {
-            try await historyValidator(from, to, request.enabledCategoryIds)
+            let covered = try await coveredWindowStart(for: request, from: from, to: to, now: startedAt)
+            from = covered.from
+            historyWindowNote = covered.note
         } catch {
             let coverageError = (error as? HealthHistoryCoverageError) ?? .checkFailed
             onCoverageFailure(coverageError)
@@ -493,8 +496,15 @@ actor Orchestrator {
         }
 
         let notices = await drainNotices(from: activeSinks)
-        let notice = notices.isEmpty ? nil : notices.joined(separator: "\n")
-        let noticeKind = notice == nil ? nil : HistoryErrorKind.destinationNotice
+        let windowNotice = historyWindowNote?.message(exportedDays: dayKeys.count)
+        let allNotices = [windowNotice].compactMap { $0 } + notices
+        let notice = allNotices.isEmpty ? nil : allNotices.joined(separator: "\n")
+        let noticeKind: String?
+        if windowNotice != nil {
+            noticeKind = HistoryErrorKind.shortenedHistoryWindow
+        } else {
+            noticeKind = notice == nil ? nil : HistoryErrorKind.destinationNotice
+        }
 
         let finishedAt = clock()
         let sinkIds = activeSinks.map(\.id)
@@ -556,6 +566,50 @@ actor Orchestrator {
 
         await progress?(.finished)
         return .success
+    }
+
+    private struct HistoryWindowNote {
+        let requestedDays: Int
+        let omittedDays: Int
+
+        func message(exportedDays: Int) -> String {
+            let omitted = omittedDays == 1
+                ? "The oldest day was left out because Health history does not fully cover it"
+                : "The oldest \(omittedDays) days were left out because Health history does not fully cover them"
+            return "Exported \(exportedDays) of \(requestedDays) days. \(omitted) for every enabled category. To export all \(requestedDays) days, allow Full History in Health settings."
+        }
+    }
+
+    private static let maxOmittedHistoryDays = 2
+
+    private func coveredWindowStart(
+        for request: ExportRequest,
+        from: Date,
+        to: Date,
+        now: Date
+    ) async throws -> (from: Date, note: HistoryWindowNote?) {
+        do {
+            try await historyValidator(from, to, request.enabledCategoryIds)
+            return (from, nil)
+        } catch HealthHistoryCoverageError.limitedHistory {
+            guard case .lastNDays(let requestedDays) = request.mode else {
+                throw HealthHistoryCoverageError.limitedHistory
+            }
+            for omittedDays in 1...Self.maxOmittedHistoryDays where requestedDays - omittedDays >= 1 {
+                guard case .proceed(let laterFrom, _) = windowResolver.resolve(
+                    mode: .lastNDays(requestedDays - omittedDays),
+                    cursor: nil,
+                    now: now
+                ) else { continue }
+                do {
+                    try await historyValidator(laterFrom, to, request.enabledCategoryIds)
+                    return (laterFrom, HistoryWindowNote(requestedDays: requestedDays, omittedDays: omittedDays))
+                } catch HealthHistoryCoverageError.limitedHistory {
+                    continue
+                }
+            }
+            throw HealthHistoryCoverageError.limitedHistory
+        }
     }
 
     private func drainNotices(from sinks: [any Sink]) async -> [String] {

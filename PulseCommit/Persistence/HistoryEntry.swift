@@ -30,6 +30,7 @@ enum HistoryErrorKind {
     /// example a foreign index.json that was replaced). The text is in
     /// `errorMessage`; the status stays `success`.
     static let destinationNotice = "destinationNotice"
+    static let shortenedHistoryWindow = "shortenedHistoryWindow"
 }
 
 @Model
