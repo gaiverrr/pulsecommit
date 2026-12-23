@@ -135,7 +135,7 @@ Support: hi@pulsecommit.app
 ## Keywords
 
 ```
-telegram,webhook,github,json,csv,markdown,workout,sleep,hrv,steps,gpx,llm,shortcuts,automation,data
+telegram,webhook,github,json,markdown,workout,sleep,hrv,steps,gpx,llm,shortcuts,automation,healthkit
 ```
 
 ## URLs
