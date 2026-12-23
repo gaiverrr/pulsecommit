@@ -83,10 +83,15 @@ node scripts/ingest-token.mjs | tee /dev/stderr | npx wrangler secret put INGEST
 
 This prints the ingest token once. Save it too, somewhere you can open on the iPhone.
 
-Check, in the same terminal as step 1. Paste the token when the first command waits; nothing is shown:
+Check, in the same terminal as step 1. Run this line alone, paste the token and press Return. The terminal shows nothing while you paste:
 
 ```bash
 read -rs INGEST_TOKEN
+```
+
+Then:
+
+```bash
 curl -X POST https://$HOST/ingest \
   -H "Authorization: Bearer $INGEST_TOKEN" \
   -d '{"schema_version":"1.0","event_type":"test"}'
@@ -115,15 +120,16 @@ Further down the Webhook screen, turn on "Send finished workouts" and tap "Allow
 
 Check: the status reads `ON · waiting for a finished workout`.
 
-The app sends only workouts that end after this moment. Changing the URL, or turning the Workouts category on or off, turns this setting off until you allow it again.
+The app sends only workouts that end after this moment. This setting turns off, until you allow it again, when you change the URL, turn off Webhook in Destinations, or turn the Workouts category on or off.
 
 ## 5. Add the relay to ChatGPT
 
 OpenAI describes the screens in [Add custom MCP server](https://developers.openai.com/api/docs/guides/custom-mcp-server). In short: on the web, open [chatgpt.com/plugins](https://chatgpt.com/plugins), select the plus button, then "Add custom MCP server". We saw that option on one account. The other names in this step come from OpenAI's page, and yours may differ by plan, region or workspace.
 
-1. Server URL: `https://<your-host>/mcp`. The path is `/mcp`, not `/ingest`.
-2. Authentication: OAuth. You have no client ID or secret to enter; ChatGPT registers itself with the relay.
-3. Create the plugin and connect it. Your relay opens a page titled "Allow ... to read your Pulse Commit export?". Type the owner passphrase and select Allow.
+1. Name: `Pulse Commit`. The instructions in step 6 use this name.
+2. Server URL: `https://<your-host>/mcp`. The path is `/mcp`, not `/ingest`.
+3. Authentication: OAuth. You have no client ID or secret to enter; ChatGPT registers itself with the relay.
+4. Create the plugin and connect it. Your relay opens a page headed "Allow ... to read your Pulse Commit export?". Type the owner passphrase and select Allow.
 
 Check: the plugin's page lists six tools (`get_overview`, `get_day`, `get_daily_metrics`, `list_workouts`, `get_workout`, `get_samples`) and two events (`day.exported`, `workout.finished`). OpenAI's [MCP Events page](https://developers.openai.com/plugins/build/mcp-events#test-in-chatgpt) shows how that looks.
 
@@ -244,7 +250,7 @@ To stop workouts, turn off "Send finished workouts". To stop everything, turn of
 | "Too many attempts" on the sign-in page | Five wrong passphrases in 15 minutes. Wait 15 minutes |
 | Send test is fine, the dot says nothing | Send test never reaches the dot. Do step 7 and read `subscriptions=` in the log |
 | `subscriptions=1` and `result=delivered`, no reply | ChatGPT accepted the event. Open the dot and check its instructions and activity there |
-| Test run arrives, real workouts do not | "Send finished workouts" may have turned off after a URL or Workouts category change. Read the status under it. The app gives up on a workout after 3 refused or unanswered attempts, or 72 hours after it ended |
+| Test run arrives, real workouts do not | "Send finished workouts" may have turned off after a change to the URL, the Webhook destination or the Workouts category. Read the status under it. The app gives up on a workout after 3 refused or unanswered attempts, or 72 hours after it ended |
 | Two replies per workout | There are two subscriptions to `workout.finished`, for example one with a filter and one without, or one from a second plugin. Ask the dot to unsubscribe from all of them and subscribe once |
 | Two summaries for one day | The day was exported twice, or there are two subscriptions to `day.exported` |
 | No evening summary | Check the automation's Destinations setting (step 8), then look at the run in History |
