@@ -557,6 +557,7 @@ final class FakeWorkoutEnrichmentQueries: WorkoutEnrichmentQuerying, @unchecked 
     var heartRates: [WorkoutHeartRateReading] = []
     var heartRateError: Error?
     var heartRateDelayNanoseconds: UInt64 = 0
+    var latestHeartRateError: Error?
     var relationships: [WorkoutEffortRelationshipReading] = []
     var relationshipError: Error?
     var relatedEfforts: [UUID: [WorkoutEffortReading]] = [:]
@@ -564,11 +565,13 @@ final class FakeWorkoutEnrichmentQueries: WorkoutEnrichmentQuerying, @unchecked 
     var recoveries: [HeartRateRecoveryReading] = []
     var recoveryError: Error?
     private var heartRateLog: [DateInterval] = []
+    private var latestHeartRateLog: [Date] = []
     private var relationshipLog: [Set<UUID>] = []
     private var relatedEffortLog: [RelatedEffortRequest] = []
     private var recoveryLog: [DateInterval] = []
 
     var heartRateRequests: [DateInterval] { lock.withLock { heartRateLog } }
+    var latestHeartRateRequests: [Date] { lock.withLock { latestHeartRateLog } }
     var relationshipRequests: [Set<UUID>] { lock.withLock { relationshipLog } }
     var relatedEffortRequests: [RelatedEffortRequest] { lock.withLock { relatedEffortLog } }
     var recoveryRequests: [DateInterval] { lock.withLock { recoveryLog } }
@@ -580,6 +583,12 @@ final class FakeWorkoutEnrichmentQueries: WorkoutEnrichmentQuerying, @unchecked 
         }
         if let heartRateError { throw heartRateError }
         return heartRates.filter { $0.startDate >= from && $0.startDate < to }
+    }
+
+    func latestHeartRateStart(from: Date) async throws -> Date? {
+        lock.withLock { latestHeartRateLog.append(from) }
+        if let latestHeartRateError { throw latestHeartRateError }
+        return heartRates.map(\.startDate).filter { $0 >= from }.max()
     }
 
     func effortRelationships(workoutIDs: Set<UUID>, timeoutNanoseconds: UInt64) async throws -> [WorkoutEffortRelationshipReading] {

@@ -746,6 +746,8 @@ private final class SilentObserverHealthStore: AutomaticWorkoutObserverHealthSto
     func stop(_ query: HKQuery) {}
     func enableWorkoutBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
     func disableWorkoutBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
+    func enableHeartRateBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
+    func disableHeartRateBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
 }
 
 private final class WorkoutWebhookStubProtocol: URLProtocol {

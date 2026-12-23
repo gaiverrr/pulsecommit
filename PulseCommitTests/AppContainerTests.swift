@@ -53,6 +53,8 @@ private final class RevisionObserverHealthStore: AutomaticWorkoutObserverHealthS
     func disableWorkoutBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {
         completion(true, nil)
     }
+    func enableHeartRateBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
+    func disableHeartRateBackgroundDelivery(completion: @escaping @Sendable (Bool, Error?) -> Void) {}
 }
 
 private actor SuspendingTelegramReadSecrets: SecretsStore {
@@ -91,7 +93,7 @@ final class AppContainerTests: XCTestCase {
         let observer = AutomaticWorkoutObserverController(
             store: RevisionObserverHealthStore(),
             preferences: preferences,
-            reconcileAction: {}
+            reconcileAction: { .nothingDeferred }
         )
         container.installAutomaticWorkoutObserverController(observer)
         let initial = container.automaticWorkoutStateRevision

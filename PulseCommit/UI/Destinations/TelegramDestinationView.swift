@@ -350,6 +350,7 @@ struct TelegramDestinationView: View {
                 workoutID: id,
                 duplicateRiskAcknowledged: true
             )
+            container.automaticWorkoutObserverController?.reconcile()
             await refreshAutomaticWorkoutState()
         }
     }

@@ -34,6 +34,7 @@ enum WorkoutEnrichmentError: Error, Equatable {
 
 protocol WorkoutEnrichmentQuerying: Sendable {
     func heartRates(from: Date, to: Date) async throws -> [WorkoutHeartRateReading]
+    func latestHeartRateStart(from: Date) async throws -> Date?
     func effortRelationships(workoutIDs: Set<UUID>, timeoutNanoseconds: UInt64) async throws -> [WorkoutEffortRelationshipReading]
     func relatedEfforts(for workout: HKWorkout, kind: WorkoutDTO.EffortScoreKind, from: Date?) async throws -> [WorkoutEffortReading]
     func heartRateRecoveries(from: Date, to: Date) async throws -> [HeartRateRecoveryReading]
@@ -41,6 +42,8 @@ protocol WorkoutEnrichmentQuerying: Sendable {
 
 struct WorkoutEnrichment: Sendable {
     static let minimumHeartRateSamples = 3
+    static let heartRateSettlingTolerance: TimeInterval = 120
+    static let heartRateLookback: TimeInterval = 24 * 3_600
     static let effortTimeoutNanoseconds: UInt64 = 10_000_000_000
     static let recoveryQueryExtension: TimeInterval = 3_600
     static let recoveryLeadTolerance: TimeInterval = 120
@@ -92,40 +95,87 @@ struct WorkoutEnrichment: Sendable {
     }
 
     func applyingHeartRateFallback(_ items: [(workout: HKWorkout, dto: WorkoutDTO)]) async throws -> [WorkoutDTO] {
-        let dtos = items.map(\.dto)
-        guard dtos.contains(where: { $0.avgHeartRate == nil }) else { return dtos }
+        try await heartRateFallbacks(for: items).map(\.dto)
+    }
+
+    func applyingHeartRateFallbackWhenSettled(
+        _ items: [(workout: HKWorkout, dto: WorkoutDTO)]
+    ) async throws -> [(dto: WorkoutDTO, isSettled: Bool)] {
+        let settled = try await heartRateSettlement(for: items)
+        let fallbacks = try await heartRateFallbacks(for: items)
+        return zip(settled, fallbacks).map { ($1.dto, $0 && $1.wasRead) }
+    }
+
+    private func heartRateSettlement(for items: [(workout: HKWorkout, dto: WorkoutDTO)]) async throws -> [Bool] {
+        guard items.contains(where: { $0.dto.avgHeartRate == nil }) else { return items.map { _ in true } }
         let boundary: Date?
         do {
             boundary = try await self.boundary(for: HKQuantityType(.heartRate))
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            return dtos
+            return items.map { $0.dto.avgHeartRate != nil }
         }
-        var result: [WorkoutDTO] = []
+        var result: [Bool] = []
         result.reserveCapacity(items.count)
         for (workout, dto) in items {
             try Task.checkCancellation()
             guard dto.avgHeartRate == nil else {
-                result.append(dto)
+                result.append(true)
+                continue
+            }
+            let lookbackStart = workout.endDate.addingTimeInterval(-Self.heartRateLookback)
+            let queryStart = max(lookbackStart, boundary ?? lookbackStart)
+            guard let latest = try await Self.softly({ try await queries.latestHeartRateStart(from: queryStart) }) else {
+                result.append(false)
+                continue
+            }
+            result.append(latest.map {
+                $0 >= workout.endDate.addingTimeInterval(-Self.heartRateSettlingTolerance)
+            } ?? true)
+        }
+        return result
+    }
+
+    private func heartRateFallbacks(
+        for items: [(workout: HKWorkout, dto: WorkoutDTO)]
+    ) async throws -> [(dto: WorkoutDTO, wasRead: Bool)] {
+        guard items.contains(where: { $0.dto.avgHeartRate == nil }) else { return items.map { ($0.dto, true) } }
+        let boundary: Date?
+        do {
+            boundary = try await self.boundary(for: HKQuantityType(.heartRate))
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return items.map { ($0.dto, $0.dto.avgHeartRate != nil) }
+        }
+        var result: [(dto: WorkoutDTO, wasRead: Bool)] = []
+        result.reserveCapacity(items.count)
+        for (workout, dto) in items {
+            try Task.checkCancellation()
+            guard dto.avgHeartRate == nil else {
+                result.append((dto, true))
                 continue
             }
             let queryStart = max(workout.startDate, boundary ?? workout.startDate)
-            guard workout.endDate > queryStart,
-                  let readings = try await Self.softly({ try await queries.heartRates(from: queryStart, to: workout.endDate) }) else {
-                result.append(dto)
+            guard workout.endDate > queryStart else {
+                result.append((dto, true))
+                continue
+            }
+            guard let readings = try await Self.softly({ try await queries.heartRates(from: queryStart, to: workout.endDate) }) else {
+                result.append((dto, false))
                 continue
             }
             let active = workoutActiveIntervals(start: workout.startDate, end: workout.endDate, events: workout.workoutEvents ?? [])
             if let fallback = Self.heartRateFallback(readings, start: workout.startDate, end: workout.endDate, activeIntervals: active) {
-                result.append(dto.replacing(
+                result.append((dto.replacing(
                     avgHeartRate: fallback.average,
                     maxHeartRate: fallback.maximum,
                     heartRateMethod: .samplesInWindow,
                     heartRateSampleCount: fallback.count
-                ))
+                ), true))
             } else {
-                result.append(dto)
+                result.append((dto, true))
             }
         }
         return result
@@ -327,6 +377,15 @@ struct HealthKitWorkoutEnrichmentQueries: WorkoutEnrichmentQuerying {
         return samples.map { WorkoutHeartRateReading(startDate: $0.startDate, bpm: $0.quantity.doubleValue(for: unit)) }
     }
 
+    func latestHeartRateStart(from: Date) async throws -> Date? {
+        try await quantitySamples(
+            type: HKQuantityType(.heartRate),
+            predicate: HKQuery.predicateForSamples(withStart: from, end: nil, options: .strictStartDate),
+            limit: 1,
+            ascending: false
+        ).first?.startDate
+    }
+
     func effortRelationships(workoutIDs: Set<UUID>, timeoutNanoseconds: UInt64) async throws -> [WorkoutEffortRelationshipReading] {
         guard #available(iOS 18.0, *) else { throw WorkoutEnrichmentError.unavailable }
         let predicate = HKQuery.predicateForObjects(with: workoutIDs)
@@ -374,7 +433,12 @@ struct HealthKitWorkoutEnrichmentQueries: WorkoutEnrichmentQuerying {
         return samples.map(WorkoutEnrichment.recoveryReading(from:))
     }
 
-    private func quantitySamples(type: HKQuantityType, predicate: NSPredicate) async throws -> [HKQuantitySample] {
+    private func quantitySamples(
+        type: HKQuantityType,
+        predicate: NSPredicate,
+        limit: Int = HKObjectQueryNoLimit,
+        ascending: Bool = true
+    ) async throws -> [HKQuantitySample] {
         let operation = HealthKitQueryOperation<[HKQuantitySample]>(
             store: store,
             timeoutNanoseconds: nil,
@@ -383,8 +447,8 @@ struct HealthKitWorkoutEnrichmentQueries: WorkoutEnrichmentQuerying {
             HKSampleQuery(
                 sampleType: type,
                 predicate: predicate,
-                limit: HKObjectQueryNoLimit,
-                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+                limit: limit,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: ascending)]
             ) { _, samples, error in
                 if let error {
                     complete(.failure(error))

@@ -167,7 +167,7 @@ Issue A1 adds a copy helper on `WorkoutDTO` that returns a new value with select
 - The window can include samples of an overlapping workout or source; that is what `samples_in_window` says. With background sampling every few minutes, `max_hr` can understate the real peak; SKILL.md and the workout export doc say so.
 - Zones keep using the workout's associated samples only. Out of scope.
 - Instant message: the fallback runs inside the same 15 s deadline as the workout fetch (one shared budget, not an extra 15 s). On timeout, error or too few samples the message is sent without heart rate. The query start is clamped to the iOS 27 boundary for `heartRate` when one is reported.
-- [U] Whether Watch heart-rate samples are on the phone when a third-party phone app saves its workout. Default: the instant message may lack heart rate that the evening export has.
+- [U] Whether Watch heart-rate samples are on the phone when a third-party phone app saves its workout. Since 1.2.0 the finished-workout message waits for those samples until 10 minutes after the workout end; it can still lack heart rate that the evening export has when they arrive later.
 - Failure is soft everywhere.
 
 ### 4.7 Effort score
