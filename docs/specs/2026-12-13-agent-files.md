@@ -10,7 +10,7 @@ With the GitHub setting "Agent files" on, the export keeps four files at the exp
 |---|---|
 | `latest.json` | `schema_version`, `date`, `partial`, `path` (`<date>/summary.json`, relative to the export root), `generated_at`, `summary` (the same object as that day's `summary.json`) |
 | `index.json` | `schema_version`, `generated_at`, `days`: one compact line per day with `date`, `timezone`, `partial`, `categories` (ids with a summary that day, sorted), `workouts` (count) |
-| `daily.csv` | header plus one row per day, sorted by date, CRLF. 22 columns: README, "Agent files (GitHub)" |
+| `daily.csv` | header plus one row per day, sorted by date, CRLF. 22 columns: [Agent files](../reference/agent-files.md) |
 | `README.md` | marker line, day counts, what to read first, layout, column table, reading rules |
 
 Since issue #114 the same setting also keeps `weekly/<ISO week>.json` and `.md`; see "Weekly digest" below.
@@ -66,7 +66,7 @@ The app makes one commit per exported day (`Orchestrator` calls `GitHubSink.deli
 | 365-day backfill, empty index | 35 MB up | 1.4 MB |
 | 365-day re-export, 3 years of history | 210 MB up | 7.5 MB |
 
-Requests added by the setting: first day of a run 1 tree GET + 1 per subdir segment + up to 4 blob GETs; 3 or 4 blob POSTs in each commit that uploads the files; nothing in the other commits. The nightly one-day cost grows with history and is stated in the README.
+Requests added by the setting: first day of a run 1 tree GET + 1 per subdir segment + up to 4 blob GETs; 3 or 4 blob POSTs in each commit that uploads the files; nothing in the other commits. The nightly one-day cost grows with history and is stated in [Agent files](../reference/agent-files.md).
 
 ## What the index covers
 
