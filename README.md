@@ -1,6 +1,6 @@
 # Pulse Commit
 
-**Finish a workout. Your AI agent already has it.**
+**Finish a workout. Your AI agent replies.**
 
 Pulse Commit is a free, open source iPhone app that sends Apple Health data to places you own: a GitHub repository, a Telegram chat, your own HTTPS webhook, or any combination. It has no server of its own, no analytics and no AI inside.
 
