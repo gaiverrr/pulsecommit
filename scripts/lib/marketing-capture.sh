@@ -22,14 +22,14 @@ sys.exit(1)
 ' "$sim_name" "$sim_os")" || { echo "simulator '$sim_name' on iOS $sim_os not found" >&2; exit 1; }
 
   echo "==> waiting for xcodebuild lock"
-  until mkdir "$MARKETING_LOCK" 2>/dev/null; do sleep 20; done
+  until mkdir "$MARKETING_LOCK" 2>/dev/null; do sleep 5; done
   trap 'xcrun simctl status_bar "'"$udid"'" clear >/dev/null 2>&1 || true; rmdir "'"$MARKETING_LOCK"'" 2>/dev/null || true; rm -rf "'"$work"'"' EXIT
 
   (cd "$root" && xcodegen generate --quiet)
   xcrun simctl boot "$udid" >/dev/null 2>&1 || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override \
-    --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+    --time "${MARKETING_CLOCK:-9:41}" --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 
   echo "==> capturing $only_testing on $sim_name ($udid)"
@@ -39,6 +39,7 @@ sys.exit(1)
     -destination "id=$udid" \
     -only-testing:"$only_testing" \
     -parallel-testing-enabled NO \
+    -derivedDataPath "${MARKETING_DERIVED_DATA:-$root/build/marketing-derived-data}" \
     -resultBundlePath "$result" \
     -quiet
 
