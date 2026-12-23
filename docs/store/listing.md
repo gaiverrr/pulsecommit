@@ -1,6 +1,6 @@
 # App Store Connect listing - Pulse Commit v1.2.0
 
-App Store Connect metadata for version 1.2.0 (agent files and weekly digests, Shortcuts actions that return data, share a day, finished workouts by webhook). Version 1.0 is free, with no trial, in-app purchase, or Pro tier.
+App Store Connect metadata for version 1.2.0 (agent files and weekly digests, Shortcuts actions that return data, share a day, finished workouts by webhook). The app is free, with no trial, in-app purchase, or Pro tier.
 
 ## App Name
 
@@ -12,14 +12,41 @@ Apple Health for AI agents
 
 ## Promotional Text
 
-Daily Apple Health exports for your own AI agent as JSON and Markdown, via Telegram, GitHub or webhook. Free, no backend, no analytics, open source.
+Send Apple Health to your own AI agent: each day you export and, if you opt in, each finished workout. Telegram, GitHub or webhook. Free, open source, no analytics.
 
 ## What's New (1.2.0)
 
-- New GitHub option, Agent files. Each export also writes latest.json, index.json, daily.csv and README.md to the repo root, plus a weekly summary in weekly/. Turn it on in Destinations → GitHub. On for new installs, off after an update.
-- Two new Shortcuts actions, Get Health Data and Get Health Data ZIP, hand one day of data to the next action in your shortcut. The first time, allow it in Settings → Schedule via Shortcuts.
-- Share a day without a destination. On Home (Today or Yesterday) or in a History entry, share the ZIP or summary.md, or copy the summary as Markdown.
-- Webhook: new Send finished workouts option in Destinations → Webhook posts one JSON event per saved workout. Needs separate consent and Workouts on. Off by default.
+This update includes everything from 1.1.0, which was not released on the App Store.
+
+FOR YOUR AGENT
+
+- Webhook: Send finished workouts posts one JSON event for each workout saved to Apple Health. It is off by default and needs separate consent, with Workouts on.
+- GitHub: Agent files adds latest.json, index.json, daily.csv and a README to your export folder, plus a digest for each week in weekly/. After this update it is off. Turn it on in Destinations, GitHub.
+
+WITHOUT A DESTINATION
+
+- Share a day from Home or History as a ZIP or summary.md, or copy it as Markdown.
+- Two new Shortcuts actions, Get Health Data and Get Health Data ZIP, pass one day to the next action. Allow them first in Settings, Schedule via Shortcuts.
+
+MORE DATA
+
+- New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, and Body Fat & Lean Mass. After this update they are off. Turn them on in Categories.
+- Every workout type is exported by name. Basketball no longer shows as other.
+- Workouts add the source app or device, elapsed time, moving time when there were pauses, effort (iOS 18 or later) and 1-minute heart rate recovery.
+- If a workout has no heart rate of its own, the app uses readings taken during it.
+- Resting heart rate, HRV and weight are compared with your previous 28 days.
+- VO2 max shows the latest measurement from the previous 28 days when a day has no new one.
+- Active and resting energy are also listed by source app or device.
+
+AFTER YOU UPDATE
+
+- Turning on a new category asks for your approval again before the next export to each destination.
+- Home may show a card to review Health access, because Workouts can now read more data.
+
+FIXED
+
+- Last 7 days and Last 30 days exports could fail when Health history is limited. They now leave out up to two of the oldest days when those are not fully covered, and History shows how many days were exported.
+- A finished-workout message could arrive without heart rate, or with an average from only part of the workout. The app now waits for Apple Watch readings, up to 10 minutes after the workout, and sends the message the next time iOS lets it run.
 
 ## What's New (1.1.0)
 
@@ -48,58 +75,67 @@ Daily Apple Health exports for your own AI agent as JSON and Markdown, via Teleg
 
 ## Description
 
-Daily Apple Health exports for your own AI agent, or any script or service that reads JSON.
+Send Apple Health to your own AI agent, bot or script.
+Each finished workout as a message or a JSON event. Each day you export as JSON and Markdown.
+It goes to places you own: a Telegram chat, a GitHub repository or an HTTPS webhook.
 
-Pulse Commit sends the Apple Health categories you select to Telegram, a GitHub repository or your own webhook. The agent is yours; the app has no backend. Exports are JSON and Markdown, with GPX for routes.
+Pulse Commit has no built-in AI, and the developer runs no server and collects no analytics. The source code is public under the MIT License.
 
-WHAT IT DOES
+FINISHED WORKOUTS
 
-1. Request read-only access to the Apple Health categories you choose.
-2. Connect Telegram with a bot token and chat ID, connect GitHub through OAuth Device Flow and select a repository, or add a webhook URL.
-3. Review the destination-specific disclosure, then export.
+Turn this on separately for Telegram, for your webhook, or for both. After a workout is saved to Apple Health, Telegram gets a text message and the webhook gets one JSON event with type, times, duration, distance, energy, heart rate and laps, where recorded.
 
-Each successful GitHub delivery creates a new commit with summary.json and summary.md, plus samples/*.json for enabled categories, workouts/*.json for workouts present, and routes/*.gpx for workouts with route data. Every JSON file has schema_version 1.0.
+An iPhone must be unlocked for the app to read Health data, and iOS decides when to wake the app. Delivery can wait until you unlock the phone or open Pulse Commit.
 
-Webhook exports are one JSON POST per exported day to an HTTPS URL you own, sent up to 3 times in total on network errors, 408, 429 or 5xx, with one Idempotency-Key. It has an optional token, sent as Authorization: Bearer or in a header you name. The body holds summary.json (with workout details and State of Mind), the summary.md text and a file manifest; raw samples, workout files and routes are not sent. Redirects and local network addresses are refused.
+DAILY EXPORTS
 
-Telegram exports contain a Markdown summary and ZIP attachment. Its setup screen can send a labeled sample message before any export.
+- GitHub: one commit per day with summary.json, summary.md, raw samples, workouts and GPX routes.
+- Agent files (GitHub option): latest.json, index.json, daily.csv, a README and a digest for each week, so an agent can read one file instead of the whole history.
+- Telegram: a summary message and a ZIP of the files.
+- Webhook: one JSON POST per day with the summary and workout details. Raw samples and routes are not sent.
 
-An optional, separate consent can send one text-only Telegram message after a finished workout is saved to Apple Health. These messages omit routes, GPS points, raw heart-rate samples, custom zones, full-day totals, ZIP files and JSON. iPhone lock, sync, network and background scheduling can delay delivery. An uncertain request is not resent automatically; manual retry warns about possible duplication.
+Export today, yesterday, 7 days or 30 days from Home.
 
-When several destinations are enabled, one may receive data even if the overall run fails because another destination failed. Retrying can create another GitHub commit, repeat a Telegram message and ZIP that already arrived, or deliver a webhook request again. History shows the overall result.
+TRY IT WITHOUT A DESTINATION
+
+Share a day as a ZIP or summary.md, or copy it as Markdown and paste it where you need it.
+
+SHORTCUTS
+
+- Export Last Day, Export Health Data and Backfill Range send to your destinations.
+- Get Health Data and Get Health Data ZIP return one day to the next action in your shortcut.
+
+You can run an export on a schedule with a Shortcuts automation. If the iPhone is locked, the automation may not finish. Unlock it, open Pulse Commit and retry.
+
+WHAT YOU CAN EXPORT
+
+Choose the categories: steps, distance, active and resting energy, activity rings, heart rate, HRV, sleep, sleeping heart rate, VO2 max, weight, body composition, time in daylight, workouts and more. State of Mind needs iOS 18 or later. Missing data is left out.
 
 PRIVACY
 
-Health data is read on-device and sent only for manual exports you trigger or automatic finished-workout delivery you separately authorize. Tokens stay in Apple Keychain. Pulse Commit has no developer backend, analytics, crash reporter, advertising SDK, or built-in AI. An AI agent receives data only if you point a destination at one. If your agent uses a third-party AI service, that service receives what you send. Pulse Commit does not control it.
+Access to Apple Health is read-only. Health data leaves the iPhone when you export or share it, when a shortcut you allowed asks for it, or after a finished workout if you opted in. You approve each destination before its first export. Tokens stay in the Apple Keychain. The developer receives no Health data.
 
-The app contacts api.github.com, GitHub's device-flow endpoints on github.com, api.telegram.org, and the webhook host you enter. It does not send Health data to the developer.
+The app connects to api.github.com, github.com for sign-in, api.telegram.org and the webhook host you enter.
 
-Repository collaborators and readers may see GitHub exports. Chat members and bot operators may see or process Telegram exports. The operator of your webhook server may see and keep webhook exports. Remote copies remain until you delete them with the destination service. Resetting Pulse Commit removes local data and consent receipts; it does not delete remote commits, messages or webhook data.
+People with access to your repository or chat can read what arrives there, and so can whoever runs your bot or webhook server. If your agent uses a third-party AI service, that service receives what the agent sends it. Resetting Pulse Commit does not delete commits, messages or webhook data already sent.
 
-AUTOMATION
-
-Pulse Commit provides three actions to Apple Shortcuts:
-
-- Export Last Day: yesterday's completed local day.
-- Export Health Data: Today or a selected 1-day, 7-day, or 30-day window and destination.
-- Backfill Range: a custom completed-day range.
-
-Approve destination consent in Pulse Commit before an automation can export. Locked-device Health access and iOS scheduling can prevent an automation from finishing; open Pulse Commit and retry.
+If one destination fails, another may already have the data. A retry can send it again.
 
 PRICE
 
-Pulse Commit 1.0 is free. There is no export limit, in-app purchase, or subscription.
+Free. No export limit, in-app purchase or subscription.
 
-If you don't have a GitHub repo, a Telegram bot or your own HTTPS endpoint, this isn't for you. The destinations are yours; Pulse Commit does not host them.
+If you don't have a GitHub repo, a Telegram bot or your own HTTPS endpoint, this isn't for you.
 
-Requires iOS 17.0 or later. State of Mind export is available on iOS 18 or later.
+Requires iOS 17 or later. Pulse Commit is not a medical app and gives no medical advice. It is not affiliated with Apple, GitHub or Telegram.
 
+Source: github.com/gaiverrr/pulsecommit
 Support: hi@pulsecommit.app
 
 ## Keywords
 
 ```
-telegram,webhook,llm,json,healthkit,github,gpx,shortcuts,markdown,hrv,sleep,steps,automation,backup
+telegram,webhook,github,json,markdown,workout,sleep,hrv,steps,gpx,llm,shortcuts,automation,healthkit
 ```
 
 ## URLs
