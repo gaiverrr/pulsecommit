@@ -200,6 +200,18 @@ public final class HealthStoreClient: HealthStoreAuthorizing, HealthHistoryDateP
         store.disableBackgroundDelivery(for: .workoutType(), withCompletion: completion)
     }
 
+    func enableHeartRateBackgroundDelivery(
+        completion: @escaping @Sendable (Bool, Error?) -> Void
+    ) {
+        store.enableBackgroundDelivery(for: HKQuantityType(.heartRate), frequency: .immediate, withCompletion: completion)
+    }
+
+    func disableHeartRateBackgroundDelivery(
+        completion: @escaping @Sendable (Bool, Error?) -> Void
+    ) {
+        store.disableBackgroundDelivery(for: HKQuantityType(.heartRate), withCompletion: completion)
+    }
+
     var supportsLimitedHistoryLookup: Bool {
         if #available(iOS 27.0, *) { return true }
         return false

@@ -35,7 +35,7 @@ final class AutomaticWorkoutHeartRateFallbackTests: XCTestCase {
         XCTAssertTrue(queries.recoveryRequests.isEmpty)
     }
 
-    func test_fallbackHangingPastTheSharedDeadlineSendsWorkoutWithoutHeartRate() async throws {
+    func test_fallbackHangingPastTheSharedDeadlineReturnsUnsettledWorkout() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRateDelayNanoseconds = 10_000_000_000
@@ -45,7 +45,7 @@ final class AutomaticWorkoutHeartRateFallbackTests: XCTestCase {
         let candidates = try await source.workouts(from: start, to: start.addingTimeInterval(3600))
 
         XCTAssertLessThan(started.duration(to: .now), .seconds(5))
-        XCTAssertEqual(candidates, [AutomaticWorkoutCandidate(id: workout.uuid, workout: HKWorkoutMapping.map(workout))])
+        XCTAssertEqual(candidates, [AutomaticWorkoutCandidate(id: workout.uuid, workout: HKWorkoutMapping.map(workout), isHeartRateSettled: false)])
         XCTAssertEqual(queries.heartRateRequests.count, 1)
     }
 
@@ -62,7 +62,7 @@ final class AutomaticWorkoutHeartRateFallbackTests: XCTestCase {
         XCTAssertEqual(queries.heartRateRequests, [DateInterval(start: boundary, end: workout.endDate)])
     }
 
-    func test_heartRateFailureSendsWorkoutWithoutHeartRate() async throws {
+    func test_heartRateFailureReturnsUnsettledWorkout() async throws {
         let workout = makeEnrichmentWorkout(start: start, seconds: 1800)
         let queries = FakeWorkoutEnrichmentQueries()
         queries.heartRateError = SyntheticEnrichmentError.failed
@@ -70,7 +70,7 @@ final class AutomaticWorkoutHeartRateFallbackTests: XCTestCase {
 
         let candidates = try await source.workouts(from: start, to: start.addingTimeInterval(3600))
 
-        XCTAssertEqual(candidates, [AutomaticWorkoutCandidate(id: workout.uuid, workout: HKWorkoutMapping.map(workout))])
+        XCTAssertEqual(candidates, [AutomaticWorkoutCandidate(id: workout.uuid, workout: HKWorkoutMapping.map(workout), isHeartRateSettled: false)])
     }
 
     func test_workoutQueryPastTheDeadlineStillTimesOut() async {

@@ -230,6 +230,7 @@ final class WebhookDestinationModel: ObservableObject {
             workoutID: id,
             duplicateRiskAcknowledged: true
         )
+        container.automaticWorkoutObserverController?.reconcile()
         await refreshWorkoutEvents()
     }
 
