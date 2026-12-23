@@ -166,8 +166,8 @@ Issue A1 adds a copy helper on `WorkoutDTO` that returns a new value with select
 - At least 3 samples: `avg_hr` = arithmetic mean, `max_hr` = maximum, both unrounded doubles like the statistics path; `heart_rate_method: "samples_in_window"`, `heart_rate_sample_count` = number used. Fewer than 3: no heart-rate fields.
 - The window can include samples of an overlapping workout or source; that is what `samples_in_window` says. With background sampling every few minutes, `max_hr` can understate the real peak; SKILL.md and the workout export doc say so.
 - Zones keep using the workout's associated samples only. Out of scope.
-- Instant message: the fallback runs inside the same 15 s deadline as the workout fetch (one shared budget, not an extra 15 s). On timeout, error or too few samples the message is sent without heart rate. The query start is clamped to the iOS 27 boundary for `heartRate` when one is reported.
-- [U] Whether Watch heart-rate samples are on the phone when a third-party phone app saves its workout. Default: the instant message may lack heart rate that the evening export has.
+- Instant message: the fallback shares the workout fetch's 10 s deadline. On timeout or error the workout waits like one whose samples have not arrived, until 10 minutes after its end. With too few samples after that wait, the message is sent without heart rate. The query start is clamped to the iOS 27 boundary for `heartRate` when one is reported.
+- [U] Whether Watch heart-rate samples are on the phone when a third-party phone app saves its workout. Since 1.2.0 the finished-workout message waits for those samples until 10 minutes after the workout end; it can still lack heart rate that the evening export has when they arrive later.
 - Failure is soft everywhere.
 
 ### 4.7 Effort score
@@ -318,6 +318,7 @@ The 2026-09-23 owner rule stops the whole export when iOS 27 positively reports 
 - D1: the baseline and VO2 carry-forward lookbacks add no coverage requirement. Required start for `resting_heart_rate`, `hrv_sdnn`, `vo2_max` and `body_mass` stays `from`. The lookback query starts at `max(startOfDay(from) - 28 days, earliestAuthorizedSampleDate(for: type))`, as `HKHealthStore.h` recommends. Minimums apply to the clamped window, `baseline_days` reports the real count, and `baseline_history_limited` / `latest_history_limited` say when the window was cut.
 - D2: `heartRateRecoveryOneMinute`, `workoutEffortScore` and `estimatedWorkoutEffortScore` are never coverage requirements; their queries are clamped to the boundary; the field is absent when nothing is found.
 - Wrist temperature keeps its existing 29-day coverage stop, which is inconsistent with D1. Aligning it is out of scope for 1.1; a follow-up issue is to be filed.
+- Last-N-days presets (Home and Shortcuts, 7 and 30 days) may drop up to 2 of the oldest days when limited history does not cover them, and the run carries a visible note in History (#105). Every other mode still stops.
 
 ### 6.2 Required starts in 1.1
 

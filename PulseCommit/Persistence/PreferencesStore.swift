@@ -30,6 +30,7 @@ final class PreferencesStore {
         static let automaticWorkoutTelegramEnabled = "pulse_commit.telegram.automatic_workouts_enabled"
         static let automaticWorkoutWebhookEnabled = "pulse_commit.webhook.automatic_workouts_enabled"
         static let automaticWorkoutRegistrationFailed = "pulse_commit.telegram.automatic_workouts_registration_failed"
+        static let automaticWorkoutHeartRateDeadline = "pulse_commit.automatic_workouts.heart_rate_deadline"
         static let selectedPeriod = "pulse_commit.home.selected_period"
         static let healthPermissionNoticeDismissed = "pulse_commit.home.health_permission_notice_dismissed"
         static let successfulManualExports = "pulse_commit.review.successful_manual_exports"
@@ -204,6 +205,7 @@ final class PreferencesStore {
             Key.automaticWorkoutTelegramEnabled,
             Key.automaticWorkoutWebhookEnabled,
             Key.automaticWorkoutRegistrationFailed,
+            Key.automaticWorkoutHeartRateDeadline,
             Key.selectedPeriod,
             Key.healthPermissionNoticeDismissed,
             Key.successfulManualExports
@@ -361,6 +363,11 @@ final class PreferencesStore {
 
     var automaticWorkoutDeliveryEnabled: Bool {
         automaticWorkoutTelegramEnabled || automaticWorkoutWebhookEnabled
+    }
+
+    var automaticWorkoutHeartRateDeadline: Date? {
+        get { defaults.object(forKey: Key.automaticWorkoutHeartRateDeadline) as? Date }
+        set { defaults.set(newValue, forKey: Key.automaticWorkoutHeartRateDeadline) }
     }
 
     var automaticWorkoutRegistrationFailed: Bool {

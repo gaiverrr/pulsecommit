@@ -84,7 +84,7 @@ Tests to write first:
 
 ## Finished workout event (1.2.0)
 
-When a workout is saved to Apple Health, the webhook can receive one extra `POST`, so an agent reacts right away and not once a day. The observer, background delivery and reconciliation are the ones the Telegram workout message already uses.
+When a workout is saved to Apple Health, the webhook can receive one extra `POST`, so an agent can react the same day without waiting for the daily export. A workout without heart rate of its own waits for Watch samples until 10 minutes after its end, or until the app next runs after that (see `docs/operations/workout-export-details.md`). The observer, background delivery and reconciliation are the ones the Telegram workout message already uses.
 
 ```json
 {
@@ -164,7 +164,7 @@ Transport:
 - A record is keyed by the workout. With a new consent (toggle off and on, or URL A changed to URL B) only workouts that end after the new opt-in are sent; a workout that was still pending for the earlier consent is not carried over.
 - Only workouts that end after the opt-in are sent, and only within 72 hours of ending.
 
-Outcome of a pass, and what the next pass does (passes run when Health wakes the app for a new workout and when the app becomes active):
+Outcome of a pass, and what the next pass does (passes run when Health wakes the app for a new workout, when the app becomes active or the iPhone is unlocked while the app is running, and on heart-rate updates and a timer while a workout waits for heart rate; an interrupted pass is retried after 1, 2, 4, 8 and 16 minutes while the app is running):
 
 | Result | Next try | Counts towards 3 attempts |
 |---|---|---|

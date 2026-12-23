@@ -66,6 +66,13 @@ struct HistoryEntrySnapshot: Identifiable, Hashable, Sendable {
         }
     }
 
+    var exportedDaysSummary: String {
+        if let requestedDays = HistoryErrorKind.requestedDays(inShortenedHistoryWindow: errorKind) {
+            return "exported \(daysCovered.count) of \(requestedDays) days"
+        }
+        return daysCovered.count == 1 ? "exported 1 day" : "exported \(daysCovered.count) days"
+    }
+
     static let removedLimitMessage = "Export blocked by a limit removed in 1.0"
 
     var displayErrorMessage: String? {
