@@ -203,7 +203,7 @@ Check three things:
 
 Now the day. In the app, choose today on Home and tap Export Now. This also sends the day to your other enabled destinations. The relay waits until 30 seconds pass without another day, at most 5 minutes, then logs `event=flush days=1 subscriptions=1` and sends one event.
 
-Last, finish a real workout on the Watch, or save one in Apple Health. The app sends it when iOS wakes the app, so the time varies. The Webhook screen then shows "Last delivered" with the time.
+Last, finish a real workout on the Watch, or save one in Apple Health. The app sends it when iOS wakes the app, so the time varies. If the heart rate has not reached the iPhone yet, the app waits for it, up to 10 minutes after the workout ends (1.2.0). The Webhook screen then shows "Last delivered" with the time.
 
 ## 8. Schedule the evening export
 

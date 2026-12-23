@@ -20,7 +20,7 @@ The webhook destination is available from release 1.0.2; the payload is describe
 - Want ChatGPT to answer each workout: webhook, through [a relay you deploy](chatgpt-dots.md). ChatGPT cannot receive the app's webhook directly.
 - You can enable several destinations. Each one receives the export independently.
 
-Delivery depends on iOS waking the app. A locked or offline iPhone can delay it.
+Delivery depends on iOS waking the app. A locked or offline iPhone can delay it. If the heart rate has not reached the iPhone yet, the app waits for it, up to 10 minutes after the workout ends (1.2.0).
 
 ## Guides
 

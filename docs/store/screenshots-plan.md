@@ -6,24 +6,35 @@ Apple accepts one to 10 screenshots per device-size group in JPEG or PNG, withou
 
 Primary reference: [Apple — Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications).
 
-## 1.0.2 six-image set (automated)
+## 1.2.0 six-image set (automated)
 
-`scripts/make-store-screenshots.sh` builds the whole set from a clean checkout after `cd marketing/video && npm ci`. Nobody edits images by hand. See `marketing/video/README.md` for the steps. Output: `marketing/screenshots/out/*.png` (not committed), 1320 × 2868, RGB without alpha, plus the committed `marketing/screenshots/preview/contact-sheet.jpg`.
+`scripts/make-store-screenshots.sh` builds the whole set from a clean checkout after `cd marketing/video && npm ci`. Nobody edits images by hand. See `marketing/video/README.md` for the steps. Output (not committed), RGB without alpha:
+
+- `marketing/screenshots/out/*.png`, 1320 × 2868, for the large Dynamic Island group (6.9-inch);
+- `marketing/screenshots/out/1206x2622/*.png`, 1206 × 2622, scaled from the first set for the medium Dynamic Island group, which rejects 1320 × 2868.
+
+The committed preview is `marketing/screenshots/preview/contact-sheet.jpg`.
 
 | File | Kicker | Caption | Screen |
 | --- | --- | --- | --- |
-| `01-telegram.png` | `> telegram` | Apple Health, every evening, to your AI agent | Telegram chat drawn in React (illustrative, not a capture) |
-| `02-webhook.png` | `$ pulse remote add webhook` | POST to any endpoint you own | Webhook screen: endpoint, masked token, payload |
-| `03-history.png` | `$ git log --oneline` | One commit per day, in your own repo | History |
-| `04-home.png` | `$ pulse commit --since=today` | Export now, or let Shortcuts run it | Home, Export Now |
-| `05-destinations.png` | `$ pulse remote -v` | Telegram, GitHub and your webhook | Destinations, three configured |
-| `06-automate.png` | `$ shortcuts run "Export Health Data"` | Today at 21:00 or yesterday at 08:30 | Automate |
+| `01-workout.png` | `> event_type: workout` | Finish a workout. Your AI agent replies. | Chat with a generic agent drawn in React (illustrative, not a capture) |
+| `02-webhook.png` | `$ pulse remote add webhook` | Finished workouts, sent as JSON | Webhook screen: Send finished workouts on, workout payload |
+| `03-telegram.png` | `> telegram` | Apple Health, every evening, in your chat | Telegram chat drawn in React (illustrative, not a capture) |
+| `04-github.png` | `$ cat latest.json` | A repo your agent can read | GitHub destination: Agent files on, next commit preview |
+| `05-share.png` | `$ pbcopy < summary.md` | Hand a day to any app, as ZIP or Markdown | Home, Share a day with the Share menu open |
+| `06-history.png` | `$ git log --oneline` | One commit per day, in your own repo | History |
 
-Captions 1-3 come from the 1.0.2 design canvas. Captions 4-6 and all kickers were written for this set. App screens 2-6 are captured from the Debug app with the `-marketingDemo` seam: synthetic data, the synthetic host `agent.example.net` and a fake token. They are screenshot preparation, not evidence of live delivery or a real Health export.
+Images 2, 4, 5 and 6 are captured from the Debug app with the `-marketingDemo` seam: synthetic data, the synthetic host `agent.example.net` and a fake token. They are screenshot preparation, not evidence of live delivery or a real Health export.
+
+- One synthetic day runs through the set: 12 483 steps, 642 kcal, 7h 31m sleep and one 5.01 km run. The numbers in the drawn scenes live in `marketing/video/src/demo.ts`, and `npm test` compares them with `MarketingDemo.swift`.
+- In images 2, 4, 5 and 6 the panel with the accent border is an enlarged crop of the same capture, so the text stays readable in the small App Store preview. The capture test records its position.
+- App screens show 20:45 and the Telegram scene 21:02, after the 21:00 export. The app runs in a time zone where it is 20:xx during the capture, so relative times agree with the status bar. Dates come from the capture day, so capture the set close to the release.
+- The app's payload and folder previews contain fixed example dates (`2026-11-23`, `2026-05-15`, `2026-W20`). In a `-marketingDemo` launch `PCCodeBlock` replaces them with the capture day and its ISO week. Release builds show the fixed dates.
+- Image 1 shows no message times, because delivery depends on iOS waking the app.
 
 ## Capture target
 
-- Preferred group: iPhone 6.9-inch display.
+- Preferred group: iPhone 6.9-inch display. Checked on 2026-12-23: the Apple page also asks for at least one screenshot in the medium Dynamic Island group (1206 × 2622 or 1179 × 2556), so upload both sets.
 - Capture simulator for the automated set: iPhone 18 Pro Max on iOS 27.0, which produces `1320 × 2868` captures.
 - Expected portrait size for the framed output: `1320 × 2868` pixels. Apple also accepts other listed 6.9-inch sizes, so validate the produced file against the current Apple table rather than resizing blindly.
 - Format: PNG or JPEG, no alpha channel or transparency.

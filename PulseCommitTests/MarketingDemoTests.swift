@@ -59,6 +59,52 @@ final class MarketingDemoTests: XCTestCase {
         XCTAssertEqual(entries.first?.webhookReference, "\(MarketingDemo.webhookHost) · HTTP 200")
     }
 
+    func test_container_sendsFinishedWorkoutsToWebhook() async {
+        let container = MarketingDemo.makeContainer(stepDelay: .zero)
+        XCTAssertTrue(container.preferences.automaticWorkoutWebhookEnabled)
+        let configuration = await container.currentAutomaticWorkoutWebhookConfiguration()
+        XCTAssertNotNil(configuration)
+        let model = WebhookDestinationModel(sendTest: { _, _ in throw CancellationError() })
+        model.attach(container)
+        await model.load()
+        XCTAssertTrue(model.workoutEventsEnabled)
+        XCTAssertEqual(model.workoutEventsState, .on)
+    }
+
+    func test_container_hasAgentFilesAndCurrentGitHubConsent() async throws {
+        let container = MarketingDemo.makeContainer(stepDelay: .zero)
+        XCTAssertTrue(container.preferences.githubAgentFilesEnabled)
+        let resolved = await container.currentConsentScope(for: .github)
+        let scope = try XCTUnwrap(resolved)
+        XCTAssertTrue(container.consentStore.hasCurrentConsent(for: scope))
+    }
+
+    func test_datedSample_movesPreviewDatesToTheDemoDay() throws {
+        let now = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 12)))
+        let tree = MarketingDemo.datedSample(
+            GitHubConnectedView.previewTree(owner: "o", repo: "r", branch: "main", subdir: "", agentFiles: true),
+            now: now
+        )
+        XCTAssertTrue(tree.contains("2026-12-23/"))
+        XCTAssertTrue(tree.contains("2026-W52.json"))
+        XCTAssertTrue(tree.contains("2026-W52.md"))
+        XCTAssertFalse(tree.contains("2026-05-15"))
+        XCTAssertFalse(tree.contains("2026-W20"))
+        let workout = MarketingDemo.datedSample(WebhookTokenFormatting.workoutPayloadPreview, now: now)
+        XCTAssertTrue(workout.contains("\"date\": \"2026-12-23\""))
+        XCTAssertEqual(MarketingDemo.datedSample("steps 12 483", now: now), "steps 12 483")
+    }
+
+    func test_datedSample_usesIsoWeekYear() throws {
+        let now = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 12)))
+        XCTAssertEqual(MarketingDemo.datedSample("2026-W20 2026-05-15", now: now), "2026-W53 2027-01-02")
+    }
+
+    func test_pipelineVersion_matchesTheBundle() {
+        let bundled = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        XCTAssertEqual(MarketingDemo.appVersion, bundled)
+    }
+
     func test_livePreview_showsDemoNumbers() async {
         let container = MarketingDemo.makeContainer(stepDelay: .zero)
         let preview = HomeLivePreviewModel(registry: container.registry)

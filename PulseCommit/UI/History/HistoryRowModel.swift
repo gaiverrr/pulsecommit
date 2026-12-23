@@ -33,10 +33,7 @@ struct HistoryRowModel: Identifiable, Hashable {
             summary = snapshot.daysCovered.first.map { "returned \(output.historyLabel) for \($0) to Shortcuts" }
                 ?? "returned \(output.historyLabel) to Shortcuts"
         } else if isSuccess {
-            let days = snapshot.daysCovered.count
-            summary = days == 1
-                ? "exported 1 day"
-                : "exported \(days) days"
+            summary = snapshot.exportedDaysSummary
         } else {
             summary = snapshot.displayErrorMessage ?? "export failed"
         }
