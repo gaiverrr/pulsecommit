@@ -318,6 +318,7 @@ The 2026-09-23 owner rule stops the whole export when iOS 27 positively reports 
 - D1: the baseline and VO2 carry-forward lookbacks add no coverage requirement. Required start for `resting_heart_rate`, `hrv_sdnn`, `vo2_max` and `body_mass` stays `from`. The lookback query starts at `max(startOfDay(from) - 28 days, earliestAuthorizedSampleDate(for: type))`, as `HKHealthStore.h` recommends. Minimums apply to the clamped window, `baseline_days` reports the real count, and `baseline_history_limited` / `latest_history_limited` say when the window was cut.
 - D2: `heartRateRecoveryOneMinute`, `workoutEffortScore` and `estimatedWorkoutEffortScore` are never coverage requirements; their queries are clamped to the boundary; the field is absent when nothing is found.
 - Wrist temperature keeps its existing 29-day coverage stop, which is inconsistent with D1. Aligning it is out of scope for 1.1; a follow-up issue is to be filed.
+- Last-N-days presets (Home and Shortcuts, 7 and 30 days) may drop up to 2 of the oldest days when limited history does not cover them, and the run carries a visible note in History (#105). Every other mode still stops.
 
 ### 6.2 Required starts in 1.1
 

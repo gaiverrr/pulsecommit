@@ -369,7 +369,9 @@ actor Orchestrator {
         let deliverableDays = days.filter { !isFullyUnreadable($0) }
 
         if await consentIsValid(for: request) == false {
-            return await recordConsentRequired(request: request, startedAt: startedAt)
+            return await recordConsentRequired(
+                request: request, startedAt: startedAt, windowNote: historyWindowNote
+            )
         }
 
         let dayKeys = deliverableDays.map { DateBucketing.dayKey($0.snapshot.date, in: pipeline.timezone) }
@@ -388,7 +390,8 @@ actor Orchestrator {
                     return await recordInterruptedByConsent(
                         request: request, startedAt: startedAt,
                         deliveredDays: Array(dayKeys.prefix(dayIndex)),
-                        notices: await drainNotices(from: activeSinks)
+                        notices: await drainNotices(from: activeSinks),
+                        windowNote: historyWindowNote
                     )
                 }
                 try await withThrowingTaskGroup(of: (String, SinkResult).self) { group in
@@ -443,14 +446,16 @@ actor Orchestrator {
                 return await recordInterruptedByConsent(
                     request: request, startedAt: startedAt,
                     deliveredDays: completedDayKeys,
-                    notices: await drainNotices(from: activeSinks)
+                    notices: await drainNotices(from: activeSinks),
+                    windowNote: historyWindowNote
                 )
             }
             let kind: String? = (error as? GitHubAuthError) == .sessionExpired
                 ? HistoryErrorKind.sessionExpired
                 : nil
             let committedNotices = await drainNotices(from: activeSinks)
-            let message = (["sink failed: \(error.localizedDescription)"] + committedNotices).joined(separator: "\n")
+            let message = (["sink failed: \(error.localizedDescription)"] + committedNotices
+                + [historyWindowNote?.notAttemptedMessage].compactMap { $0 }).joined(separator: "\n")
             return await record(
                 startedAt: startedAt,
                 finishedAt: clock(),
@@ -500,8 +505,8 @@ actor Orchestrator {
         let allNotices = [windowNotice].compactMap { $0 } + notices
         let notice = allNotices.isEmpty ? nil : allNotices.joined(separator: "\n")
         let noticeKind: String?
-        if windowNotice != nil {
-            noticeKind = HistoryErrorKind.shortenedHistoryWindow
+        if let historyWindowNote {
+            noticeKind = HistoryErrorKind.shortenedHistoryWindow(requestedDays: historyWindowNote.requestedDays)
         } else {
             noticeKind = notice == nil ? nil : HistoryErrorKind.destinationNotice
         }
@@ -577,6 +582,11 @@ actor Orchestrator {
                 ? "The oldest day was left out because Health history does not fully cover it"
                 : "The oldest \(omittedDays) days were left out because Health history does not fully cover them"
             return "Exported \(exportedDays) of \(requestedDays) days. \(omitted) for every enabled category. To export all \(requestedDays) days, allow Full History in Health settings."
+        }
+
+        var notAttemptedMessage: String {
+            let days = omittedDays == 1 ? "The oldest day was" : "The oldest \(omittedDays) days were"
+            return "\(days) not attempted because Health history is limited for an enabled category."
         }
     }
 
@@ -718,15 +728,17 @@ actor Orchestrator {
 
     private func recordConsentRequired(
         request: ExportRequest,
-        startedAt: Date
+        startedAt: Date,
+        windowNote: HistoryWindowNote? = nil
     ) async -> HistoryEntry.Status {
-        await record(
+        let text = "Health export consent is required. Open Pulse Commit to review the selected destination."
+        return await record(
             startedAt: startedAt,
             finishedAt: clock(),
             status: .failed,
             sinkIds: Array(request.enabledSinkIds),
             daysCovered: [],
-            errorMessage: "Health export consent is required. Open Pulse Commit to review the selected destination.",
+            errorMessage: ([text] + [windowNote?.notAttemptedMessage].compactMap { $0 }).joined(separator: "\n"),
             errorKind: HistoryErrorKind.consentRequired
         )
     }
@@ -735,7 +747,8 @@ actor Orchestrator {
         request: ExportRequest,
         startedAt: Date,
         deliveredDays: [String],
-        notices: [String]
+        notices: [String],
+        windowNote: HistoryWindowNote?
     ) async -> HistoryEntry.Status {
         let text = "Health export consent was revoked during this run. Earlier or in-flight payload requests may have reached the destination."
         return await record(
@@ -744,7 +757,7 @@ actor Orchestrator {
             status: .failed,
             sinkIds: Array(request.enabledSinkIds),
             daysCovered: deliveredDays,
-            errorMessage: ([text] + notices).joined(separator: "\n"),
+            errorMessage: ([text] + notices + [windowNote?.notAttemptedMessage].compactMap { $0 }).joined(separator: "\n"),
             errorKind: HistoryErrorKind.consentRequired
         )
     }

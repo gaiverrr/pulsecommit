@@ -1,5 +1,6 @@
 import HealthCore
 import HealthKit
+import SwiftUI
 import XCTest
 @testable import PulseCommit
 
@@ -22,12 +23,13 @@ final class LimitedHistoryWindowTests: XCTestCase {
         XCTAssertEqual(outcome.entry.daysCovered.count, 29)
         XCTAssertEqual(outcome.entry.daysCovered.first, "2026-03-12")
         XCTAssertEqual(outcome.entry.daysCovered.last, "2026-04-09")
-        XCTAssertEqual(outcome.entry.errorKind, HistoryErrorKind.shortenedHistoryWindow)
+        XCTAssertEqual(outcome.entry.errorKind, HistoryErrorKind.shortenedHistoryWindow(requestedDays: 30))
         XCTAssertEqual(
             HistoryDetailView(entry: outcome.entry).successNote,
             "Exported 29 of 30 days. The oldest day was left out because Health history does not fully cover it for every enabled category. To export all 30 days, allow Full History in Health settings."
         )
-        XCTAssertEqual(HistoryRowModel.from(snapshot: outcome.entry).summary, "exported 29 days")
+        XCTAssertEqual(HistoryRowModel.from(snapshot: outcome.entry).summary, "exported 29 of 30 days")
+        XCTAssertEqual(HomeContainerView.recentCommitSummary(for: outcome.entry), "exported 29 of 30 days")
         XCTAssertEqual(outcome.collected, [Window(from: iso("2026-03-12T00:00:00Z"), to: iso("2026-04-10T00:00:00Z"))])
         XCTAssertEqual(outcome.validated.last, outcome.collected.first)
         XCTAssertEqual(outcome.delivered, 29)
@@ -58,6 +60,8 @@ final class LimitedHistoryWindowTests: XCTestCase {
             XCTAssertEqual(outcome.entry.daysCovered.count, days)
             XCTAssertNil(outcome.entry.errorMessage)
             XCTAssertNil(outcome.entry.errorKind)
+            XCTAssertEqual(HistoryRowModel.from(snapshot: outcome.entry).summary, "exported \(days) days")
+            XCTAssertEqual(HomeContainerView.recentCommitSummary(for: outcome.entry), "exported \(days) days")
         }
     }
 
@@ -86,6 +90,7 @@ final class LimitedHistoryWindowTests: XCTestCase {
             boundaries: boundary(workoutTypes, iso("2026-04-08T14:30:00Z"))
         )
         XCTAssertEqual(two.entry.daysCovered, ["2026-04-09"])
+        XCTAssertEqual(HistoryRowModel.from(snapshot: two.entry).summary, "exported 1 of 2 days")
         XCTAssertTrue(two.entry.errorMessage?.hasPrefix("Exported 1 of 2 days.") ?? false)
 
         for days in [1, 2] {
@@ -178,17 +183,135 @@ final class LimitedHistoryWindowTests: XCTestCase {
         XCTAssertEqual(autumn.entry.daysCovered.count, 29)
     }
 
-    func test_homeDoneLabel_doesNotClaimThePeriodLength() async throws {
+    func test_homeRunOfAShortenedWindow_showsTheRealDayCount() async throws {
+        let fixture = try makeFixture(
+            now: iso("2026-04-10T14:30:00Z"), categories: ["workouts"],
+            boundaries: boundary(workoutTypes, iso("2026-03-11T14:30:00Z"))
+        )
         let model = HomeViewModel(
-            runRequest: { _, _ in .success },
+            runRequest: { request, progress in await fixture.orchestrator.runResult(request, progress: progress) },
             enabledCategoryIds: { ["workouts"] },
             enabledSinkIds: { ["github"] },
             initialPeriod: .last30Days
         )
         await model.runExport()
+
+        guard case .done = model.phase else { return XCTFail("expected done, got \(model.phase)") }
         let label = try XCTUnwrap(HomeView.computeButtonSubLabel(for: model, periodSubLabel: "Last 30 days"))
         XCTAssertTrue(label.hasPrefix("Last commit"))
         XCTAssertFalse(label.contains("30"))
+        let entry = try XCTUnwrap(fixture.history.recentEntries(limit: 1).first)
+        XCTAssertEqual(HomeContainerView.recentCommitSummary(for: entry), "exported 29 of 30 days")
+    }
+
+    func test_failedDelivery_saysTheOldestDaysWereNotAttempted() async throws {
+        let now = iso("2026-04-10T14:30:00Z")
+        let one = try await run(
+            .lastNDays(30), now: now, categories: ["workouts"],
+            boundaries: boundary(workoutTypes, iso("2026-03-11T14:30:00Z")),
+            notices: ["index.json was replaced."], failure: GitHubSinkError.httpError(statusCode: 500, body: nil)
+        )
+        XCTAssertEqual(one.entry.status, .failed)
+        XCTAssertNil(one.entry.errorKind)
+        XCTAssertEqual(
+            one.entry.errorMessage,
+            "sink failed: GitHub HTTP 500\nindex.json was replaced.\nThe oldest day was not attempted because Health history is limited for an enabled category."
+        )
+
+        let two = try await run(
+            .lastNDays(30), now: now, categories: ["workouts", "sleep"],
+            boundaries: boundary(workoutTypes + [sleepType], iso("2026-03-11T14:30:00Z")),
+            failure: GitHubAuthError.sessionExpired
+        )
+        XCTAssertEqual(two.entry.errorKind, HistoryErrorKind.sessionExpired)
+        XCTAssertTrue(two.entry.errorMessage?.hasSuffix("\nThe oldest 2 days were not attempted because Health history is limited for an enabled category.") ?? false)
+        XCTAssertFalse(two.entry.errorMessage?.contains("Exported") ?? true)
+    }
+
+    func test_consentInterruption_saysTheOldestDayWasNotAttempted() async throws {
+        let now = iso("2026-04-10T14:30:00Z")
+        let edge = boundary(workoutTypes, iso("2026-03-11T14:30:00Z"))
+        let fromSink = try await run(
+            .lastNDays(30), now: now, categories: ["workouts"], boundaries: edge,
+            failure: HealthExportAuthorizationError.consentRequired
+        )
+        let betweenDays = try await run(
+            .lastNDays(30), now: now, categories: ["workouts"], boundaries: edge, revokeConsentAfterDeliveries: 1
+        )
+        let beforeDelivery = try await run(
+            .lastNDays(30), now: now, categories: ["workouts"], boundaries: edge, revokeConsentAfterCollection: true
+        )
+        XCTAssertEqual(betweenDays.delivered, 1)
+        XCTAssertEqual(beforeDelivery.delivered, 0)
+        for outcome in [fromSink, betweenDays, beforeDelivery] {
+            XCTAssertEqual(outcome.entry.status, .failed)
+            XCTAssertEqual(outcome.entry.errorKind, HistoryErrorKind.consentRequired)
+            XCTAssertTrue(outcome.entry.errorMessage?.hasPrefix("Health export consent") ?? false)
+            XCTAssertTrue(outcome.entry.errorMessage?.hasSuffix("\nThe oldest day was not attempted because Health history is limited for an enabled category.") ?? false)
+            XCTAssertFalse(outcome.entry.errorMessage?.contains("Exported") ?? true)
+        }
+    }
+
+    func test_failedDeliveryOfAFullWindow_hasNoLimitedHistorySentence() async throws {
+        let outcome = try await run(
+            .lastNDays(7), now: iso("2026-04-10T14:30:00Z"), categories: ["workouts"],
+            boundaries: boundary(workoutTypes, iso("2026-03-11T14:30:00Z")),
+            failure: GitHubSinkError.httpError(statusCode: 500, body: nil)
+        )
+        XCTAssertEqual(outcome.entry.errorMessage, "sink failed: GitHub HTTP 500")
+    }
+
+    func test_rowsWithoutARequestedCount_keepTheirText() {
+        for kind in [nil, HistoryErrorKind.destinationNotice, "shortenedHistoryWindow", "shortenedHistoryWindow:x", "future:30"] {
+            let entry = snapshot(days: 29, kind: kind)
+            XCTAssertEqual(HistoryRowModel.from(snapshot: entry).summary, "exported 29 days")
+            XCTAssertEqual(HomeContainerView.recentCommitSummary(for: entry), "exported 29 days")
+        }
+        XCTAssertEqual(HistoryRowModel.from(snapshot: snapshot(days: 1, kind: nil)).summary, "exported 1 day")
+    }
+
+    func test_shortenedSummary_fitsHomeAndHistoryRowsAt375Points() throws {
+        let entry = snapshot(days: 29, kind: HistoryErrorKind.shortenedHistoryWindow(requestedDays: 30))
+        let summary = HomeContainerView.recentCommitSummary(for: entry)
+        XCTAssertEqual(summary, "exported 29 of 30 days")
+        let home = HomeView(
+            viewModel: HomeViewModel(runRequest: { _, _ in .success }, enabledCategoryIds: { [] }, enabledSinkIds: { [] }),
+            deviceName: "iPhone", appVersion: "1.0.0", timezoneAbbreviation: "UTC",
+            recentCommits: [HomeView.RecentCommitRow(
+                id: UUID(), shortSha: "a4f03a9", dateLabel: "2026-04-10", timeAgo: "59 min. ago", summary: summary, ok: true
+            )],
+            recentCommitsBranchHint: nil,
+            healthPermissionRequestCompleted: true, githubConfigured: true, telegramConfigured: false
+        )
+        let homeWidth = idealWidth(home.recentCommitRow(home.recentCommits[0], isFirst: true, isLast: true))
+        XCTAssertLessThanOrEqual(homeWidth, 375 - 2 * 20 - 2 * 16)
+
+        let model = HistoryRowModel.from(snapshot: entry)
+        XCTAssertLessThanOrEqual(idealWidth(Text(model.summary).font(.pcBody)), 375 - 2 * 20 - 2 * 14)
+
+        let preview = VStack(spacing: 20) {
+            home.recentCommitsCard
+            HistoryRowView(model: model)
+        }
+        .padding(20).frame(width: 375).background(Theme.bg).foregroundStyle(Theme.text)
+        let renderer = ImageRenderer(content: preview)
+        renderer.scale = 2
+        let attachment = XCTAttachment(image: try XCTUnwrap(renderer.uiImage))
+        attachment.name = "shortened-rows-375"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func idealWidth<V: View>(_ view: V) -> CGFloat {
+        UIHostingController(rootView: view.fixedSize())
+            .sizeThatFits(in: CGSize(width: 2000, height: 2000)).width
+    }
+
+    private func snapshot(days: Int, kind: String?) -> HistoryEntrySnapshot {
+        HistoryEntrySnapshot(
+            id: UUID(), startedAt: iso("2026-04-10T14:30:00Z"), finishedAt: iso("2026-04-10T14:31:00Z"),
+            status: .success, sinks: ["github"], daysCovered: (1...days).map { "day-\($0)" }, errorKind: kind
+        )
     }
 
     private struct Window: Equatable {
@@ -214,8 +337,13 @@ final class LimitedHistoryWindowTests: XCTestCase {
         nonisolated let id = "github"
         private let notices: [String]
         private(set) var count = 0
-        init(notices: [String]) { self.notices = notices }
+        private let failure: Error?
+        init(notices: [String], failure: Error?) {
+            self.notices = notices
+            self.failure = failure
+        }
         func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
+            if let failure { throw failure }
             count += 1
             return .success(reference: "sha", url: nil)
         }
@@ -264,20 +392,30 @@ final class LimitedHistoryWindowTests: XCTestCase {
         XCTAssertEqual(outcome.delivered, 0, file: file, line: line)
     }
 
-    private func run(
-        _ mode: ExportRequest.Mode,
+    private struct Fixture {
+        let orchestrator: Orchestrator
+        let history: HistoryStore
+        let validated: WindowLog
+        let collected: WindowLog
+        let sink: CountingSink
+    }
+
+    private func makeFixture(
         now: Date,
         categories: Set<String>,
         boundaries: @escaping @Sendable (Int) -> [HKObjectType: Date]?,
         timezone: TimeZone? = nil,
         notices: [String] = [],
-        consented: Bool = true
-    ) async throws -> Outcome {
+        failure: Error? = nil,
+        consented: Bool = true,
+        revokeConsentAfterDeliveries: Int? = nil,
+        revokeConsentAfterCollection: Bool = false
+    ) throws -> Fixture {
         let timezone = timezone ?? utc
         let checker = HealthHistoryCoverageChecker(provider: BoundaryProvider(boundaries), timezone: timezone)
         let validated = WindowLog()
         let collected = WindowLog()
-        let sink = CountingSink(notices: notices)
+        let sink = CountingSink(notices: notices, failure: failure)
         let history = try HistoryStore.inMemory()
         let pipeline = SnapshotPipeline(
             registry: CategoryRegistry(categories: categories.sorted().map { QuietCategory(id: $0) }),
@@ -296,7 +434,11 @@ final class LimitedHistoryWindowTests: XCTestCase {
                 sinkID: "github",
                 destination: .github(owner: "test", repo: "test", branch: "main", subdir: "")
             )],
-            consentVerifier: { _, _ in consented },
+            consentVerifier: { _, _ in
+                if revokeConsentAfterCollection, await !collected.windows.isEmpty { return false }
+                if let limit = revokeConsentAfterDeliveries, await sink.count >= limit { return false }
+                return consented
+            },
             historyValidator: { from, to, ids in
                 await validated.add(from, to)
                 try await checker.validate(from: from, to: to, enabledCategoryIds: ids)
@@ -306,18 +448,39 @@ final class LimitedHistoryWindowTests: XCTestCase {
                 return try await pipeline.run(from: from, to: to, enabledCategoryIds: ids, progress: progress)
             }
         )
-        let result = await orchestrator.runResult(ExportRequest(
+        return Fixture(orchestrator: orchestrator, history: history, validated: validated, collected: collected, sink: sink)
+    }
+
+    private func run(
+        _ mode: ExportRequest.Mode,
+        now: Date,
+        categories: Set<String>,
+        boundaries: @escaping @Sendable (Int) -> [HKObjectType: Date]?,
+        timezone: TimeZone? = nil,
+        notices: [String] = [],
+        failure: Error? = nil,
+        consented: Bool = true,
+        revokeConsentAfterDeliveries: Int? = nil,
+        revokeConsentAfterCollection: Bool = false
+    ) async throws -> Outcome {
+        let fixture = try makeFixture(
+            now: now, categories: categories, boundaries: boundaries, timezone: timezone,
+            notices: notices, failure: failure, consented: consented,
+            revokeConsentAfterDeliveries: revokeConsentAfterDeliveries,
+            revokeConsentAfterCollection: revokeConsentAfterCollection
+        )
+        let result = await fixture.orchestrator.runResult(ExportRequest(
             mode: mode,
             enabledCategoryIds: categories,
             enabledSinkIds: ["github"]
         ))
         return Outcome(
             result: result,
-            entry: try XCTUnwrap(history.recentEntries(limit: 1).first),
-            validated: await validated.windows,
-            collected: await collected.windows,
-            delivered: await sink.count,
-            cursor: try history.cursor()
+            entry: try XCTUnwrap(fixture.history.recentEntries(limit: 1).first),
+            validated: await fixture.validated.windows,
+            collected: await fixture.collected.windows,
+            delivered: await fixture.sink.count,
+            cursor: try fixture.history.cursor()
         )
     }
 }
