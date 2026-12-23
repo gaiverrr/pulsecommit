@@ -527,7 +527,7 @@ private final class ManualSleeper: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [TimeInterval] = []
     private var latest: AsyncStream<Void>.Continuation?
-    private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var waiters: [(count: Int, reached: XCTestExpectation)] = []
 
     var intervals: [TimeInterval] { lock.withLock { recorded } }
 
@@ -540,20 +540,21 @@ private final class ManualSleeper: @unchecked Sendable {
             waiters.removeAll { $0.count <= recorded.count }
             return ready
         }
-        ready.forEach { $0.continuation.resume() }
+        ready.forEach { $0.reached.fulfill() }
         for await _ in stream {}
         try Task.checkCancellation()
     }
 
     func waitForRequests(_ count: Int) async {
-        await withCheckedContinuation { continuation in
-            let isReady = lock.withLock {
-                if recorded.count >= count { return true }
-                waiters.append((count, continuation))
-                return false
-            }
-            if isReady { continuation.resume() }
+        let reached = XCTestExpectation(description: "\(count) sleep requests")
+        let isReady = lock.withLock {
+            if recorded.count >= count { return true }
+            waiters.append((count, reached))
+            return false
         }
+        if isReady { reached.fulfill() }
+        let result = await XCTWaiter().fulfillment(of: [reached], timeout: 5)
+        XCTAssertEqual(result, .completed)
     }
 
     func fireLatest() { lock.withLock { latest }?.finish() }
