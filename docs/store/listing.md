@@ -45,8 +45,8 @@ AFTER YOU UPDATE
 
 FIXED
 
-- Fixed: Last 7 days and Last 30 days exports could fail when Health history is limited. They now leave out up to two of the oldest days when those are not fully covered, and History shows how many days were exported.
-- Fixed: a finished-workout message could arrive without heart rate, or with an average from only part of the workout. The app now waits for Apple Watch readings, up to 10 minutes after the workout, and sends the message the next time iOS lets it run.
+- Last 7 days and Last 30 days exports could fail when Health history is limited. They now leave out up to two of the oldest days when those are not fully covered, and History shows how many days were exported.
+- A finished-workout message could arrive without heart rate, or with an average from only part of the workout. The app now waits for Apple Watch readings, up to 10 minutes after the workout, and sends the message the next time iOS lets it run.
 
 ## What's New (1.1.0)
 
