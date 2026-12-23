@@ -2,7 +2,7 @@
 
 A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends two [MCP Events](https://developers.openai.com/plugins/build/mcp-events): `day.exported` when the Pulse Commit app finishes an export, and `workout.finished` when the app reports a finished workout. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 267 tests pass against a local Workers runtime. On 2026-12-14 a scripted client checked these on a deployed instance with the demo source (synthetic data): OAuth registration, consent, token and refresh; all six tools; subscribe with signed verification; three ingests coalesced into one signed delivery 30 seconds after the last one; unsubscribe. On 2026-12-22 `day.exported` with numbers and `workout.finished` reached a dot on one ChatGPT account. Observed CPU time on the instance was 29-44 ms for the passphrase check and 1-12 ms for tool calls, with no exceeded-limit outcome. Not checked on a deployment: a GitHub source, a real Claude client, retries and limits under load, and which plan the account is on. See [Not yet verified](#not-yet-verified).
+Status: 283 tests pass against a local Workers runtime. On 2026-12-14 a scripted client checked these on a deployed instance with the demo source (synthetic data): OAuth registration, consent, token and refresh; all six tools; subscribe with signed verification; three ingests coalesced into one signed delivery 30 seconds after the last one; unsubscribe. On 2026-12-22 `day.exported` with numbers and `workout.finished` reached a dot on one ChatGPT account. Observed CPU time on the instance was 29-44 ms for the passphrase check and 1-12 ms for tool calls, with no exceeded-limit outcome. Not checked on a deployment: a GitHub source, a real Claude client, retries and limits under load, and which plan the account is on. See [Not yet verified](#not-yet-verified).
 
 ```
 Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported, workout.finished)
@@ -272,7 +272,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 252 tests
+npm test              # vitest inside workerd, 283 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 
