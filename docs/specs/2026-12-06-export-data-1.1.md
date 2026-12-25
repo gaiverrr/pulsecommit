@@ -289,7 +289,7 @@ Workout lines in the daily summary and Telegram, after the existing title and ti
 
 ### 5.3 Export consent text
 
-- `HealthExportConsentScope.currentDisclosureVersion` stays `"1"`. This is a choice [D, owner may override]: users who turn on a new category are asked again anyway (5.1) and see the new text; users who change nothing keep their consent while the webhook starts carrying the new workout fields of a category they already approved. A bump would stop every scheduled export of every user once after the update.
+- The daily export consent version is per destination: `"1"` for GitHub and Telegram, `"2"` for the webhook. Owner decision, 2026-12-25, replacing the earlier choice to keep `"1"` everywhere: the webhook now sends source app and device names that the 1.0.2 disclosure did not list. After the update a webhook user must approve again; until then every run that includes the webhook stops.
 - The webhook `formats` sentence (`HealthExportConsent.swift`) becomes: "One JSON request per exported day: summary.json and the summary.md text for the selected categories, including workout details (times, source app or device, elapsed and moving time, distance, pace, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments), per-source energy totals and State of Mind entries, plus a file list. Raw sample files, workout files and GPX routes are not sent."
 - The webhook payload carries `summary.json` and `summary.md` as built [F, `WebhookPayload.daily`], so it needs no code change.
 
@@ -386,7 +386,7 @@ Order: A1, then A2 and B to G in parallel (B to G need only A1), then H. Every i
 - Depends on: A1.
 - Scope: `HealthReadTypes`, onboarding and `CategoriesView.toggle` (5.2); Home card with the verbatim strings and `HomeViewModel` status check; coverage cases for the four new ids (6.2) and the registry-id test; D4 change in `PreferencesStore` (5.1); webhook `formats` sentence and `AutomaticWorkoutDisclosure.fields` clarifications (5.3, 5.5); `PrivacyView`, `privacy-policy.md`, `NSHealthShareUsageDescription`.
 - Files: `HealthReadTypes.swift` (new), `HealthAuthorizationView.swift`, `CategoriesView.swift`, `HomeView.swift`, `HomeContainerView.swift`, `HomeViewModel.swift`, `HealthStoreClient.swift` (coverage switch only), `PreferencesStore.swift` (setter only), `HealthExportConsent.swift`, `AutomaticWorkoutConsent.swift` (text only, versions unchanged), `PrivacyView.swift`, `docs/legal/privacy-policy.md`, `project.yml`.
-- Tests: every default and registry id has read types and a coverage case; required starts unchanged for existing ids; enabling a non-workout category resets export consent and keeps automatic messages; toggling Workouts still invalidates them; card shown for `.shouldRequest`, hidden for `.unnecessary`; payload and disclosure versions unchanged.
+- Tests: every default and registry id has read types and a coverage case; required starts unchanged for existing ids; enabling a non-workout category resets export consent and keeps automatic messages; toggling Workouts still invalidates them; card shown for `.shouldRequest`, hidden for `.unnecessary`; payload versions unchanged; only the webhook export disclosure version is `"2"`.
 - Out of scope: category logic, markdown, registration, the hosted privacy page (separate pulsecommit-web PR with owner authorization).
 
 ### B - Resting energy, daylight and per-source energy

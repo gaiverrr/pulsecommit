@@ -17,20 +17,20 @@ The committed preview is `marketing/screenshots/preview/contact-sheet.jpg`.
 
 | File | Kicker | Caption | Screen |
 | --- | --- | --- | --- |
-| `01-workout.png` | `> event_type: workout` | Finish a workout. Your AI agent replies. | Chat with a generic agent drawn in React (illustrative, not a capture) |
-| `02-webhook.png` | `$ pulse remote add webhook` | Finished workouts, sent as JSON | Webhook screen: Send finished workouts on, workout payload |
+| `01-webhook.png` | `$ pulse remote add webhook` | Finished workouts, sent as JSON | Webhook screen: Send finished workouts on, workout payload |
+| `02-workout.png` | `> event_type: workout` | Finish a workout. Your AI agent replies. | Chat with a generic agent drawn in React (illustrative, not a capture) |
 | `03-telegram.png` | `> telegram` | A day of Apple Health, in your chat | Telegram chat drawn in React (illustrative, not a capture) |
 | `04-github.png` | `$ cat latest.json` | A repo your agent can read | GitHub destination: Agent files on, next commit preview |
 | `05-share.png` | `$ pbcopy < summary.md` | Hand a day to any app, as ZIP or Markdown | Home, Share a day with the Share menu open |
 | `06-history.png` | `$ git log --oneline` | One commit per day, in your own repo | History |
 
-Images 2, 4, 5 and 6 are captured from the Debug app with the `-marketingDemo` seam: synthetic data, the synthetic host `agent.example.net` and a fake token. They are screenshot preparation, not evidence of live delivery or a real Health export.
+Images 1, 4, 5 and 6 are captured from the Debug app with the `-marketingDemo` seam: synthetic data, the synthetic host `agent.example.net` and a fake token. They are screenshot preparation, not evidence of live delivery or a real Health export.
 
 - One synthetic day runs through the set: 12 483 steps, 642 kcal, 7h 31m sleep and one 5.01 km run. The numbers in the drawn scenes live in `marketing/video/src/demo.ts`, and `npm test` compares them with `MarketingDemo.swift`.
-- In images 2, 4, 5 and 6 the panel with the accent border is an enlarged crop of the same capture, so the text stays readable in the small App Store preview. The capture test records its position.
+- In images 1, 4, 5 and 6 the panel with the accent border is an enlarged crop of the same capture, so the text stays readable in the small App Store preview. The capture test records its position.
 - App screens show 20:45 and the Telegram scene 21:02, after the 21:00 export. The app runs in a time zone where it is 20:xx during the capture, so relative times agree with the status bar. Dates come from the capture day, so capture the set close to the release.
 - The app's payload and folder previews contain fixed example dates (`2026-11-23`, `2026-05-15`, `2026-W20`). In a `-marketingDemo` launch `PCCodeBlock` replaces them with the capture day and its ISO week. Release builds show the fixed dates.
-- Image 1 shows no message times, because delivery depends on iOS waking the app.
+- Image 2 shows no message times, because delivery depends on iOS waking the app.
 
 ## Capture target
 

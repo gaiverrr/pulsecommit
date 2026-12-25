@@ -328,6 +328,40 @@ final class WebhookDestinationTests: XCTestCase {
         XCTAssertEqual(entry.errorKind, HistoryErrorKind.consentRequired)
     }
 
+    func test_updateFrom102AsksForWebhookConsentAgainAndKeepsOtherSettings() async throws {
+        let container = makeContainer()
+        configureGitHub(container)
+        container.preferences.enabledCategoryIds = ["steps"]
+        let github = HealthExportDestinationIdentity.github(owner: "octocat", repo: "health", branch: "main", subdir: "")
+        container.consentStore.accept(HealthExportConsentScope(
+            destination: github, enabledCategoryIds: ["steps"], disclosureVersion: "1"
+        ))
+        _ = try await container.saveWebhookSettings(endpoint: "https://hooks.example.com/x", token: token, tokenHeader: "Authorization")
+        container.preferences.webhookExportEnabled = true
+        let currentScope = await container.webhookConsentScope()
+        let current = try XCTUnwrap(currentScope)
+        container.consentStore.accept(HealthExportConsentScope(
+            destination: current.destination, enabledCategoryIds: ["steps"], disclosureVersion: "1"
+        ))
+
+        XCTAssertTrue(container.consentStore.hasCurrentConsent(for: HealthExportConsentScope(
+            destination: github, enabledCategoryIds: ["steps"]
+        )))
+        XCTAssertFalse(container.consentStore.hasCurrentConsent(for: current))
+        let configured = await container.webhookExportIsConfigured()
+        XCTAssertTrue(configured)
+        let readyBefore = await container.webhookExportIsReady()
+        XCTAssertFalse(readyBefore)
+
+        let request = ExportRequest(mode: .lastDayOnly, enabledCategoryIds: ["steps"], enabledSinkIds: ["github", "webhook"])
+        let missing = await container.orchestratorFactory().missingConsentScopes(for: request)
+        XCTAssertEqual(missing, [current])
+
+        container.consentStore.accept(current)
+        let readyAfter = await container.webhookExportIsReady()
+        XCTAssertTrue(readyAfter)
+    }
+
     func test_shortcutWithStaleWebhookConsentThrowsConsentRequired() async throws {
         let container = makeContainer()
         container.preferences.enabledCategoryIds = ["steps"]

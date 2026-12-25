@@ -137,7 +137,7 @@ const Summary: React.FC<{ frame: number; date: string; large: boolean }> = ({ fr
           ZIP
         </div>
         <div>
-          <div style={{ color: color.text, fontSize: 34 }}>pulse-{date}.zip</div>
+          <div style={{ color: color.text, fontSize: 34 }}>pulse-commit-{date}.zip</div>
           <div style={{ color: color.dim, fontSize: 30 }}>9 files · 38 KB</div>
         </div>
       </div>

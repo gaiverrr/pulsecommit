@@ -23,8 +23,8 @@ test("store stills use Apple's large and medium Dynamic Island sizes", () => {
 
 test("six stills in the 1.2.0 order", () => {
   assert.deepEqual(STORE_SHOTS.map(caption), [
-    "Finish a workout. Your AI agent replies.",
     "Finished workouts, sent as JSON",
+    "Finish a workout. Your AI agent replies.",
     "A day of Apple Health, in your chat",
     "A repo your agent can read",
     "Hand a day to any app, as ZIP or Markdown",
@@ -32,14 +32,14 @@ test("six stills in the 1.2.0 order", () => {
   ]);
   assert.deepEqual(
     STORE_SHOTS.map((s) => s.screen),
-    ["workout-chat", "store-webhook", "telegram", "store-github", "store-share", "store-history"],
+    ["store-webhook", "workout-chat", "telegram", "store-github", "store-share", "store-history"],
   );
 });
 
 test("output files are numbered in order", () => {
   assert.deepEqual(
     STORE_SHOTS.map((_, i) => storeFileName(i)),
-    ["01-workout.png", "02-webhook.png", "03-telegram.png", "04-github.png", "05-share.png", "06-history.png"],
+    ["01-webhook.png", "02-workout.png", "03-telegram.png", "04-github.png", "05-share.png", "06-history.png"],
   );
 });
 
