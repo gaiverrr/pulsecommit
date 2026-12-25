@@ -43,7 +43,7 @@ Both end with the same relay.
 
 ## Set it up with an AI agent
 
-You need a coding agent that can run commands on your computer, such as Claude Code or Codex, and a Cloudflare account. You do not install the Cloudflare command line tool yourself: it comes with the relay's code. Let the agent ask before it runs commands, and read them.
+You need a Mac or Linux computer, a coding agent that can run commands on it, such as Claude Code or Codex, and a Cloudflare account. You do not install the Cloudflare command line tool yourself: it comes with the relay's code. Let the agent ask before it runs commands, and read them.
 
 A coding agent deployed our own relay with the commands from this guide. We have not run these prompts from start to finish on a new Cloudflare account.
 
@@ -67,6 +67,7 @@ The passphrase and the token are secrets. Never show them in this chat, and neve
 
 (
   set -eu
+  set -o pipefail
   S="$HOME/pulsecommit-relay-secrets.txt"
   umask 077
   set -C
@@ -101,7 +102,7 @@ What the agent does:
 
 ### On the iPhone and in ChatGPT
 
-These steps stay with you, because they ask for your consent or your passphrase:
+These steps stay with you, because they ask for your consent or your passphrase. The agent does not show the secrets: open `~/pulsecommit-relay-secrets.txt` on your computer yourself. The ingest token is the last line. Move it to the iPhone with your password manager or Universal Clipboard.
 
 1. In Pulse Commit, connect the `/ingest` address with the ingest token and turn on finished workouts: [step 3](#3-connect-the-app) and [step 4](#4-turn-on-finished-workouts).
 2. In ChatGPT, add the `/mcp` address as a custom MCP server and enter the owner passphrase on your relay's page: [step 5](#5-add-the-relay-to-chatgpt).
@@ -138,6 +139,7 @@ Paste this to the coding agent after the dot says it is subscribed:
 Check my Pulse Commit relay with a made-up run. The code is in ~/pulsecommit-relay. Follow the first test in step 7 of docs/guides/chatgpt-dots.md there.
 
 - The host name is in PUBLIC_URL in mcp-remote/wrangler.toml.
+- Run npx wrangler whoami in mcp-remote. If there are several accounts, ask me which one has the relay and set CLOUDFLARE_ACCOUNT_ID to it for every Wrangler command.
 - Start npx wrangler tail --format pretty in mcp-remote in the background, with its output in a temporary file. Wait until the file says "Connected to pulsecommit-mcp".
 - Send the run from the guide once. The token is the last line of ~/pulsecommit-relay-secrets.txt. Pass it to curl without showing it in this chat. If the file is gone, give me the command to run myself.
 - Wait up to 60 seconds for the event=workout and event=delivery lines, then stop the log and delete the temporary file.
@@ -171,7 +173,7 @@ The last command prints an `id`. In `mcp-remote/wrangler.toml`, replace `REPLACE
 npx wrangler deploy
 ```
 
-If your account has no `workers.dev` subdomain yet, Wrangler offers to register one. The deploy prints the Worker's address, `https://pulsecommit-mcp.<your-subdomain>.workers.dev`. Put that address in `wrangler.toml` as `PUBLIC_URL`, with no path, and deploy again:
+If your account has no `workers.dev` subdomain yet, choose one in the Cloudflare dashboard before you deploy. In a terminal Wrangler offers to register one; when a coding agent runs it, Wrangler can pick a name for the whole account without asking. The deploy prints the Worker's address, `https://pulsecommit-mcp.<your-subdomain>.workers.dev`. Put that address in `wrangler.toml` as `PUBLIC_URL`, with no path, and deploy again:
 
 ```bash
 npx wrangler deploy
