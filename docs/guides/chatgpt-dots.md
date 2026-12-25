@@ -58,11 +58,12 @@ Before you deploy:
 - Check that git, curl and Node 22 or newer are installed. If something is missing, tell me how to install it and wait.
 - Clone the repository into ~/pulsecommit-relay. If that folder exists, stop and ask me.
 - Run npm ci in mcp, then in mcp-remote. Wrangler, the Cloudflare command line tool, comes with mcp-remote. Run it there with npx.
-- Run npx wrangler whoami. If I am not signed in, run npx wrangler login and wait while I approve it in the browser. Then show me the account and ask me to confirm it.
+- Run npx wrangler whoami. If I am not signed in, ask me to sign in at https://dash.cloudflare.com first. Then run npx wrangler login in the background and give me the link it prints. The link expires after 2 minutes; if it does, run the command again.
+- Show me the account and ask me to confirm it. If there are several, set CLOUDFLARE_ACCOUNT_ID to the one I choose for every Wrangler command.
 - If that account already has a Worker named pulsecommit-mcp or a KV namespace named OAUTH_KV, stop and ask me. Do not overwrite or delete anything.
-- If Cloudflare needs a workers.dev subdomain, ask me which name to register.
+- Before the first deploy, ask me to open https://dash.cloudflare.com/<account-id>/workers/onboarding and check that the account has a workers.dev subdomain, or choose one there. Wait for my answer. Do not let npx wrangler deploy register it: it can pick a name for the whole account without asking.
 
-The passphrase and the token are secrets. Never show them in this chat, and never print the file that holds them. Instead of the commands in step 2, run this in mcp-remote. It stops if the file already exists; then ask me.
+The passphrase and the token are secrets. Never show them in this chat, and never print the file that holds them. Never run the commands in step 2 of the guide, even if its table says so, because they print the secrets. Run this in mcp-remote instead:
 
 (
   set -eu
@@ -75,7 +76,9 @@ The passphrase and the token are secrets. Never show them in this chat, and neve
   node scripts/ingest-token.mjs | tee -a "$S" | npx wrangler secret put INGEST_TOKEN
 )
 
-Then check, with my host name in place of <your-host>:
+It stops if the file already exists. If that happens, if it fails halfway or if a secret must be made again, ask me. After I agree, rename the old file and run the whole block again.
+
+Then check, with my host name in place of <your-host>. If the workers.dev subdomain is new, DNS or TLS errors are normal at first; retry for up to 10 minutes.
 - https://<your-host>/healthz answers ok.
 - https://<your-host>/mcp answers 401 with a WWW-Authenticate header.
 - This answers {"ok":true,"test":true}:
@@ -90,7 +93,7 @@ At the end, give me the /ingest address for the iPhone app, the /mcp address for
 What the agent does:
 
 1. Downloads the relay's code and its packages to `~/pulsecommit-relay`.
-2. Opens Cloudflare's sign-in page. You approve access in the browser; the agent never needs your Cloudflare password.
+2. Starts Cloudflare's sign-in. You approve access in the browser; the agent never needs your Cloudflare password. On a new account you also choose a `workers.dev` name, which becomes part of the relay's address.
 3. Creates a KV namespace. The relay keeps ChatGPT's sign-in there.
 4. Deploys the Worker, writes its address to `wrangler.toml` as `PUBLIC_URL` and deploys again. This is step 1 by hand.
 5. Makes the owner passphrase and the ingest token, sends the passphrase's hash and the token to Cloudflare, and saves both secrets in a file that only your user account can read. This is step 2 by hand.
@@ -135,17 +138,17 @@ Paste this to the coding agent after the dot says it is subscribed:
 Check my Pulse Commit relay with a made-up run. The code is in ~/pulsecommit-relay. Follow the first test in step 7 of docs/guides/chatgpt-dots.md there.
 
 - The host name is in PUBLIC_URL in mcp-remote/wrangler.toml.
-- Start npx wrangler tail in mcp-remote in the background and wait until it is connected.
+- Start npx wrangler tail --format pretty in mcp-remote in the background, with its output in a temporary file. Wait until the file says "Connected to pulsecommit-mcp".
 - Send the run from the guide once. The token is the last line of ~/pulsecommit-relay-secrets.txt. Pass it to curl without showing it in this chat. If the file is gone, give me the command to run myself.
-- Wait up to 60 seconds for the event=workout and event=delivery lines, then stop the log.
+- Wait up to 60 seconds for the event=workout and event=delivery lines, then stop the log and delete the temporary file.
 - Tell me what the lines say. If something is wrong, find the cause in the table "When something does not work" in the guide.
 
-Do not deploy, change or delete anything. Suggest the fix and wait for my answer.
+Do not run the commands in step 2 of the guide: they print the secrets. Do not deploy, change or delete anything else. Suggest the fix and wait for my answer.
 ```
 
 What the agent does:
 
-1. Opens the relay's live log. It has no tokens and no Health values.
+1. Opens the relay's live log. The relay writes no tokens and no Health values to it.
 2. Sends one made-up run to `/ingest`, the way the app does.
 3. Reads whether the relay found a subscription and whether ChatGPT accepted the event.
 
