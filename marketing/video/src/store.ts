@@ -24,7 +24,7 @@ export type StoreShot = { slug: string; screen: StoreScreen; kicker: string; tit
 export const STORE_SHOTS: StoreShot[] = [
   { slug: "workout", screen: "workout-chat", kicker: "> event_type: workout", title: "Finish a workout. Your AI agent replies." },
   { slug: "webhook", screen: "store-webhook", kicker: "$ pulse remote add webhook", title: "Finished workouts,\nsent as JSON", focus: { width: 1200, widthShare: 0.94, offset: 48 } },
-  { slug: "telegram", screen: "telegram", kicker: "> telegram", title: "Apple Health,\nevery evening,\nin your chat" },
+  { slug: "telegram", screen: "telegram", kicker: "> telegram", title: "A day of\nApple Health,\nin your chat" },
   { slug: "github", screen: "store-github", kicker: "$ cat latest.json", title: "A repo your agent can read", focus: { width: 1040 } },
   { slug: "share", screen: "store-share", kicker: "$ pbcopy < summary.md", title: "Hand a day to any app, as ZIP or Markdown", focus: { width: 800, align: "right", radius: 100, offset: 94 } },
   { slug: "history", screen: "store-history", kicker: "$ git log --oneline", title: "One commit per day, in your own repo", focus: { width: 1200, anchor: "top" } },

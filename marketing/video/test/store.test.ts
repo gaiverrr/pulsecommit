@@ -25,7 +25,7 @@ test("six stills in the 1.2.0 order", () => {
   assert.deepEqual(STORE_SHOTS.map(caption), [
     "Finish a workout. Your AI agent replies.",
     "Finished workouts, sent as JSON",
-    "Apple Health, every evening, in your chat",
+    "A day of Apple Health, in your chat",
     "A repo your agent can read",
     "Hand a day to any app, as ZIP or Markdown",
     "One commit per day, in your own repo",

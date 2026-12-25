@@ -19,7 +19,7 @@ The committed preview is `marketing/screenshots/preview/contact-sheet.jpg`.
 | --- | --- | --- | --- |
 | `01-workout.png` | `> event_type: workout` | Finish a workout. Your AI agent replies. | Chat with a generic agent drawn in React (illustrative, not a capture) |
 | `02-webhook.png` | `$ pulse remote add webhook` | Finished workouts, sent as JSON | Webhook screen: Send finished workouts on, workout payload |
-| `03-telegram.png` | `> telegram` | Apple Health, every evening, in your chat | Telegram chat drawn in React (illustrative, not a capture) |
+| `03-telegram.png` | `> telegram` | A day of Apple Health, in your chat | Telegram chat drawn in React (illustrative, not a capture) |
 | `04-github.png` | `$ cat latest.json` | A repo your agent can read | GitHub destination: Agent files on, next commit preview |
 | `05-share.png` | `$ pbcopy < summary.md` | Hand a day to any app, as ZIP or Markdown | Home, Share a day with the Share menu open |
 | `06-history.png` | `$ git log --oneline` | One commit per day, in your own repo | History |
