@@ -53,7 +53,8 @@ final class WebhookDestinationTests: XCTestCase {
 
     private func makeContainer(
         secrets: any SecretsStore = InMemorySecretsStore(),
-        defaults: UserDefaults? = nil
+        defaults: UserDefaults? = nil,
+        orchestratorFactory: (@MainActor (AppContainer) async -> Orchestrator)? = nil
     ) -> AppContainer {
         let defaults = defaults ?? ephemeralDefaults()
         let preferences = PreferencesStore(defaults: defaults)
@@ -66,7 +67,7 @@ final class WebhookDestinationTests: XCTestCase {
             registry: DefaultRegistryFactory.make(store: healthStore),
             consentStore: HealthExportConsentStore(defaults: defaults),
             automaticWorkoutConsentStore: AutomaticWorkoutConsentStore(defaults: defaults),
-            orchestratorFactory: AppContainer.defaultOrchestratorFactory(
+            orchestratorFactory: orchestratorFactory ?? AppContainer.defaultOrchestratorFactory(
                 runGate: ExportRunGate(),
                 healthStore: healthStore
             )
@@ -326,6 +327,143 @@ final class WebhookDestinationTests: XCTestCase {
         XCTAssertEqual(status, .failed)
         let entry = try XCTUnwrap(try container.history.recentEntries(limit: 1).first)
         XCTAssertEqual(entry.errorKind, HistoryErrorKind.consentRequired)
+    }
+
+    func test_updateFrom102AsksForWebhookConsentAgainAndKeepsOtherSettings() async throws {
+        let container = makeContainer()
+        configureGitHub(container)
+        container.preferences.enabledCategoryIds = ["steps"]
+        let github = HealthExportDestinationIdentity.github(owner: "octocat", repo: "health", branch: "main", subdir: "")
+        container.consentStore.accept(HealthExportConsentScope(
+            destination: github, enabledCategoryIds: ["steps"], disclosureVersion: "1"
+        ))
+        _ = try await container.saveWebhookSettings(endpoint: "https://hooks.example.com/x", token: token, tokenHeader: "Authorization")
+        container.preferences.webhookExportEnabled = true
+        let currentScope = await container.webhookConsentScope()
+        let current = try XCTUnwrap(currentScope)
+        container.consentStore.accept(HealthExportConsentScope(
+            destination: current.destination, enabledCategoryIds: ["steps"], disclosureVersion: "1"
+        ))
+
+        XCTAssertTrue(container.consentStore.hasCurrentConsent(for: HealthExportConsentScope(
+            destination: github, enabledCategoryIds: ["steps"]
+        )))
+        XCTAssertFalse(container.consentStore.hasCurrentConsent(for: current))
+        let configured = await container.webhookExportIsConfigured()
+        XCTAssertTrue(configured)
+        let readyBefore = await container.webhookExportIsReady()
+        XCTAssertFalse(readyBefore)
+
+        let request = ExportRequest(mode: .lastDayOnly, enabledCategoryIds: ["steps"], enabledSinkIds: ["github", "webhook"])
+        let missing = await container.orchestratorFactory().missingConsentScopes(for: request)
+        XCTAssertEqual(missing, [current])
+
+        container.consentStore.accept(current)
+        let readyAfter = await container.webhookExportIsReady()
+        XCTAssertTrue(readyAfter)
+    }
+
+    private struct DeliveringSink: Sink {
+        let id: String
+        let delivered: XCTestExpectation
+        func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
+            delivered.fulfill()
+            return .success(reference: "test", url: nil)
+        }
+    }
+
+    private func githubAndWebhookContainer(webhookConsentVersion: String?, delivered: XCTestExpectation) async throws -> AppContainer {
+        let github = HealthExportDestinationIdentity.github(owner: "octocat", repo: "health", branch: "main", subdir: "")
+        var snapshot = DailySnapshot(
+            date: Date(), timezone: "UTC", generatedAt: Date(), deviceName: "Test", appVersion: "1.2.0"
+        )
+        snapshot.summaries["steps"] = SummaryFragment(metrics: ["count": .int(1)], unit: "count")
+        let day = SnapshotPipelineDay(snapshot: snapshot, files: [], samplesByCategory: [:])
+        let container = makeContainer(orchestratorFactory: { container in
+            let consentStore = container.consentStore
+            return Orchestrator(
+                windowResolver: ExportWindowResolver(timezone: TimeZone(identifier: "UTC")!),
+                pipeline: SnapshotPipeline(
+                    registry: container.registry, timezone: TimeZone(identifier: "UTC")!, deviceName: "Test", appVersion: "1.2.0"
+                ),
+                sinks: [DeliveringSink(id: "github", delivered: delivered)],
+                historyStore: container.history,
+                consentRequirements: ["github": ConsentRequirement(sinkID: "github", destination: github)],
+                consentVerifier: { requirement, categories in
+                    consentStore.hasCurrentConsent(for: requirement.scope(for: categories))
+                },
+                pipelineDaysOverride: { _, _, _, _ in [day] }
+            )
+        })
+        configureGitHub(container)
+        try await KeychainTokenVault(secrets: container.secrets).save(StoredTokens(
+            accessToken: "gho_test",
+            refreshToken: nil,
+            accessExpiresAt: Date().addingTimeInterval(3600),
+            refreshExpiresAt: Date().addingTimeInterval(3600)
+        ))
+        container.preferences.enabledCategoryIds = ["steps"]
+        container.consentStore.accept(HealthExportConsentScope(destination: github, enabledCategoryIds: ["steps"]))
+        _ = try await container.saveWebhookSettings(endpoint: "https://hooks.example.com/x", token: token, tokenHeader: "Authorization")
+        container.preferences.webhookExportEnabled = true
+        if let webhookConsentVersion {
+            let currentScope = await container.webhookConsentScope()
+            let scope = try XCTUnwrap(currentScope)
+            container.consentStore.accept(HealthExportConsentScope(
+                destination: scope.destination, enabledCategoryIds: ["steps"], disclosureVersion: webhookConsentVersion
+            ))
+        }
+        return container
+    }
+
+    func test_allConfiguredAfterUpdateExportsToOthersThenReportsSkippedWebhook() async throws {
+        let delivered = expectation(description: "github delivered")
+        let container = try await githubAndWebhookContainer(webhookConsentVersion: "1", delivered: delivered)
+
+        do {
+            _ = try await IntentRunner.run(
+                mode: .lastDayOnly,
+                sinkFilter: DestinationOption.allEnabled.sinkIds,
+                consentedOnly: true,
+                container: container
+            )
+            XCTFail("expected webhookSkippedNeedsConsent")
+        } catch let error as IntentError {
+            guard case .webhookSkippedNeedsConsent = error else {
+                return XCTFail("expected webhookSkippedNeedsConsent, got \(error)")
+            }
+        }
+        await fulfillment(of: [delivered], timeout: 1)
+        XCTAssertEqual(try container.history.recentEntries(limit: 1).first?.status, .success)
+    }
+
+    func test_allConfiguredStaysQuietWhenWebhookWasNeverApproved() async throws {
+        let delivered = expectation(description: "github delivered")
+        let container = try await githubAndWebhookContainer(webhookConsentVersion: nil, delivered: delivered)
+
+        let result = try await IntentRunner.run(
+            mode: .lastDayOnly,
+            sinkFilter: DestinationOption.allEnabled.sinkIds,
+            consentedOnly: true,
+            container: container
+        )
+
+        XCTAssertEqual(result, "ok")
+        await fulfillment(of: [delivered], timeout: 1)
+    }
+
+    func test_exportToGitHubAndTelegramIgnoresStaleWebhookConsent() async throws {
+        let delivered = expectation(description: "github delivered")
+        let container = try await githubAndWebhookContainer(webhookConsentVersion: "1", delivered: delivered)
+
+        let result = try await IntentRunner.run(
+            mode: .lastDayOnly,
+            sinkFilter: DestinationOption.both.sinkIds,
+            container: container
+        )
+
+        XCTAssertEqual(result, "ok")
+        await fulfillment(of: [delivered], timeout: 1)
     }
 
     func test_shortcutWithStaleWebhookConsentThrowsConsentRequired() async throws {
