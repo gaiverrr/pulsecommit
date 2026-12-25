@@ -289,7 +289,7 @@ Workout lines in the daily summary and Telegram, after the existing title and ti
 
 ### 5.3 Export consent text
 
-- The daily export consent version is per destination: `"1"` for GitHub and Telegram, `"2"` for the webhook. Owner decision, 2026-12-25, replacing the earlier choice to keep `"1"` everywhere: the webhook now sends source app and device names that the 1.0.2 disclosure did not list. After the update a webhook user must approve again; until then every run that includes the webhook stops.
+- The daily export consent version is per destination: `"1"` for GitHub and Telegram, `"2"` for the webhook. Owner decision, 2026-12-25, replacing the earlier choice to keep `"1"` everywhere: the webhook now sends source app and device names that the 1.0.2 disclosure did not list. After the update a webhook user must approve again; until then Home asks and runs aimed at the webhook stop. "All configured destinations" exports to the approved destinations and then fails with an error that names the webhook.
 - The webhook `formats` sentence (`HealthExportConsent.swift`) becomes: "One JSON request per exported day: summary.json and the summary.md text for the selected categories, including workout details (times, source app or device, elapsed and moving time, distance, pace, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments), per-source energy totals and State of Mind entries, plus a file list. Raw sample files, workout files and GPX routes are not sent."
 - The webhook payload carries `summary.json` and `summary.md` as built [F, `WebhookPayload.daily`], so it needs no code change.
 
