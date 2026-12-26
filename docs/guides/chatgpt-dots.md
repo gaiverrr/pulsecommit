@@ -232,6 +232,8 @@ In Pulse Commit, open Destinations, then Webhook.
 
 Check: the line under the button reads `> last test: <your-host> · HTTP 200`. With `/ingest` at the end of the URL, this proves the address and the token. Look at the URL again: without a path you also get `HTTP 200`, from the relay's front page, and nothing works later. The test does not prove that a dot is subscribed either.
 
+From app version 1.3, with a relay deployed from the current version, the lines below the address say more: "The path in the URL looks wrong.", "The address is right. Nobody is subscribed." (expected until step 6), or how many subscriptions there are for days and for workouts and which workout types they accept. The test itself never reaches the dot.
+
 5. Tap Continue, read the consent sheet and tap "Allow this export destination".
 
 Check: Export consent on the same screen reads CURRENT, and Webhook in Destinations is on and reads CONNECTED.
@@ -364,13 +366,13 @@ To stop workouts, turn off "Send finished workouts". To stop everything, turn of
 |---|---|
 | Send test says "Endpoint returned HTTP 401. Check the token." | The token does not match `INGEST_TOKEN`, HEADER is not `Authorization`, or the URL ends in `/mcp`. Fix the URL first, then paste the token again, or make a new one with the second command in step 2 |
 | "The token can only contain visible ASCII characters" | The pasted text has a space, often because it starts with `Bearer `. Paste the token alone |
-| Send test says "HTTP 404. Check the URL." | The path is wrong. It must be exactly `/ingest`, with no slash after it |
+| Send test says "HTTP 404. Check the URL." or, from app version 1.3, "The path in the URL looks wrong." | The path is wrong. It must be exactly `/ingest`, with no slash after it |
 | Send test is fine, but exports and workouts never appear in the relay log | The Endpoint URL has no path. Add `/ingest`, tap Continue, allow the export again and turn "Send finished workouts" back on |
 | Send test says HTTP 500 | `PUBLIC_URL` is not the address you call. Fix it in `wrangler.toml` and deploy again |
 | ChatGPT cannot connect to the server | The URL must end in `/mcp`. Run the `curl -i` check from step 1 |
 | The sign-in page says "Not configured" | `OWNER_PASSPHRASE_HASH` is not set or is damaged. Repeat step 2 |
 | "Too many attempts" on the sign-in page | Five wrong passphrases in 15 minutes. Wait 15 minutes |
-| Send test is fine, the dot says nothing | Send test never reaches the dot. Do step 7 and read `subscriptions=` in the log |
+| Send test is fine, the dot says nothing | Send test never reaches the dot. From app version 1.3, check that it lists a subscription for workouts and that its types include yours. Then do step 7 and read `subscriptions=` in the log |
 | `subscriptions=1` and `result=delivered`, no reply | ChatGPT accepted the event. Open the dot and check its instructions and activity there |
 | Test run arrives, real workouts do not | "Send finished workouts" may have turned off after a change to the URL, the Webhook destination or the Workouts category. Read the status under it. The app gives up on a workout after 3 refused or unanswered attempts, or 72 hours after it ended |
 | Two replies per workout | There are two subscriptions to `workout.finished`, for example one with a filter and one without, or one from a second plugin. Ask the dot to unsubscribe from all of them and subscribe once |
