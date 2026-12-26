@@ -1084,6 +1084,22 @@ final class DayLedgerTests: XCTestCase {
         }
     }
 
+    func test_resultFromBeforeAResetDoesNotSettleALaterRun() async {
+        let ledger = makeStore()
+        let day = key("2026-04-09", "telegram")
+        let before = await ledger.generation
+        await ledger.begin(day, generation: before)
+        await ledger.reset()
+        let after = await ledger.generation
+        await ledger.begin(day, generation: after)
+        await ledger.settle(day, generation: before, outcome: .confirmed(partial: false))
+        let ignored = await ledger.outcome(for: day)
+        XCTAssertNil(ignored)
+        await ledger.settle(day, generation: after, outcome: .failed)
+        let recorded = await ledger.outcome(for: day)
+        XCTAssertEqual(recorded, .failed)
+    }
+
     func test_exportThatOutlivesAResetFinishesAndRecordsNothing() async throws {
         let ledger = makeStore()
         let day = key("2026-04-09", "telegram")
@@ -1137,6 +1153,7 @@ final class DayLedgerTests: XCTestCase {
             let days = await fixture.telegram.deliveredDays()
             XCTAssertEqual(days, [])
             XCTAssertEqual(fixture.model.gaps, [])
+            XCTAssertEqual(fixture.model.notSentKey, dismisses ? nil : day)
             await record(fixture.ledger, day, .failed, at: "2026-04-10T10:00:00Z")
             await fixture.model.refresh()
             XCTAssertEqual(fixture.model.gaps.map(\.key), [day], "\(dismisses)")
