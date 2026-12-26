@@ -322,9 +322,11 @@ final class HomeViewModel {
     }
 
     private func currentMissingScope(for sinkIDs: Set<String>) async -> HealthExportConsentScope? {
-        await consentPreflight(ExportRequest(
+        let categories = enabledCategoryIdsProvider()
+        guard !categories.isEmpty else { return nil }
+        return await consentPreflight(ExportRequest(
             mode: .lastDayOnly,
-            enabledCategoryIds: enabledCategoryIdsProvider(),
+            enabledCategoryIds: categories,
             enabledSinkIds: sinkIDs
         )).first
     }

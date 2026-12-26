@@ -176,16 +176,23 @@ actor DayLedgerStore {
         loaded = true
         corrupt = false
         needsSave = false
-        guard let url, fileManager.fileExists(atPath: url.path) else {
+        guard let url else {
             ignoresFile = false
             return
         }
         do {
             try fileManager.removeItem(at: url)
             ignoresFile = false
+        } catch where Self.isMissingFile(error) {
+            ignoresFile = false
         } catch {
             persist()
         }
+    }
+
+    private static func isMissingFile(_ error: any Error) -> Bool {
+        let code = (error as? CocoaError)?.code
+        return code == .fileNoSuchFile || code == .fileReadNoSuchFile
     }
 
     private var unsaved: Set<DayLedgerKey> {
@@ -250,13 +257,20 @@ actor DayLedgerStore {
         if corrupt { return false }
         if loaded { return true }
         let ignoresFile = ignoresFile
-        guard let url, !ignoresFile, fileManager.fileExists(atPath: url.path) else {
+        var stored: Data?
+        if let url, !ignoresFile {
+            do {
+                stored = try Data(contentsOf: url)
+            } catch {
+                guard Self.isMissingFile(error) else { return false }
+            }
+        }
+        guard let data = stored else {
             needsSave = needsSave || ignoresFile
             recoverUnsaved()
             loaded = true
             return true
         }
-        guard let data = try? Data(contentsOf: url) else { return false }
         guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data), envelope.version == 1 else {
             corrupt = true
             return false
