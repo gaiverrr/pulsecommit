@@ -409,8 +409,10 @@ final class WebhookPermissionSplitTests: XCTestCase {
         try await fixture.configureWebhook(daily: false, workouts: true)
         fixture.secrets.setLocked(true)
         let view = DestinationsView(path: .constant([])).environmentObject(fixture.container)
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
-        window.rootViewController = UIHostingController(rootView: view)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert + 1
+        window.rootViewController = UIHostingController(rootView: view.preferredColorScheme(.dark))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         try await Task.sleep(nanoseconds: 700_000_000)
@@ -432,7 +434,7 @@ final class WebhookPermissionSplitTests: XCTestCase {
         format.scale = 1
         format.preferredRange = .standard
         let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            window.rootViewController?.view.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         let source = try XCTUnwrap(image.cgImage)
         var pixels = [UInt8](repeating: 0, count: source.width * source.height * 4)
