@@ -98,8 +98,6 @@ final class DayLedgerTests: XCTestCase {
         clock.now = previous
     }
 
-    // MARK: Which days are offered
-
     func test_gitHubFailedTelegramConfirmedYesterday_bothConfirmedToday_offersOnlyYesterdayGitHub() async throws {
         let ledger = makeStore()
         let githubSink = LedgerSink("github")
@@ -195,8 +193,6 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertEqual(now, [])
         XCTAssertEqual(later, [])
     }
-
-    // MARK: State rules and the file
 
     func test_leftoverSendingReadsAsUnknownAndSurvivesALaterFailure() async {
         let day = key("2026-04-09", "github")
@@ -331,16 +327,16 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertNil(late)
     }
 
-    // MARK: Orchestrator
-
     func test_oneFailingSinkDoesNotCancelTheOther_andStopsBeforeTheNextDay() async throws {
         let ledger = makeStore()
         let failing = LedgerSink("github")
         let slow = LedgerSink("telegram")
         await failing.fail("2026-04-08", with: LedgerStubFailure())
         await slow.hold()
+        let cursor = iso("2026-04-08T00:00:00Z")
+        try history.setCursor(cursor)
         let orchestrator = makeOrchestrator([failing, slow], ledger: ledger)
-        let run = Task { await orchestrator.runResult(self.request(.lastNDays(2), ["github", "telegram"])) }
+        let run = Task { await orchestrator.runResult(self.request(.incremental, ["github", "telegram"])) }
         await slow.waitUntilStarted()
         while await ledger.outcome(for: key("2026-04-08", "github")) == nil {
             try await Task.sleep(nanoseconds: 5_000_000)
@@ -361,7 +357,41 @@ final class DayLedgerTests: XCTestCase {
         let entry = try XCTUnwrap(history.recentEntries(limit: 1).first)
         XCTAssertEqual(entry.daysCovered, ["2026-04-08"])
         XCTAssertEqual(entry.errorMessage, "sink failed: stub refused token fixture-secret")
-        XCTAssertNil(try history.cursor())
+        XCTAssertEqual(try history.cursor(), cursor)
+        let failed = await ledger.outcome(for: key("2026-04-08", "github"))
+        XCTAssertEqual(failed, .unknown)
+    }
+
+    func test_revocationDuringDelivery_letsTheAuthorizedSiblingFinishTheDay() async throws {
+        let ledger = makeStore()
+        let revoked = LedgerSink("github")
+        let slow = LedgerSink("telegram")
+        await revoked.fail("2026-04-08", with: HealthExportAuthorizationError.consentRequired)
+        await slow.hold()
+        let cursor = iso("2026-04-08T00:00:00Z")
+        try history.setCursor(cursor)
+        let orchestrator = makeOrchestrator([revoked, slow], ledger: ledger)
+        let run = Task { await orchestrator.runResult(self.request(.incremental, ["github", "telegram"])) }
+        await slow.waitUntilStarted()
+        while await ledger.outcome(for: key("2026-04-08", "github")) == nil {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await slow.release()
+        let result = await run.value
+
+        XCTAssertEqual(result.status, .failed)
+        let revokedDays = await revoked.deliveredDays()
+        let slowDays = await slow.deliveredDays()
+        XCTAssertEqual(revokedDays, ["2026-04-08"])
+        XCTAssertEqual(slowDays, ["2026-04-08"])
+        let confirmed = await ledger.outcome(for: key("2026-04-08", "telegram"))
+        let interrupted = await ledger.outcome(for: key("2026-04-08", "github"))
+        XCTAssertEqual(confirmed, .confirmed(partial: false))
+        XCTAssertEqual(interrupted, .unknown)
+        let entry = try XCTUnwrap(history.recentEntries(limit: 1).first)
+        XCTAssertEqual(entry.errorKind, HistoryErrorKind.consentRequired)
+        XCTAssertEqual(entry.daysCovered, ["2026-04-08"])
+        XCTAssertEqual(try history.cursor(), cursor)
     }
 
     func test_simultaneousErrors_followThePrecedence() async throws {
@@ -387,8 +417,6 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertEqual(revoked.daysCovered, ["2026-04-09"])
         XCTAssertNil(try history.cursor())
     }
-
-    // MARK: Failed or unknown, with the real sinks
 
     private func deliver(
         _ sink: any Sink,
@@ -506,6 +534,7 @@ final class DayLedgerTests: XCTestCase {
 
     private func webhookOutcome(
         authorized: Int = .max,
+        sleep: @escaping @Sendable (UInt64) async throws -> Void = { _ in },
         _ handler: @escaping LedgerURLProtocol.Handler
     ) async throws -> DayLedgerOutcome? {
         let counter = DeliveryRequestCounter()
@@ -513,7 +542,7 @@ final class DayLedgerTests: XCTestCase {
             configuration: try WebhookConfiguration(endpoint: URL(string: "https://agent.example.net/hook")!, token: nil),
             session: LedgerURLProtocol.session(handler),
             minimumInterval: 0,
-            sleep: { _ in },
+            sleep: sleep,
             authorizePayload: { await counter.counting { counter.count < authorized } }
         ))
         return await deliver(sink, counter: counter)
@@ -536,9 +565,12 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertEqual(timeoutThenRefused, .unknown)
         let timeoutThenRevoked = try await webhookOutcome(authorized: 1) { _ in .failure(URLError(.timedOut)) }
         XCTAssertEqual(timeoutThenRevoked, .unknown)
+        let timeoutThenCancelled = try await webhookOutcome(sleep: { _ in throw CancellationError() }) { _ in
+            .failure(URLError(.timedOut))
+        }
+        XCTAssertEqual(LedgerURLProtocol.requests.count, 1)
+        XCTAssertEqual(timeoutThenCancelled, .unknown)
     }
-
-    // MARK: Send
 
     private func makeContainer(
         ledger: DayLedgerStore,
@@ -750,8 +782,6 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertEqual(others, [])
     }
 
-    // MARK: Home row
-
     func test_rowTextNamesTheStateAndTheRepeat() {
         let telegramGap = DayLedgerGap(key: key("2026-04-09", "telegram"), reason: .unknown)
         let githubGap = DayLedgerGap(key: key("2026-04-09", "github"), reason: .failed)
@@ -764,12 +794,13 @@ final class DayLedgerTests: XCTestCase {
     }
 
     func test_homeRowRendersForFailedUnknownAndNone() throws {
-        let failed = DayLedgerGap(key: key("2026-04-09", "github"), reason: .failed)
-        let unknown = DayLedgerGap(key: key("2026-04-09", "telegram"), reason: .unknown)
+        let yesterday = DayLedgerCalendar.dayKey(daysBefore: 1, now: Date(), timezone: .current)
+        let failed = DayLedgerGap(key: key(yesterday, "github"), reason: .failed)
+        let unknown = DayLedgerGap(key: key(yesterday, "telegram"), reason: .unknown)
         for (sizeName, size) in [("standard", DynamicTypeSize.large), ("accessibility", .accessibility3)] {
             var heights: [CGFloat] = []
             for (name, gaps) in [("none", []), ("failed", [failed]), ("unknown", [unknown])] {
-                let card = DayGapCard(gaps: gaps, failedKey: unknown.key, yesterday: "2026-04-09")
+                let card = DayGapCard(gaps: gaps, failedKey: unknown.key, yesterday: yesterday)
                     .environment(\.dynamicTypeSize, size)
                 let fitted = UIHostingController(rootView: card).sizeThatFits(in: CGSize(width: 335, height: CGFloat.greatestFiniteMagnitude))
                 XCTAssertLessThanOrEqual(fitted.width, 335, "\(name) \(sizeName)")
