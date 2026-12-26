@@ -9,15 +9,18 @@ actor Orchestrator {
         let status: HistoryEntry.Status
         let coverageError: HealthHistoryCoverageError?
         let entryId: UUID?
+        let gapAbort: DayGapAbort?
 
         init(
             status: HistoryEntry.Status,
             coverageError: HealthHistoryCoverageError? = nil,
-            entryId: UUID? = nil
+            entryId: UUID? = nil,
+            gapAbort: DayGapAbort? = nil
         ) {
             self.status = status
             self.coverageError = coverageError
             self.entryId = entryId
+            self.gapAbort = gapAbort
         }
 
         static let success = RunResult(status: .success)
@@ -51,6 +54,8 @@ actor Orchestrator {
     private let consentRequirements: [String: ConsentRequirement]
     private let consentVerifier: ConsentVerifier
     private let historyValidator: HistoryValidator
+    private let dayLedger: DayLedgerStore?
+    private let requestCounters: [String: DeliveryRequestCounter]
     // The real HealthKit pipeline marks a category unavailable for the whole
     // window in one shot, so it can never yield a window where only SOME days
     // are fully unreadable. Tests inject days with per-day
@@ -68,6 +73,8 @@ actor Orchestrator {
         consentRequirements: [String: ConsentRequirement],
         consentVerifier: @escaping ConsentVerifier,
         historyValidator: @escaping HistoryValidator = { _, _, _ in },
+        dayLedger: DayLedgerStore? = nil,
+        requestCounters: [String: DeliveryRequestCounter] = [:],
         pipelineDaysOverride: PipelineDaysOverride? = nil
     ) {
         self.windowResolver = windowResolver
@@ -80,6 +87,8 @@ actor Orchestrator {
         self.consentRequirements = consentRequirements
         self.consentVerifier = consentVerifier
         self.historyValidator = historyValidator
+        self.dayLedger = dayLedger
+        self.requestCounters = requestCounters
         self.pipelineDaysOverride = pipelineDaysOverride
     }
 
@@ -119,6 +128,9 @@ actor Orchestrator {
         // a fresh Orchestrator per run anyway. The shared gate is the only
         // mutual exclusion across Home and App Intents entry points.
         guard await runGate.tryBegin() else {
+            if request.gap != nil {
+                return RunResult(status: .failed, gapAbort: .superseded)
+            }
             let appended = await append(
                 startedAt: clock(),
                 finishedAt: clock(),
@@ -130,6 +142,10 @@ actor Orchestrator {
             )
             return RunResult(status: appended.status, entryId: appended.entryId)
         }
+        if let gap = request.gap, let abort = await gapAbort(gap, request: request) {
+            await runGate.end()
+            return RunResult(status: .failed, gapAbort: abort)
+        }
         var coverageError: HealthHistoryCoverageError?
         lastRecordedEntryId = nil
         let status = await execute(
@@ -140,6 +156,16 @@ actor Orchestrator {
         await runGate.end()
         let entryId = status == .success ? nil : lastRecordedEntryId
         return RunResult(status: status, coverageError: coverageError, entryId: entryId)
+    }
+
+    private func gapAbort(_ gap: DayGapSend, request: ExportRequest) async -> DayGapAbort? {
+        let address = gap.key.address
+        guard request.enabledSinkIds == [address.sinkID],
+              request.mode == gap.key.exportMode(in: windowResolver.timezone),
+              let requirement = consentRequirements[address.sinkID],
+              DayLedgerAddress(sinkID: address.sinkID, destination: requirement.destination) == address,
+              let current = await dayLedger?.gap(for: gap.key) else { return .superseded }
+        return current.reason == .unknown && !gap.acknowledgedUnknown ? .needsAcknowledgement : nil
     }
 
     private func execute(
@@ -383,88 +409,80 @@ actor Orchestrator {
         }
 
         var sinkResults: [String: SinkResult] = [:]
-        var completedDayKeys: [String] = []
-        do {
-            for (dayIndex, day) in deliverableDays.enumerated() {
-                if await consentIsValid(for: request) == false {
-                    return await recordInterruptedByConsent(
-                        request: request, startedAt: startedAt,
-                        deliveredDays: Array(dayKeys.prefix(dayIndex)),
-                        notices: await drainNotices(from: activeSinks),
-                        windowNote: historyWindowNote
-                    )
-                }
-                try await withThrowingTaskGroup(of: (String, SinkResult).self) { group in
-                    for sink in activeSinks {
-                        let snapshot = day.snapshot
-                        let files = day.files
-                        let sinkID = sink.id
-                        guard let requirement = consentRequirements[sinkID] else {
-                            throw HealthExportAuthorizationError.consentRequired
-                        }
-                        await progress?(.delivering(sinkID: sinkID, day: dayIndex, totalDays: totalDays))
-                        let progressHandler = progress
-                        let onAttempt: AttemptHandler?
-                        if let handler = progressHandler {
-                            let capturedSinkID = sinkID
-                            onAttempt = { @Sendable attempt, total, reason in
-                                await handler(.retrying(
-                                    sinkID: capturedSinkID,
-                                    attempt: attempt,
-                                    totalAttempts: total,
-                                    reason: reason
-                                ))
-                            }
-                        } else {
-                            onAttempt = nil
-                        }
-                        group.addTask {
-                            guard await self.consentVerifier(requirement, request.enabledCategoryIds) else {
-                                throw HealthExportAuthorizationError.consentRequired
-                            }
-                            let result = try await sink.deliver(
-                                snapshot: snapshot,
-                                files: files,
-                                onAttempt: onAttempt
-                            )
-                            return (sink.id, result)
-                        }
-                    }
-                    do {
-                        for try await (sinkID, result) in group {
-                            sinkResults[sinkID] = result
-                        }
-                    } catch {
-                        group.cancelAll()
-                        throw error
-                    }
-                }
-                completedDayKeys.append(dayKeys[dayIndex])
-            }
-        } catch {
-            if error is HealthExportAuthorizationError {
+        for (dayIndex, day) in deliverableDays.enumerated() {
+            if await consentIsValid(for: request) == false {
                 return await recordInterruptedByConsent(
                     request: request, startedAt: startedAt,
-                    deliveredDays: completedDayKeys,
+                    attemptedDays: Array(dayKeys.prefix(dayIndex)),
                     notices: await drainNotices(from: activeSinks),
                     windowNote: historyWindowNote
                 )
             }
-            let kind: String? = (error as? GitHubAuthError) == .sessionExpired
-                ? HistoryErrorKind.sessionExpired
-                : nil
-            let committedNotices = await drainNotices(from: activeSinks)
-            let message = (["sink failed: \(error.localizedDescription)"] + committedNotices
-                + [historyWindowNote?.notAttemptedMessage].compactMap { $0 }).joined(separator: "\n")
-            return await record(
-                startedAt: startedAt,
-                finishedAt: clock(),
-                status: .failed,
-                sinkIds: activeSinks.map(\.id),
-                daysCovered: dayKeys,
-                errorMessage: message,
-                errorKind: kind
+            let partial = !DayLedgerCalendar.dayHasEnded(
+                day.snapshot.date, at: startedAt, timezone: pipeline.timezone
             )
+            var failures: [String: any Error] = [:]
+            var dayAttempted = false
+            await withTaskGroup(of: (String, Bool, Result<SinkResult, any Error>).self) { group in
+                for sink in activeSinks {
+                    let sinkID = sink.id
+                    await progress?(.delivering(sinkID: sinkID, day: dayIndex, totalDays: totalDays))
+                    let onAttempt: AttemptHandler? = progress.map { handler in
+                        { @Sendable attempt, total, reason in
+                            await handler(.retrying(
+                                sinkID: sinkID,
+                                attempt: attempt,
+                                totalAttempts: total,
+                                reason: reason
+                            ))
+                        }
+                    }
+                    group.addTask {
+                        let (attempted, result) = await self.deliver(
+                            day,
+                            dayKey: dayKeys[dayIndex],
+                            partial: partial,
+                            to: sink,
+                            enabledCategoryIds: request.enabledCategoryIds,
+                            onAttempt: onAttempt
+                        )
+                        return (sinkID, attempted, result)
+                    }
+                }
+                for await (sinkID, attempted, result) in group {
+                    dayAttempted = dayAttempted || attempted
+                    switch result {
+                    case .success(let value): sinkResults[sinkID] = value
+                    case .failure(let error): failures[sinkID] = error
+                    }
+                }
+            }
+            let errors = activeSinks.compactMap { failures[$0.id] }
+            guard errors.isEmpty else {
+                let attemptedDays = Array(dayKeys.prefix(dayAttempted ? dayIndex + 1 : dayIndex))
+                if errors.contains(where: { $0 is HealthExportAuthorizationError }) {
+                    return await recordInterruptedByConsent(
+                        request: request, startedAt: startedAt,
+                        attemptedDays: attemptedDays,
+                        notices: await drainNotices(from: activeSinks),
+                        windowNote: historyWindowNote
+                    )
+                }
+                let isSessionExpiry: (any Error) -> Bool = { ($0 as? GitHubAuthError) == .sessionExpired }
+                let ordered = errors.filter(isSessionExpiry) + errors.filter { !isSessionExpiry($0) }
+                let committedNotices = await drainNotices(from: activeSinks)
+                let message = (ordered.map { "sink failed: \($0.localizedDescription)" } + committedNotices
+                    + [historyWindowNote?.notAttemptedMessage].compactMap { $0 }).joined(separator: "\n")
+                return await record(
+                    startedAt: startedAt,
+                    finishedAt: clock(),
+                    status: .failed,
+                    sinkIds: activeSinks.map(\.id),
+                    daysCovered: attemptedDays,
+                    errorMessage: message,
+                    errorKind: errors.contains(where: isSessionExpiry) ? HistoryErrorKind.sessionExpired : nil
+                )
+            }
         }
 
         let githubSha: String?
@@ -571,6 +589,39 @@ actor Orchestrator {
 
         await progress?(.finished)
         return .success
+    }
+
+    private nonisolated func deliver(
+        _ day: SnapshotPipelineDay,
+        dayKey: String,
+        partial: Bool,
+        to sink: any Sink,
+        enabledCategoryIds: Set<String>,
+        onAttempt: AttemptHandler?
+    ) async -> (attempted: Bool, result: Result<SinkResult, any Error>) {
+        guard let requirement = consentRequirements[sink.id],
+              await consentVerifier(requirement, enabledCategoryIds) else {
+            return (false, .failure(HealthExportAuthorizationError.consentRequired))
+        }
+        let key = DayLedgerKey(
+            day: dayKey,
+            address: DayLedgerAddress(sinkID: sink.id, destination: requirement.destination)
+        )
+        let counter = requestCounters[sink.id]
+        let sentBefore = counter?.count ?? 0
+        await dayLedger?.begin(key)
+        do {
+            let result = try await sink.deliver(snapshot: day.snapshot, files: day.files, onAttempt: onAttempt)
+            await dayLedger?.settle(key, outcome: .confirmed(partial: partial))
+            return (true, .success(result))
+        } catch {
+            let outcome = DeliveryOutcomeClassifier.outcome(
+                of: error,
+                requestsSent: counter.map { $0.count - sentBefore }
+            )
+            await dayLedger?.settle(key, outcome: outcome)
+            return (true, .failure(error))
+        }
     }
 
     private struct HistoryWindowNote {
@@ -746,7 +797,7 @@ actor Orchestrator {
     private func recordInterruptedByConsent(
         request: ExportRequest,
         startedAt: Date,
-        deliveredDays: [String],
+        attemptedDays: [String],
         notices: [String],
         windowNote: HistoryWindowNote?
     ) async -> HistoryEntry.Status {
@@ -756,7 +807,7 @@ actor Orchestrator {
             finishedAt: clock(),
             status: .failed,
             sinkIds: Array(request.enabledSinkIds),
-            daysCovered: deliveredDays,
+            daysCovered: attemptedDays,
             errorMessage: ([text] + notices + [windowNote?.notAttemptedMessage].compactMap { $0 }).joined(separator: "\n"),
             errorKind: HistoryErrorKind.consentRequired
         )

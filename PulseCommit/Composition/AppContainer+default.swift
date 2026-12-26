@@ -89,6 +89,7 @@ extension AppContainer {
             healthStore: healthStore,
             registry: registry,
             consentStore: consentStore,
+            dayLedger: .applicationSupport(),
             automaticWorkoutConsentStore: automaticConsentStore,
             automaticWorkoutAttempts: automaticAttempts,
             automaticWorkoutWebhookConsentStore: automaticWebhookConsentStore,
@@ -257,6 +258,11 @@ extension AppContainer {
             }
 
             let categoryIDsAtFactory = container.preferences.enabledCategoryIds
+            let requestCounters = requirements.mapValues { _ in DeliveryRequestCounter() }
+            let authorizeRequest: @Sendable (ConsentRequirement) async -> Bool = { requirement in
+                guard let counter = requestCounters[requirement.sinkID] else { return false }
+                return await counter.counting { await verifier(requirement, categoryIDsAtFactory) }
+            }
             if let githubProvider, let requirement = requirements["github"] {
                 sinks.append(GitHubSink(
                     credentialProvider: githubProvider,
@@ -265,21 +271,21 @@ extension AppContainer {
                     agentFilesPending: container.preferences.agentFilesPendingStore(
                         owner: githubOwner, repo: githubRepo, branch: githubBranch, subdir: githubSubdir
                     ),
-                    authorizePayload: { await verifier(requirement, categoryIDsAtFactory) }
+                    authorizePayload: { await authorizeRequest(requirement) }
                 ))
             }
             if let telegramCredentials, let requirement = requirements["telegram"] {
                 sinks.append(TelegramSink(
                     credentials: telegramCredentials,
                     session: EphemeralAPISession.make(),
-                    authorizePayload: { await verifier(requirement, categoryIDsAtFactory) }
+                    authorizePayload: { await authorizeRequest(requirement) }
                 ))
             }
             if let webhookConfiguration, let requirement = requirements[WebhookDestinationSink.sinkID] {
                 sinks.append(WebhookDestinationSink(sink: WebhookSink(
                     configuration: webhookConfiguration,
                     session: EphemeralAPISession.make(),
-                    authorizePayload: { await verifier(requirement, categoryIDsAtFactory) }
+                    authorizePayload: { await authorizeRequest(requirement) }
                 )))
             }
 
@@ -300,7 +306,9 @@ extension AppContainer {
                         to: to,
                         enabledCategoryIds: categoryIDs
                     )
-                }
+                },
+                dayLedger: container.dayLedger,
+                requestCounters: requestCounters
             )
         }
     }

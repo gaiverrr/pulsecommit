@@ -98,8 +98,15 @@ final class HomeViewModel {
     private let requestHealthReadAccess: @MainActor (Set<HKObjectType>) async throws -> Void
     private let clock: @MainActor () -> Date
     private let calendar: Calendar
-    private var pendingSinkOverride: Set<String>?
-    private var pendingModeOverride: ExportRequest.Mode?
+    private var pending = RunSelection()
+    private var isRunInProgress = false
+    var gapSendFinished: (@MainActor (DayLedgerKey, DayGapSendEnd) async -> Void)?
+
+    private struct RunSelection {
+        var sinkOverride: Set<String>?
+        var modeOverride: ExportRequest.Mode?
+        var gap: DayGapSend?
+    }
 
     init(
         runRequest: @escaping @MainActor (ExportRequest, RunProgressHandler?) async -> Orchestrator.RunResult,
@@ -206,19 +213,54 @@ final class HomeViewModel {
         sinkOverride: Set<String>? = nil,
         modeOverride: ExportRequest.Mode? = nil
     ) async {
-        guard phase != .running else { return }
+        await run(RunSelection(sinkOverride: sinkOverride, modeOverride: modeOverride))
+    }
+
+    func sendGap(_ gap: DayGapSend, timezone: TimeZone = .current) async {
+        guard let mode = gap.key.exportMode(in: timezone) else { return }
+        await run(RunSelection(sinkOverride: [gap.key.address.sinkID], modeOverride: mode, gap: gap))
+    }
+
+    private func finishGap(_ gap: DayGapSend, _ end: DayGapSendEnd) async {
+        pendingConsentScope = nil
+        pending = RunSelection()
+        await gapSendFinished?(gap.key, end)
+    }
+
+    private func isBound(_ scope: HealthExportConsentScope, to gap: DayGapSend) -> Bool {
+        let sinkID = gap.key.address.sinkID
+        return DayLedgerAddress(sinkID: sinkID, destination: scope.destination) == gap.key.address
+    }
+
+    private func run(_ selection: RunSelection) async {
+        guard phase != .running, !isRunInProgress else {
+            if let gap = selection.gap { await gapSendFinished?(gap.key, .aborted(.superseded)) }
+            return
+        }
+        isRunInProgress = true
+        defer { isRunInProgress = false }
+        let sinkOverride = selection.sinkOverride
+        let modeOverride = selection.modeOverride
         let baseSinks = await enabledSinkIdsProvider()
         let sinks = sinkOverride.map { $0.intersection(baseSinks) } ?? baseSinks
         let resolvedMode: ExportRequest.Mode = modeOverride ?? currentPeriod.exportMode
         let request = ExportRequest(
             mode: resolvedMode,
             enabledCategoryIds: enabledCategoryIdsProvider(),
-            enabledSinkIds: sinks
+            enabledSinkIds: sinks,
+            gap: selection.gap
         )
+        if let gap = selection.gap, sinks.isEmpty {
+            await finishGap(gap, .aborted(.superseded))
+            return
+        }
         let missing = await consentPreflight(request)
         if let first = missing.first {
-            pendingSinkOverride = sinkOverride
-            pendingModeOverride = modeOverride
+            if let gap = selection.gap, !isBound(first, to: gap) {
+                await finishGap(gap, .aborted(.superseded))
+                return
+            }
+            pending = selection
             pendingConsentScope = first
             phase = .idle
             return
@@ -236,16 +278,27 @@ final class HomeViewModel {
             }
         }
         let result = await runRequest(request, handler)
+        var gapEnd: DayGapSendEnd?
         switch result.status {
         case .success:
             phase = .done(at: clock())
+            gapEnd = .delivered
         case .failed, .paywalled:
-            if let coverageError = result.coverageError {
+            gapEnd = result.gapAbort.map(DayGapSendEnd.aborted) ?? .failed
+            if result.gapAbort != nil {
+                phase = .idle
+            } else if let coverageError = result.coverageError {
                 phase = .error(reason: coverageError.userMessage, entryId: result.entryId)
             } else if recentHistoryProvider().first?.errorKind == HistoryErrorKind.consentRequired,
                let first = await consentPreflight(request).first {
-                pendingConsentScope = first
                 phase = .idle
+                if let gap = selection.gap, !isBound(first, to: gap) {
+                    gapEnd = .aborted(.superseded)
+                } else {
+                    pending = selection
+                    pendingConsentScope = first
+                    gapEnd = nil
+                }
             } else {
                 phase = .error(reason: "export failed", entryId: result.entryId)
             }
@@ -254,25 +307,28 @@ final class HomeViewModel {
         stageLabel = nil
         stageCounter = nil
         refreshSessionExpired()
+        if let gap = selection.gap, let gapEnd {
+            if gapEnd != .delivered { phase = .idle }
+            await finishGap(gap, gapEnd)
+        }
     }
 
     func allowPendingConsent() async {
         guard let scope = pendingConsentScope else { return }
-        let sinkOverride = pendingSinkOverride
-        let modeOverride = pendingModeOverride
+        let selection = pending
         pendingConsentScope = nil
-        guard await acceptConsent(scope) else {
-            await runExport(sinkOverride: sinkOverride, modeOverride: modeOverride)
-            return
-        }
-        await runExport(sinkOverride: sinkOverride, modeOverride: modeOverride)
+        _ = await acceptConsent(scope)
+        await run(selection)
     }
 
     func declinePendingConsent() {
         pendingConsentScope = nil
-        pendingSinkOverride = nil
-        pendingModeOverride = nil
+        let gap = pending.gap
+        pending = RunSelection()
         phase = .idle
+        if let gap, let gapSendFinished {
+            Task { await gapSendFinished(gap.key, .declined) }
+        }
     }
 
     // Maps a HealthCore category id to a human-readable phrase shown in the
