@@ -32,8 +32,27 @@ public enum TelegramAPI {
         data: Data,
         caption: String?
     ) -> URLRequest {
+        sendDocumentRequest(
+            credentials: credentials,
+            filename: filename,
+            data: data,
+            caption: caption,
+            boundary: makeBoundary()
+        )
+    }
+
+    static func makeBoundary() -> String {
+        "PulseCommitBoundary-\(UUID().uuidString)"
+    }
+
+    static func sendDocumentRequest(
+        credentials: TelegramCredentials,
+        filename: String,
+        data: Data,
+        caption: String?,
+        boundary: String
+    ) -> URLRequest {
         let url = methodURL(botToken: credentials.botToken, method: "sendDocument")
-        let boundary = "PulseCommitBoundary-\(UUID().uuidString)"
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")

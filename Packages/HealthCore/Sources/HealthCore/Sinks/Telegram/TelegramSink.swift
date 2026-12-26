@@ -40,7 +40,10 @@ public final class TelegramSink: Sink {
     private let session: URLSession
     private let commitURL: URL?
     private let messageChunkLimit: Int
+    private let includesArchive: Bool
     private let sleep: @Sendable (UInt64) async throws -> Void
+    private let buildArchive: @Sendable ([FileEntry]) throws -> Data
+    private let makeBoundary: @Sendable () -> String
     private let authorizePayload: @Sendable () async -> Bool
 
     public convenience init(
@@ -51,6 +54,7 @@ public final class TelegramSink: Sink {
         // must pass EphemeralAPISession — the bot token is embedded in the URL.
         session: URLSession,
         messageChunkLimit: Int = 4096,
+        includesArchive: Bool = true,
         authorizePayload: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.init(
@@ -59,6 +63,7 @@ public final class TelegramSink: Sink {
             commitURL: commitURL,
             session: session,
             messageChunkLimit: messageChunkLimit,
+            includesArchive: includesArchive,
             sleep: { try await Task.sleep(nanoseconds: $0) },
             authorizePayload: authorizePayload
         )
@@ -70,7 +75,10 @@ public final class TelegramSink: Sink {
         commitURL: URL? = nil,
         session: URLSession,
         messageChunkLimit: Int = 4096,
+        includesArchive: Bool = true,
         sleep: @escaping @Sendable (UInt64) async throws -> Void,
+        buildArchive: @escaping @Sendable ([FileEntry]) throws -> Data = { try SnapshotZipBuilder().build(files: $0) },
+        makeBoundary: @escaping @Sendable () -> String = { TelegramAPI.makeBoundary() },
         authorizePayload: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.id = id
@@ -78,12 +86,15 @@ public final class TelegramSink: Sink {
         self.session = session
         self.commitURL = commitURL
         self.messageChunkLimit = messageChunkLimit
+        self.includesArchive = includesArchive
         self.sleep = sleep
+        self.buildArchive = buildArchive
+        self.makeBoundary = makeBoundary
         self.authorizePayload = authorizePayload
     }
 
     public func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
-        let markdown = SummaryMarkdownSerializer().serialize(
+        let markdown = SummaryMarkdownSerializer(remainderStyle: includesArchive ? .jsonAttachment : .omitted).serialize(
             snapshot,
             verbosity: credentials.verbosity,
             commitURL: credentials.includeGitHubLink ? commitURL : nil,
@@ -101,7 +112,11 @@ public final class TelegramSink: Sink {
             lastMessageID = response.result?.messageID ?? lastMessageID
         }
 
-        let zipData = try SnapshotZipBuilder().build(files: files)
+        guard includesArchive else {
+            return .success(reference: String(lastMessageID), url: makeMessageURL(messageID: lastMessageID))
+        }
+
+        let zipData = try buildArchive(files)
         let dayKey = SummaryJSONSerializer.dayKey(for: snapshot.date, timezone: snapshot.timezone)
         let filename = "pulse-commit-\(dayKey).zip"
         let caption = "JSON archive · \(files.count) file\(files.count == 1 ? "" : "s") · schema \(snapshot.schemaVersion)"
@@ -109,7 +124,8 @@ public final class TelegramSink: Sink {
             credentials: credentials,
             filename: filename,
             data: zipData,
-            caption: caption
+            caption: caption,
+            boundary: makeBoundary()
         )
         let docResponse = try await sendMessage(request: docRequest)
         lastMessageID = docResponse.result?.messageID ?? lastMessageID
