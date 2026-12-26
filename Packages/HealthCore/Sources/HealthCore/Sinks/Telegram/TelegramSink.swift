@@ -40,6 +40,7 @@ public final class TelegramSink: Sink {
     private let session: URLSession
     private let commitURL: URL?
     private let messageChunkLimit: Int
+    private let includesArchive: Bool
     private let sleep: @Sendable (UInt64) async throws -> Void
     private let authorizePayload: @Sendable () async -> Bool
 
@@ -51,6 +52,7 @@ public final class TelegramSink: Sink {
         // must pass EphemeralAPISession — the bot token is embedded in the URL.
         session: URLSession,
         messageChunkLimit: Int = 4096,
+        includesArchive: Bool = true,
         authorizePayload: @escaping @Sendable () async -> Bool = { true }
     ) {
         self.init(
@@ -59,6 +61,7 @@ public final class TelegramSink: Sink {
             commitURL: commitURL,
             session: session,
             messageChunkLimit: messageChunkLimit,
+            includesArchive: includesArchive,
             sleep: { try await Task.sleep(nanoseconds: $0) },
             authorizePayload: authorizePayload
         )
@@ -70,6 +73,7 @@ public final class TelegramSink: Sink {
         commitURL: URL? = nil,
         session: URLSession,
         messageChunkLimit: Int = 4096,
+        includesArchive: Bool = true,
         sleep: @escaping @Sendable (UInt64) async throws -> Void,
         authorizePayload: @escaping @Sendable () async -> Bool = { true }
     ) {
@@ -78,12 +82,13 @@ public final class TelegramSink: Sink {
         self.session = session
         self.commitURL = commitURL
         self.messageChunkLimit = messageChunkLimit
+        self.includesArchive = includesArchive
         self.sleep = sleep
         self.authorizePayload = authorizePayload
     }
 
     public func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
-        let markdown = SummaryMarkdownSerializer().serialize(
+        let markdown = SummaryMarkdownSerializer(remainderStyle: includesArchive ? .jsonAttachment : .omitted).serialize(
             snapshot,
             verbosity: credentials.verbosity,
             commitURL: credentials.includeGitHubLink ? commitURL : nil,
@@ -99,6 +104,10 @@ public final class TelegramSink: Sink {
             let request = try TelegramAPI.sendMessageRequest(credentials: credentials, text: chunk)
             let response = try await sendMessage(request: request)
             lastMessageID = response.result?.messageID ?? lastMessageID
+        }
+
+        guard includesArchive else {
+            return .success(reference: String(lastMessageID), url: makeMessageURL(messageID: lastMessageID))
         }
 
         let zipData = try SnapshotZipBuilder().build(files: files)

@@ -76,6 +76,119 @@ final class TelegramTextOnlyTests: XCTestCase {
         }
     }
 
+    func testTextOnlySendsTheTextAndNoDocument() async throws {
+        for verbosity in SummaryVerbosity.allCases {
+            TelegramMockTransport.register()
+            addRoutes()
+
+            _ = try await textOnlySink(verbosity).deliver(snapshot: makeSnapshot(), files: files)
+
+            let methods = Set(TelegramMockTransport.captured.compactMap { $0.url?.lastPathComponent })
+            XCTAssertEqual(methods, ["sendMessage"], "\(verbosity)")
+        }
+    }
+
+    func testTextOnlyNeverMentionsAnAttachment() async throws {
+        for verbosity in SummaryVerbosity.allCases {
+            TelegramMockTransport.register()
+            addRoutes()
+
+            _ = try await textOnlySink(verbosity).deliver(snapshot: makeSnapshot(), files: files)
+
+            let text = try sentTexts().joined(separator: "\n")
+            for word in ["json", "zip", "archive", "attach", "file"] {
+                XCTAssertNil(text.range(of: word, options: .caseInsensitive), "\(word) in \(verbosity)\n\(text)")
+            }
+        }
+    }
+
+    func testTextOnlySaysHowManyLapsAndSegmentsAreLeftOut() async throws {
+        addRoutes()
+
+        _ = try await textOnlySink(.standard).deliver(snapshot: makeSnapshot(), files: files)
+
+        let text = try sentTexts().joined(separator: "\n")
+        XCTAssertEqual(text.components(separatedBy: "\n      2 more laps omitted\n").count - 1, 12, text)
+        XCTAssertEqual(text.components(separatedBy: "\n      6 more segments omitted\n").count - 1, 12, text)
+        XCTAssertEqual(text.components(separatedBy: "\n      6 segments from an overlapping series omitted\n").count - 1, 12, text)
+        XCTAssertEqual(text.components(separatedBy: "Outdoor Run").count - 1, 12, text)
+    }
+
+    func testTextOnlySplitsLongTextAndReturnsTheLastTextMessage() async throws {
+        addRoutes()
+
+        let result = try await textOnlySink(.standard, limit: 700).deliver(snapshot: makeSnapshot(), files: files)
+
+        let texts = try sentTexts()
+        XCTAssertGreaterThan(texts.count, 2)
+        XCTAssertTrue(texts.allSatisfy { $0.count <= 700 })
+        XCTAssertTrue(texts.allSatisfy { ($0.components(separatedBy: "```").count - 1).isMultiple(of: 2) })
+        let lastID = 9 + texts.count
+        XCTAssertEqual(result, .success(reference: "\(lastID)", url: URL(string: "https://t.me/c/1234567890/\(lastID)")))
+    }
+
+    func testTextOnlyReturnsTheSingleTextMessage() async throws {
+        addRoutes()
+
+        let result = try await textOnlySink(.compact).deliver(snapshot: makeSnapshot(), files: files)
+
+        XCTAssertEqual(try sentTexts().count, 1)
+        XCTAssertEqual(result, .success(reference: "10", url: URL(string: "https://t.me/c/1234567890/10")))
+    }
+
+    func testTextOnlyRechecksAuthorizationBeforeEveryText() async throws {
+        for allowed in [0, 1] {
+            TelegramMockTransport.register()
+            addRoutes()
+            let gate = AuthorizationGate(allowed: allowed)
+            let sink = textOnlySink(.standard, limit: 700, authorizePayload: { await gate.authorize() })
+
+            do {
+                _ = try await sink.deliver(snapshot: makeSnapshot(), files: files)
+                XCTFail("expected consentRequired")
+            } catch {
+                XCTAssertEqual(error as? HealthExportAuthorizationError, .consentRequired)
+            }
+            XCTAssertEqual(TelegramMockTransport.captured.count, allowed)
+        }
+    }
+
+    private actor AuthorizationGate {
+        private var remaining: Int
+
+        init(allowed: Int) {
+            remaining = allowed
+        }
+
+        func authorize() -> Bool {
+            remaining -= 1
+            return remaining >= 0
+        }
+    }
+
+    private func textOnlySink(
+        _ verbosity: SummaryVerbosity,
+        limit: Int = 4096,
+        authorizePayload: @escaping @Sendable () async -> Bool = { true }
+    ) -> TelegramSink {
+        TelegramSink(
+            credentials: credentials(verbosity),
+            commitURL: URL(string: "https://github.com/u/r/commit/abc1234"),
+            session: .shared,
+            messageChunkLimit: limit,
+            includesArchive: false,
+            authorizePayload: authorizePayload
+        )
+    }
+
+    private func sentTexts() throws -> [String] {
+        try TelegramMockTransport.captured.map { request in
+            let body = try XCTUnwrap(request.httpBody)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            return try XCTUnwrap(json["text"] as? String)
+        }
+    }
+
     private func credentials(_ verbosity: SummaryVerbosity) -> TelegramCredentials {
         TelegramCredentials(
             botToken: "111:AAA",
