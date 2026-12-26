@@ -32,6 +32,7 @@ struct DayLedgerGap: Identifiable, Equatable, Sendable {
 
     let key: DayLedgerKey
     let reason: Reason
+    var generation: UInt64 = 0
 
     var id: DayLedgerKey { key }
 }
@@ -52,6 +53,23 @@ extension DayLedgerKey {
 struct DayGapSend: Equatable, Sendable {
     let key: DayLedgerKey
     let acknowledgedUnknown: Bool
+    let generation: UInt64
+}
+
+enum DayLedgerBegin: Equatable, Sendable {
+    case saved
+    case notSaved
+    case stale
+}
+
+struct DayLedgerMarkerError: LocalizedError {
+    var isStale = false
+
+    var errorDescription: String? {
+        isStale
+            ? "Nothing was sent because the app data was reset."
+            : "Nothing was sent because the delivery record could not be saved. Check free storage, then try again."
+    }
 }
 
 enum DayGapAbort: Equatable, Sendable {

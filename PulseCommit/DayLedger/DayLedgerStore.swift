@@ -4,6 +4,8 @@ import HealthCore
 actor DayLedgerStore {
     static let retentionDays = 60
     static let trackingDays = 7
+    static let unsavedKey = "day_ledger.unsaved"
+    static let ignoreFileKey = "day_ledger.ignore_file"
 
     private enum State: String, Codable {
         case sending
@@ -42,21 +44,25 @@ actor DayLedgerStore {
 
     private let url: URL?
     private let fileManager: FileManager
+    private let defaults: UserDefaults?
     private let clock: @Sendable () -> Date
+    private(set) var generation: UInt64 = 0
     private var entries: [DayLedgerKey: Entry] = [:]
     private var dismissed: Set<DayLedgerKey> = []
     private var active: Set<DayLedgerKey> = []
     private var loaded = false
     private var corrupt = false
-    private var writeFailed = false
+    private var needsSave = false
 
     init(
         url: URL?,
         fileManager: FileManager = .default,
+        defaults: UserDefaults? = nil,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.url = url
         self.fileManager = fileManager
+        self.defaults = defaults
         self.clock = clock
     }
 
@@ -65,20 +71,41 @@ actor DayLedgerStore {
         return DayLedgerStore(
             url: base?.appendingPathComponent("DayLedger", isDirectory: true)
                 .appendingPathComponent("ledger-v1.json"),
-            fileManager: fileManager
+            fileManager: fileManager,
+            defaults: .standard
         )
     }
 
-    func begin(_ key: DayLedgerKey) {
-        active.insert(key)
-        guard loadIfNeeded(), key.day >= cutoff else { return }
-        guard entries[key]?.rank ?? 0 <= 1 else { return }
-        entries[key] = Entry(state: .sending, partial: false)
+    @discardableResult
+    func begin(_ key: DayLedgerKey, generation: UInt64, requiresMarker: Bool = false) -> DayLedgerBegin {
+        guard generation == self.generation else { return .stale }
+        guard key.day >= cutoff else { return .notSaved }
+        let isLoaded = loadIfNeeded()
+        let previous = entries[key]
+        if isLoaded, previous?.rank ?? 0 <= 1 {
+            entries[key] = Entry(state: .sending, partial: false)
+        }
+        if isLoaded, persist() {
+            active.insert(key)
+            return .saved
+        }
+        if requiresMarker {
+            entries[key] = previous
+        } else {
+            active.insert(key)
+            if !corrupt { unsaved.insert(key) }
+        }
+        return .notSaved
+    }
+
+    func refuse(_ key: DayLedgerKey, generation: UInt64) {
+        guard generation == self.generation, loadIfNeeded(), key.day >= cutoff, entries[key] == nil, !active.contains(key) else { return }
+        entries[key] = Entry(state: .failed, partial: false)
         persist()
     }
 
-    func settle(_ key: DayLedgerKey, outcome: DayLedgerOutcome) {
-        guard active.remove(key) != nil, loadIfNeeded(), key.day >= cutoff else { return }
+    func settle(_ key: DayLedgerKey, generation: UInt64, outcome: DayLedgerOutcome) {
+        guard generation == self.generation, active.remove(key) != nil, loadIfNeeded(), key.day >= cutoff else { return }
         let existing = entries[key]
         let entry: Entry
         switch outcome {
@@ -103,7 +130,7 @@ actor DayLedgerStore {
     }
 
     func gaps(for addresses: [DayLedgerAddress], now: Date, timezone: TimeZone) -> [DayLedgerGap] {
-        guard loadIfNeeded(), !writeFailed || persist() else { return [] }
+        guard isAvailable() else { return [] }
         let yesterday = DayLedgerCalendar.dayKey(daysBefore: 1, now: now, timezone: timezone)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timezone
@@ -124,34 +151,102 @@ actor DayLedgerStore {
     }
 
     func gap(for key: DayLedgerKey) -> DayLedgerGap? {
-        guard loadIfNeeded(), !active.contains(key), !dismissed.contains(key) else { return nil }
+        guard isAvailable(), !active.contains(key), !dismissed.contains(key) else { return nil }
         switch outcome(for: key) {
         case .confirmed: return nil
-        case .failed: return DayLedgerGap(key: key, reason: .failed)
-        case .unknown: return DayLedgerGap(key: key, reason: .unknown)
-        case nil: return DayLedgerGap(key: key, reason: .notRecorded)
+        case .failed: return DayLedgerGap(key: key, reason: .failed, generation: generation)
+        case .unknown: return DayLedgerGap(key: key, reason: .unknown, generation: generation)
+        case nil: return DayLedgerGap(key: key, reason: .notRecorded, generation: generation)
         }
     }
 
-    func dismiss(_ key: DayLedgerKey) {
-        guard loadIfNeeded() else { return }
-        dismissed.insert(key)
+    func dismiss(_ gap: DayLedgerGap) {
+        guard gap.generation == generation, loadIfNeeded() else { return }
+        dismissed.insert(gap.key)
         persist()
     }
 
     func reset() {
+        generation &+= 1
+        ignoresFile = true
+        unsaved = []
         entries = [:]
         dismissed = []
         active = []
         loaded = true
         corrupt = false
-        writeFailed = false
-        guard let url, fileManager.fileExists(atPath: url.path) else { return }
+        needsSave = false
+        guard let url else {
+            ignoresFile = false
+            return
+        }
         do {
             try fileManager.removeItem(at: url)
+            ignoresFile = false
+        } catch where Self.isMissingFile(error) {
+            ignoresFile = false
         } catch {
             persist()
         }
+    }
+
+    private static func isMissingFile(_ error: any Error) -> Bool {
+        let code = (error as? CocoaError)?.code
+        return code == .fileNoSuchFile || code == .fileReadNoSuchFile
+    }
+
+    private var unsaved: Set<DayLedgerKey> {
+        get {
+            guard let data = defaults?.data(forKey: Self.unsavedKey) else { return [] }
+            return (try? JSONDecoder().decode(Set<DayLedgerKey>.self, from: data)) ?? []
+        }
+        set {
+            guard let defaults else { return }
+            if newValue.isEmpty {
+                defaults.removeObject(forKey: Self.unsavedKey)
+            } else {
+                defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.unsavedKey)
+            }
+        }
+    }
+
+    private var ignoresFile: Bool {
+        get { defaults?.bool(forKey: Self.ignoreFileKey) ?? false }
+        set {
+            if newValue {
+                defaults?.set(true, forKey: Self.ignoreFileKey)
+            } else {
+                defaults?.removeObject(forKey: Self.ignoreFileKey)
+            }
+        }
+    }
+
+    private func isAvailable() -> Bool {
+        guard loadIfNeeded() else { return false }
+        removeExpired()
+        return !needsSave || persist()
+    }
+
+    private func removeExpired() {
+        let oldest = cutoff
+        let recentEntries = entries.filter { $0.key.day >= oldest }
+        let recentDismissed = dismissed.filter { $0.day >= oldest }
+        guard recentEntries.count != entries.count || recentDismissed.count != dismissed.count else { return }
+        entries = recentEntries
+        dismissed = recentDismissed
+        needsSave = true
+    }
+
+    private func recoverUnsaved() {
+        let marked = unsaved
+        guard !marked.isEmpty else { return }
+        let oldest = cutoff
+        let recent = marked.filter { $0.day >= oldest }
+        if recent.count != marked.count { unsaved = recent }
+        for key in recent where entries[key]?.rank ?? 0 <= 1 {
+            entries[key] = Entry(state: .unknown, partial: false)
+        }
+        needsSave = needsSave || !recent.isEmpty
     }
 
     private var cutoff: String {
@@ -161,11 +256,21 @@ actor DayLedgerStore {
     private func loadIfNeeded() -> Bool {
         if corrupt { return false }
         if loaded { return true }
-        guard let url, fileManager.fileExists(atPath: url.path) else {
+        let ignoresFile = ignoresFile
+        var stored: Data?
+        if let url, !ignoresFile {
+            do {
+                stored = try Data(contentsOf: url)
+            } catch {
+                guard Self.isMissingFile(error) else { return false }
+            }
+        }
+        guard let data = stored else {
+            needsSave = needsSave || ignoresFile
+            recoverUnsaved()
             loaded = true
             return true
         }
-        guard let data = try? Data(contentsOf: url) else { return false }
         guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data), envelope.version == 1 else {
             corrupt = true
             return false
@@ -181,15 +286,15 @@ actor DayLedgerStore {
             uniquingKeysWith: { $0.rank >= $1.rank ? $0 : $1 }
         )
         dismissed = Set(envelope.dismissed)
+        removeExpired()
+        recoverUnsaved()
         loaded = true
         return true
     }
 
     @discardableResult
     private func persist() -> Bool {
-        let oldest = cutoff
-        entries = entries.filter { $0.key.day >= oldest }
-        dismissed = dismissed.filter { $0.day >= oldest }
+        removeExpired()
         guard let url else { return true }
         do {
             var directory = url.deletingLastPathComponent()
@@ -213,10 +318,12 @@ actor DayLedgerStore {
                 .write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             var file = url
             try file.setResourceValues(values)
-            writeFailed = false
+            needsSave = false
+            if ignoresFile { ignoresFile = false }
+            if !unsaved.isEmpty { unsaved = [] }
         } catch {
-            writeFailed = true
+            needsSave = true
         }
-        return !writeFailed
+        return !needsSave
     }
 }

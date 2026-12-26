@@ -11,19 +11,36 @@ final class DayLedgerTests: XCTestCase {
     private let telegram = HealthExportDestinationIdentity.telegram(chatID: "-1001234567890", messageThreadID: 42)
     private let webhook = HealthExportDestinationIdentity.webhook(scheme: "https", host: "agent.example.net", port: nil, pathSHA256: "abc")
     private var directory: URL!
+    private var markerDefaults: UserDefaults!
+    private var markerSuite = ""
     private var clock: LedgerClock!
     private var history: HistoryStore!
     private var gate: ExportRunGate!
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("DayLedgerTests-\(UUID().uuidString)")
+        markerSuite = "DayLedgerTests-marker-\(UUID().uuidString)"
+        markerDefaults = UserDefaults(suiteName: markerSuite)
         clock = LedgerClock(iso("2026-04-10T21:00:00Z"))
         history = try HistoryStore.inMemory()
         gate = ExportRunGate()
     }
 
     override func tearDown() async throws {
+        setLedgerWritable(true)
+        markerDefaults.removePersistentDomain(forName: markerSuite)
         try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func setLedgerWritable(_ writable: Bool) {
+        setLedgerPermissions(writable ? 0o755 : 0o555)
+    }
+
+    private func setLedgerPermissions(_ permissions: Int) {
+        try? FileManager.default.setAttributes(
+            [.posixPermissions: permissions],
+            ofItemAtPath: fileURL.deletingLastPathComponent().path
+        )
     }
 
     private var fileURL: URL { directory.appendingPathComponent("DayLedger/ledger-v1.json") }
@@ -32,7 +49,7 @@ final class DayLedgerTests: XCTestCase {
 
     private func makeStore() -> DayLedgerStore {
         let clock = clock!
-        return DayLedgerStore(url: fileURL, clock: { clock.now })
+        return DayLedgerStore(url: fileURL, defaults: markerDefaults, clock: { clock.now })
     }
 
     private func identity(_ sinkID: String) -> HealthExportDestinationIdentity {
@@ -56,6 +73,7 @@ final class DayLedgerTests: XCTestCase {
         ledger: DayLedgerStore?,
         counters: [String: DeliveryRequestCounter] = [:],
         destinations: [String: HealthExportDestinationIdentity] = [:],
+        onFetch: @escaping @Sendable () async -> Void = {},
         consent: @escaping Orchestrator.ConsentVerifier = { _, _ in true }
     ) -> Orchestrator {
         let now = clock.now
@@ -65,7 +83,7 @@ final class DayLedgerTests: XCTestCase {
         return Orchestrator(
             windowResolver: ExportWindowResolver(timezone: utc),
             pipeline: SnapshotPipeline(
-                registry: CategoryRegistry(categories: [LedgerDataCategory()]),
+                registry: CategoryRegistry(categories: [LedgerDataCategory(onFetch: onFetch)]),
                 timezone: utc,
                 deviceName: "Fixture iPhone",
                 appVersion: "1.0.0",
@@ -235,6 +253,37 @@ final class DayLedgerTests: XCTestCase {
         let kept = await relaunched.outcome(for: key("2026-06-30", "github"))
         XCTAssertNil(pruned)
         XCTAssertEqual(kept, .failed)
+    }
+
+    func test_readingRemovesRecordsOlderThanSixtyDaysFromTheFile() async throws {
+        let ledger = makeStore()
+        await record(ledger, key("2026-04-09", "github"), .failed, at: "2026-04-09T21:00:00Z")
+        await ledger.dismiss(key("2026-04-08", "github"))
+        clock.now = iso("2026-06-08T12:00:00Z")
+        _ = await gaps(makeStore(), ["github"])
+        let kept = try String(contentsOf: fileURL, encoding: .utf8)
+        XCTAssertTrue(kept.contains("2026-04-09"))
+
+        clock.now = iso("2026-07-09T12:00:00Z")
+        setLedgerWritable(false)
+        let blocked = makeStore()
+        let hidden = await gaps(blocked, ["github"])
+        XCTAssertEqual(hidden, [])
+        let expired = await blocked.outcome(for: key("2026-04-09", "github"))
+        XCTAssertNil(expired)
+
+        setLedgerWritable(true)
+        _ = await gaps(makeStore(), ["github"])
+        let pruned = try String(contentsOf: fileURL, encoding: .utf8)
+        XCTAssertFalse(pruned.contains("2026-04-0"))
+        XCTAssertTrue(pruned.contains("\"version\":1"))
+
+        let longRunning = makeStore()
+        await record(longRunning, key("2026-07-08", "github"), .failed, at: "2026-07-09T12:00:00Z")
+        clock.now = iso("2026-10-07T12:00:00Z")
+        _ = await gaps(longRunning, ["github"])
+        let later = try String(contentsOf: fileURL, encoding: .utf8)
+        XCTAssertFalse(later.contains("2026-07-08"))
     }
 
     func test_fileContainsNoAddressOrHealthData() async throws {
@@ -581,8 +630,13 @@ final class DayLedgerTests: XCTestCase {
         preferences.enabledCategoryIds = ["steps"]
         preferences.telegramExportEnabled = true
         preferences.telegramThreadId = 42
+        preferences.githubExportEnabled = true
+        preferences.githubOwner = "octocat"
+        preferences.githubRepo = "health-fixture"
+        preferences.githubBranch = "main"
+        preferences.githubSubdir = "exports"
         return AppContainer(
-            secrets: InMemorySecretsStore(["tg_bot_token": "fixture", "tg_chat_id": "-1001234567890"]),
+            secrets: InMemorySecretsStore(credentials),
             preferences: preferences,
             history: history,
             healthStore: HealthStoreClient(),
@@ -595,7 +649,30 @@ final class DayLedgerTests: XCTestCase {
         )
     }
 
+    private var credentials: [String: String] {
+        let expiry = Date(timeIntervalSinceNow: 86_400)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let tokens = StoredTokens(accessToken: "fixture", refreshToken: nil, accessExpiresAt: expiry, refreshExpiresAt: expiry)
+        return [
+            "tg_bot_token": "fixture",
+            "tg_chat_id": "-1001234567890",
+            KeychainTokenVault.storageKey: String(decoding: (try? encoder.encode(tokens)) ?? Data(), as: UTF8.self)
+        ]
+    }
+
+    private final class RequestLog {
+        var requests: [ExportRequest] = []
+    }
+
+    private final class FixtureHooks {
+        var onFetch: @MainActor () async -> Void = {}
+        var onLoad: @MainActor () async -> Void = {}
+    }
+
     private struct SendFixture {
+        let hooks: FixtureHooks
+        let log: RequestLog
         let container: AppContainer
         let viewModel: HomeViewModel
         let model: DayGapModel
@@ -608,6 +685,7 @@ final class DayLedgerTests: XCTestCase {
         let ledger = makeStore()
         let telegramSink = LedgerSink("telegram")
         let githubSink = LedgerSink("github")
+        let hooks = FixtureHooks()
         let container = makeContainer(ledger: ledger) { container in
             let current = await container.currentConsentScope(for: .telegram)?.destination ?? self.telegram
             let consentStore = container.consentStore
@@ -615,25 +693,50 @@ final class DayLedgerTests: XCTestCase {
                 [telegramSink, githubSink],
                 ledger: ledger,
                 destinations: ["telegram": current],
+                onFetch: { await hooks.onFetch() },
                 consent: { requirement, categories in
-                    requirement.sinkID == "github"
-                        || consentStore.hasCurrentConsent(for: requirement.scope(for: categories))
+                    let enabled = await MainActor.run { container.preferences.enabledCategoryIds }
+                    return enabled == categories && consentStore.hasCurrentConsent(for: requirement.scope(for: categories))
                 }
             )
         }
-        if consentGiven, let scope = await container.currentConsentScope(for: .telegram) {
-            container.consentStore.accept(scope)
+        for kind in [HealthExportDestinationKind.github, .telegram] where consentGiven || kind == .github {
+            if let scope = await container.currentConsentScope(for: kind) { container.consentStore.accept(scope) }
         }
-        let viewModel = HomeViewModel(container: container)
+        let configured = await IntentRunner.configuredSinkIds(container)
+        XCTAssertEqual(configured, ["github", "telegram"])
+        let log = RequestLog()
+        let viewModel = HomeViewModel(
+            runRequest: { request, progress in
+                log.requests.append(request)
+                return await container.orchestratorFactory().runResult(request, progress: progress)
+            },
+            enabledCategoryIds: { container.preferences.enabledCategoryIds },
+            enabledSinkIds: { await IntentRunner.configuredSinkIds(container) },
+            recentHistory: {
+                ((try? container.history.recentExportEntries(limit: 20)) ?? []).map {
+                    HomeHistorySnapshot(status: $0.status, errorMessage: $0.errorMessage, errorKind: $0.errorKind)
+                }
+            },
+            consentPreflight: { await container.orchestratorFactory().missingConsentScopes(for: $0) },
+            acceptConsent: { await container.acceptConsentIfCurrent($0) }
+        )
         let clock = clock!
         let utc = utc
         let model = DayGapModel(
-            load: { await container.dayGaps(retaining: $0, now: clock.now, timezone: utc) },
+            generation: { await ledger.generation },
+            load: {
+                await hooks.onLoad()
+                return await container.dayGaps(retaining: $0, now: clock.now, timezone: utc)
+            },
             send: { await viewModel.sendGap($0, timezone: utc) },
             dismiss: { await ledger.dismiss($0) }
         )
         viewModel.gapSendFinished = { await model.finished($0, $1) }
+        viewModel.consentRestored = { await model.refresh() }
         return SendFixture(
+            hooks: hooks,
+            log: log,
             container: container, viewModel: viewModel, model: model,
             ledger: ledger, telegram: telegramSink, github: githubSink
         )
@@ -654,6 +757,7 @@ final class DayLedgerTests: XCTestCase {
         let others = await fixture.github.deliveredDays()
         XCTAssertEqual(days, ["2026-04-09"])
         XCTAssertEqual(others, [])
+        assertPinned(fixture, count: 1)
         XCTAssertEqual(try history.cursor(), cursor)
         let outcome = await fixture.ledger.outcome(for: gap.key)
         XCTAssertEqual(outcome, .confirmed(partial: false))
@@ -682,6 +786,7 @@ final class DayLedgerTests: XCTestCase {
         let others = await fixture.github.deliveredDays()
         XCTAssertEqual(after, ["2026-04-09", "2026-04-09"])
         XCTAssertEqual(others, [])
+        assertPinned(fixture, count: 2)
         XCTAssertNil(fixture.model.failedKey)
         XCTAssertFalse(fixture.model.gaps.contains { $0.key == row.key })
     }
@@ -718,6 +823,11 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertEqual(days, ["2026-04-09"])
         XCTAssertEqual(fixture.model.gaps, [])
         XCTAssertEqual(fixture.viewModel.phase, .idle)
+        XCTAssertEqual(fixture.model.notSentKey, gap.key)
+        await fixture.model.refresh()
+        XCTAssertEqual(fixture.model.notSentKey, gap.key)
+        fixture.model.dismissNotSent()
+        XCTAssertNil(fixture.model.notSentKey)
     }
 
     func test_dayThatBecameUnknownOrDismissedOrBusyIsNotSentWithoutAsking() async throws {
@@ -753,6 +863,7 @@ final class DayLedgerTests: XCTestCase {
         let others = await fixture.github.deliveredDays()
         XCTAssertEqual(days, ["2026-04-09"])
         XCTAssertEqual(others, [])
+        assertPinned(fixture, count: 1)
     }
 
     func test_consentInterruptedMidDelivery_asksAgainAndNeverTouchesTheConfirmedDestination() async throws {
@@ -771,6 +882,13 @@ final class DayLedgerTests: XCTestCase {
         await fixture.telegram.fail("2026-04-09", with: nil)
 
         await fixture.viewModel.allowPendingConsent()
+        let afterConsent = await fixture.telegram.deliveredDays()
+        XCTAssertEqual(afterConsent.count, 1)
+        XCTAssertEqual(fixture.viewModel.phase, .idle)
+        XCTAssertNil(fixture.model.awaitingConfirmation)
+        let row = try XCTUnwrap(fixture.model.gaps.first)
+        XCTAssertEqual(row, DayLedgerGap(key: gap.key, reason: .unknown))
+        await fixture.model.send(row)
         XCTAssertEqual(fixture.model.awaitingConfirmation?.key, gap.key)
         let beforeAnswer = await fixture.telegram.deliveredDays()
         XCTAssertEqual(beforeAnswer.count, 1)
@@ -782,12 +900,472 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertEqual(others, [])
     }
 
+    private func assertPinned(_ fixture: SendFixture, count: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let day = iso("2026-04-09T00:00:00Z")
+        XCTAssertEqual(fixture.log.requests.count, count, file: file, line: line)
+        for request in fixture.log.requests {
+            XCTAssertEqual(request.enabledSinkIds, ["telegram"], file: file, line: line)
+            XCTAssertEqual(request.mode, .range(from: day, to: day), file: file, line: line)
+        }
+    }
+
+    func test_duplicateAcknowledgementIsSpentByOneInterruptedSend() async throws {
+        let fixture = await makeSendFixture()
+        await record(fixture.ledger, key("2026-04-09", "telegram"), .unknown, at: "2026-04-09T21:00:00Z")
+        await fixture.model.refresh()
+        let gap = try XCTUnwrap(fixture.model.gaps.first)
+        let consentStore = fixture.container.consentStore
+        await fixture.telegram.onDeliver { consentStore.invalidate(.telegram) }
+        await fixture.telegram.fail("2026-04-09", with: HealthExportAuthorizationError.consentRequired)
+        await fixture.model.sendAgain(gap)
+        XCTAssertNotNil(fixture.viewModel.pendingConsentScope)
+        await fixture.telegram.onDeliver {}
+        await fixture.telegram.fail("2026-04-09", with: nil)
+
+        await fixture.viewModel.allowPendingConsent()
+
+        let days = await fixture.telegram.deliveredDays()
+        XCTAssertEqual(days, ["2026-04-09"])
+        assertPinned(fixture, count: 1)
+        await fixture.model.send(try XCTUnwrap(fixture.model.gaps.first))
+        XCTAssertEqual(fixture.model.awaitingConfirmation?.key, gap.key)
+        let stillOne = await fixture.telegram.deliveredDays()
+        XCTAssertEqual(stillOne.count, 1)
+    }
+
+    func test_restoringConsentAfterAnInterruptedExportDoesNotReplayTheSibling() async throws {
+        let fixture = await makeSendFixture()
+        let consentStore = fixture.container.consentStore
+        await fixture.telegram.hold()
+        await fixture.github.onDeliver { consentStore.invalidate(.github) }
+        await fixture.github.fail("2026-04-09", with: HealthExportAuthorizationError.consentRequired)
+        let run = Task { await fixture.viewModel.runExport(modeOverride: .lastDayOnly) }
+        await fixture.telegram.waitUntilStarted()
+        while await fixture.ledger.outcome(for: key("2026-04-09", "github")) == nil {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        await fixture.telegram.release()
+        await run.value
+        let scope = try XCTUnwrap(fixture.viewModel.pendingConsentScope)
+        XCTAssertEqual(scope.destination, github)
+        await fixture.github.onDeliver {}
+        await fixture.github.fail("2026-04-09", with: nil)
+
+        await fixture.viewModel.allowPendingConsent()
+
+        let telegramDays = await fixture.telegram.deliveredDays()
+        let githubDays = await fixture.github.deliveredDays()
+        XCTAssertEqual(telegramDays, ["2026-04-09"])
+        XCTAssertEqual(githubDays, ["2026-04-09"])
+        XCTAssertTrue(consentStore.hasCurrentConsent(for: scope))
+        XCTAssertNil(fixture.viewModel.pendingConsentScope)
+        XCTAssertEqual(fixture.model.gaps, [DayLedgerGap(key: key("2026-04-09", "github"), reason: .unknown)])
+    }
+
+    func test_gapSendDoesNotStartWhenTheMarkerCannotBeSaved() async throws {
+        let fixture = await makeSendFixture()
+        await record(fixture.ledger, key("2026-04-09", "telegram"), .failed, at: "2026-04-09T21:00:00Z")
+        await fixture.model.refresh()
+        let gap = try XCTUnwrap(fixture.model.gaps.first)
+        setLedgerWritable(false)
+
+        await fixture.model.send(gap)
+
+        let days = await fixture.telegram.deliveredDays()
+        XCTAssertEqual(days, [])
+        let retained = await fixture.ledger.gap(for: gap.key)
+        XCTAssertNil(retained)
+        let entry = try XCTUnwrap(history.recentEntries(limit: 1).first)
+        XCTAssertEqual(entry.daysCovered, [])
+        XCTAssertTrue(entry.errorMessage?.contains("Nothing was sent") == true)
+        setLedgerWritable(true)
+        await fixture.model.refresh()
+        XCTAssertEqual(fixture.model.gaps.map(\.key), [gap.key])
+    }
+
+    func test_exportWithoutASavedMarkerNeverLeavesAnUnwarnedRetry() async throws {
+        for hadRecord in [true, false] {
+            let day = key("2026-04-09", "telegram")
+            let fixture = await makeSendFixture()
+            await fixture.ledger.reset()
+            await record(fixture.ledger, key("2026-04-08", "telegram"), .confirmed(partial: true), at: "2026-04-08T21:00:00Z")
+            if hadRecord { await record(fixture.ledger, day, .failed, at: "2026-04-09T21:00:00Z") }
+            let original = try Data(contentsOf: fileURL)
+            setLedgerWritable(false)
+            let counter = DeliveryRequestCounter()
+            let sink = TelegramSink(
+                credentials: TelegramCredentials(botToken: "fixture", chatID: "-1001234567890", verbosity: .standard),
+                session: LedgerURLProtocol.session {
+                    $0.url?.path.hasSuffix("/sendMessage") == true
+                        ? .success((200, #"{"ok":true,"result":{"message_id":1}}"#))
+                        : .success((413, #"{"ok":false,"error_code":413,"description":"too large"}"#))
+                },
+                authorizePayload: { await counter.counting { true } }
+            )
+            let status = await makeOrchestrator([sink], ledger: fixture.ledger, counters: ["telegram": counter])
+                .run(request(.lastDayOnly, ["telegram"]))
+            XCTAssertEqual(status, .failed)
+            XCTAssertEqual(LedgerURLProtocol.requests.count, 2)
+            let direct = await fixture.ledger.gap(for: day)
+            XCTAssertNil(direct)
+            let shown = await fixture.container.dayGaps(retaining: DayLedgerGap(key: day, reason: .failed, generation: await fixture.ledger.generation), now: clock.now, timezone: utc)
+            XCTAssertEqual(shown, [])
+
+            let marker = String(decoding: try XCTUnwrap(markerDefaults.data(forKey: DayLedgerStore.unsavedKey)), as: UTF8.self)
+            XCTAssertFalse(marker.contains("1001234567890"))
+            XCTAssertEqual(try Data(contentsOf: fileURL), original)
+            setLedgerWritable(true)
+            let relaunched = await gaps(makeStore(), ["telegram"])
+            XCTAssertEqual(relaunched, [DayLedgerGap(key: day, reason: .unknown)], "\(hadRecord)")
+        }
+    }
+
+    func test_revocationRightBeforeASinkStarts_recordsItsDayAsFailed() async throws {
+        let ledger = makeStore()
+        let refused = LedgerSink("github")
+        let sibling = LedgerSink("telegram")
+        let revocation = LedgerClock(.distantPast)
+        let result = await makeOrchestrator([refused, sibling], ledger: ledger, consent: { requirement, _ in
+            requirement.sinkID != "github" || revocation.now == .distantPast
+        }).runResult(request(.lastDayOnly, ["github", "telegram"])) { progress in
+            if case .delivering = progress { revocation.now = .distantFuture }
+        }
+        XCTAssertEqual(result.status, .failed)
+        let refusedDays = await refused.deliveredDays()
+        XCTAssertEqual(refusedDays, [])
+        let outcome = await ledger.outcome(for: key("2026-04-09", "github"))
+        let confirmed = await ledger.outcome(for: key("2026-04-09", "telegram"))
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(confirmed, .confirmed(partial: false))
+        let offered = await gaps(ledger, ["github", "telegram"])
+        XCTAssertEqual(offered, [DayLedgerGap(key: key("2026-04-09", "github"), reason: .failed)])
+    }
+
+    func test_resetForgetsRetainedRowsAndPendingConfirmations() async throws {
+        let fixture = await makeSendFixture()
+        let day = key("2026-04-09", "telegram")
+        await record(fixture.ledger, day, .failed, at: "2026-04-09T21:00:00Z")
+        await fixture.telegram.fail("2026-04-09", with: LedgerStubFailure())
+        await fixture.model.refresh()
+        await fixture.model.send(try XCTUnwrap(fixture.model.gaps.first))
+        let stale = try XCTUnwrap(fixture.model.gaps.first)
+        XCTAssertEqual(fixture.model.failedKey, day)
+        await fixture.model.send(stale)
+        XCTAssertNotNil(fixture.model.awaitingConfirmation)
+
+        await fixture.container.clearHistoryAndDayLedger()
+        await fixture.telegram.fail("2026-04-09", with: nil)
+        await fixture.model.refresh()
+
+        XCTAssertEqual(fixture.model.gaps, [])
+        XCTAssertNil(fixture.model.failedKey)
+        XCTAssertNil(fixture.model.awaitingConfirmation)
+        await fixture.model.sendAgain(stale)
+        let days = await fixture.telegram.deliveredDays()
+        XCTAssertEqual(days.count, 1)
+        XCTAssertEqual(fixture.model.gaps, [])
+    }
+
+    func test_resetThatCannotTouchTheFileNeverOffersTheOldDay() async throws {
+        let ledger = makeStore()
+        let day = key("2026-04-09", "telegram")
+        await record(ledger, day, .failed, at: "2026-04-09T21:00:00Z")
+        setLedgerWritable(false)
+        await record(ledger, day, .unknown, at: "2026-04-10T09:00:00Z")
+        await ledger.reset()
+        let blocked = await gaps(makeStore(), ["telegram"])
+        XCTAssertEqual(blocked, [])
+
+        setLedgerWritable(true)
+        let relaunched = makeStore()
+        let offered = await gaps(relaunched, ["telegram"])
+        XCTAssertEqual(offered, [])
+        let old = await relaunched.outcome(for: day)
+        XCTAssertNil(old)
+        await record(relaunched, day, .failed, at: "2026-04-10T10:00:00Z")
+        let later = await gaps(makeStore(), ["telegram"])
+        XCTAssertEqual(later.map(\.reason), [.failed])
+    }
+
+    func test_resetWithAnInaccessibleFolderNeverOffersTheOldDay() async throws {
+        let ledger = makeStore()
+        let day = key("2026-04-09", "telegram")
+        await record(ledger, day, .failed, at: "2026-04-09T21:00:00Z")
+        setLedgerWritable(false)
+        await record(ledger, day, .unknown, at: "2026-04-10T09:00:00Z")
+        setLedgerPermissions(0o000)
+        await ledger.reset()
+        XCTAssertTrue(markerDefaults.bool(forKey: DayLedgerStore.ignoreFileKey))
+
+        setLedgerWritable(true)
+        let relaunched = makeStore()
+        let offered = await gaps(relaunched, ["telegram"])
+        XCTAssertEqual(offered, [])
+        let old = await relaunched.outcome(for: day)
+        XCTAssertNil(old)
+        XCTAssertFalse(markerDefaults.bool(forKey: DayLedgerStore.ignoreFileKey))
+        let next = await makeStore().outcome(for: day)
+        XCTAssertNil(next)
+    }
+
+    func test_recoveryWithAnInaccessibleFolderKeepsTheOtherDays() async throws {
+        clock.now = iso("2026-04-09T21:00:00Z")
+        let wednesday = key("2026-04-08", "telegram")
+        let thursday = key("2026-04-09", "telegram")
+        let ledger = makeStore()
+        await record(ledger, key("2026-04-07", "telegram"), .confirmed(partial: true), at: "2026-04-07T21:00:00Z")
+        await record(ledger, thursday, .unknown, at: "2026-04-09T20:00:00Z")
+        setLedgerWritable(false)
+        await record(ledger, wednesday, .unknown, at: "2026-04-09T20:30:00Z")
+
+        setLedgerPermissions(0o000)
+        let relaunched = makeStore()
+        let hidden = await gaps(relaunched, ["telegram"])
+        XCTAssertEqual(hidden, [])
+        XCTAssertNotNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+
+        setLedgerWritable(true)
+        let offered = await gaps(relaunched, ["telegram"])
+        XCTAssertEqual(offered, [DayLedgerGap(key: wednesday, reason: .unknown)])
+        XCTAssertNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+        let next = makeStore()
+        let first = await next.outcome(for: wednesday)
+        let second = await next.outcome(for: thursday)
+        XCTAssertEqual(first, .unknown)
+        XCTAssertEqual(second, .unknown)
+
+        await record(next, wednesday, .confirmed(partial: false), at: "2026-04-09T22:00:00Z")
+        clock.now = iso("2026-04-10T08:00:00Z")
+        let friday = await gaps(next, ["telegram"])
+        XCTAssertEqual(friday, [DayLedgerGap(key: thursday, reason: .unknown)])
+    }
+
+    func test_noConsentSheetAfterAnInterruptedRunWhenEveryCategoryIsOff() async throws {
+        let fixture = await makeSendFixture()
+        let preferences = fixture.container.preferences
+        fixture.hooks.onFetch = { preferences.enabledCategoryIds = [] }
+        await fixture.viewModel.runExport(sinkOverride: ["telegram"], modeOverride: .lastDayOnly)
+        XCTAssertNil(fixture.viewModel.pendingConsentScope)
+
+        preferences.enabledCategoryIds = ["steps"]
+        let scope = await fixture.container.currentConsentScope(for: .telegram)
+        fixture.container.consentStore.accept(try XCTUnwrap(scope))
+        fixture.hooks.onFetch = { preferences.enabledCategoryIds = ["steps", "sleep"] }
+        await fixture.viewModel.runExport(sinkOverride: ["telegram"], modeOverride: .lastDayOnly)
+        XCTAssertEqual(fixture.log.requests.count, 2)
+        XCTAssertEqual(fixture.viewModel.pendingConsentScope?.enabledCategoryIds.count, 2)
+        preferences.enabledCategoryIds = []
+        await fixture.viewModel.allowPendingConsent()
+        XCTAssertNil(fixture.viewModel.pendingConsentScope)
+        let days = await fixture.telegram.deliveredDays()
+        XCTAssertEqual(days, [])
+    }
+
+    func test_gapSendThatMeetsAResetSendsAndRecordsNothing() async throws {
+        for authorized in [false, true] {
+            let ledger = makeStore()
+            await ledger.reset()
+            let day = key("2026-04-09", "telegram")
+            await record(ledger, day, .unknown, at: "2026-04-09T21:00:00Z")
+            let sink = LedgerSink("telegram")
+            let barrier = LedgerBarrier()
+            let orchestrator = makeOrchestrator([sink], ledger: ledger, consent: { _, _ in
+                await barrier.pass() ? authorized : true
+            })
+            var gapRequest = request(try XCTUnwrap(day.exportMode(in: utc)), ["telegram"])
+            gapRequest.gap = DayGapSend(key: day, acknowledgedUnknown: true, generation: await ledger.generation)
+            let sent = gapRequest
+            let run = Task {
+                await orchestrator.runResult(sent) { if case .delivering = $0 { await barrier.arm() } }
+            }
+            await barrier.waitUntilReached()
+            await ledger.reset()
+            await barrier.open()
+            let result = await run.value
+
+            XCTAssertEqual(result.status, .failed)
+            let days = await sink.deliveredDays()
+            XCTAssertEqual(days, [], "\(authorized)")
+            let outcome = await ledger.outcome(for: day)
+            XCTAssertNil(outcome, "\(authorized)")
+            let offered = await gaps(ledger, ["telegram"])
+            XCTAssertEqual(offered, [])
+        }
+    }
+
+    func test_resultFromBeforeAResetDoesNotSettleALaterRun() async {
+        let ledger = makeStore()
+        let day = key("2026-04-09", "telegram")
+        let before = await ledger.generation
+        await ledger.begin(day, generation: before)
+        await ledger.reset()
+        let after = await ledger.generation
+        await ledger.begin(day, generation: after)
+        await ledger.settle(day, generation: before, outcome: .confirmed(partial: false))
+        let ignored = await ledger.outcome(for: day)
+        XCTAssertNil(ignored)
+        await ledger.settle(day, generation: after, outcome: .failed)
+        let recorded = await ledger.outcome(for: day)
+        XCTAssertEqual(recorded, .failed)
+    }
+
+    func test_exportThatOutlivesAResetFinishesAndRecordsNothing() async throws {
+        let ledger = makeStore()
+        let day = key("2026-04-09", "telegram")
+        let sink = LedgerSink("telegram")
+        let barrier = LedgerBarrier()
+        let orchestrator = makeOrchestrator([sink], ledger: ledger, consent: { _, _ in
+            _ = await barrier.pass()
+            return true
+        })
+        let run = Task {
+            await orchestrator.runResult(self.request(.lastDayOnly, ["telegram"])) {
+                if case .delivering = $0 { await barrier.arm() }
+            }
+        }
+        await barrier.waitUntilReached()
+        await ledger.reset()
+        await barrier.open()
+        let result = await run.value
+        XCTAssertEqual(result.status, .success)
+        let days = await sink.deliveredDays()
+        XCTAssertEqual(days, ["2026-04-09"])
+        let outcome = await ledger.outcome(for: day)
+        XCTAssertNil(outcome)
+        XCTAssertNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+    }
+
+    func test_oldRowTappedWhileRowsReloadAfterAResetDoesNothing() async throws {
+        for dismisses in [false, true] {
+            let fixture = await makeSendFixture()
+            let day = key("2026-04-09", "telegram")
+            await fixture.ledger.reset()
+            await record(fixture.ledger, day, .failed, at: "2026-04-09T21:00:00Z")
+            await fixture.model.refresh()
+            let row = try XCTUnwrap(fixture.model.gaps.first)
+            await fixture.container.clearHistoryAndDayLedger()
+            let barrier = LedgerBarrier()
+            await barrier.arm()
+            fixture.hooks.onLoad = { _ = await barrier.pass() }
+            let refresh = Task { await fixture.model.refresh() }
+            await barrier.waitUntilReached()
+            XCTAssertEqual(fixture.model.gaps, [])
+
+            if dismisses {
+                await fixture.model.dismiss(row)
+            } else {
+                await fixture.model.send(row)
+            }
+            await barrier.open()
+            await refresh.value
+
+            let days = await fixture.telegram.deliveredDays()
+            XCTAssertEqual(days, [])
+            XCTAssertEqual(fixture.model.gaps, [])
+            XCTAssertEqual(fixture.model.notSentKey, dismisses ? nil : day)
+            await record(fixture.ledger, day, .failed, at: "2026-04-10T10:00:00Z")
+            await fixture.model.refresh()
+            XCTAssertEqual(fixture.model.gaps.map(\.key), [day], "\(dismisses)")
+        }
+    }
+
+    func test_duplicateQuestionSurvivesMidnightAndSendsTheAskedDay() async throws {
+        for turnsUnknownLater in [false, true] {
+            let fixture = await makeSendFixture()
+            let cursor = iso("2026-04-07T00:00:00Z")
+            try history.setCursor(cursor)
+            clock.now = iso("2026-04-10T23:55:00Z")
+            await fixture.ledger.reset()
+            let day = key("2026-04-09", "telegram")
+            await record(fixture.ledger, day, turnsUnknownLater ? .failed : .unknown, at: "2026-04-09T21:00:00Z")
+            await fixture.model.refresh()
+            let row = try XCTUnwrap(fixture.model.gaps.first)
+            if turnsUnknownLater {
+                await record(fixture.ledger, day, .unknown, at: "2026-04-10T23:56:00Z")
+                clock.now = iso("2026-04-11T00:05:00Z")
+            }
+            await fixture.model.send(row)
+            clock.now = iso("2026-04-11T00:05:00Z")
+            await fixture.model.refresh()
+            XCTAssertEqual(fixture.model.gaps.filter { $0.key == day }, [])
+            let question = try XCTUnwrap(fixture.model.awaitingConfirmation)
+
+            await fixture.model.sendAgain(question)
+
+            let days = await fixture.telegram.deliveredDays()
+            let others = await fixture.github.deliveredDays()
+            XCTAssertEqual(days, ["2026-04-09"], "\(turnsUnknownLater)")
+            XCTAssertEqual(others, [])
+            XCTAssertEqual(try history.cursor(), cursor)
+            let outcome = await fixture.ledger.outcome(for: day)
+            XCTAssertEqual(outcome, .confirmed(partial: false))
+        }
+    }
+
+    func test_consentSheetAfterAnInterruptedRunUsesTheCurrentCategories() async throws {
+        let fixture = await makeSendFixture()
+        let container = fixture.container
+        fixture.hooks.onFetch = { container.preferences.enabledCategoryIds = ["steps", "sleep"] }
+        await fixture.viewModel.runExport(sinkOverride: ["telegram"], modeOverride: .lastDayOnly)
+        let first = try XCTUnwrap(fixture.viewModel.pendingConsentScope)
+        XCTAssertEqual(Set(first.enabledCategoryIds), ["steps", "sleep"])
+        XCTAssertEqual(first.destination, telegram)
+
+        container.preferences.enabledCategoryIds = ["steps", "workouts"]
+        await fixture.viewModel.allowPendingConsent()
+        let second = try XCTUnwrap(fixture.viewModel.pendingConsentScope)
+        XCTAssertEqual(Set(second.enabledCategoryIds), ["steps", "workouts"])
+        XCTAssertFalse(container.consentStore.hasCurrentConsent(for: first))
+
+        await fixture.viewModel.allowPendingConsent()
+        XCTAssertNil(fixture.viewModel.pendingConsentScope)
+        XCTAssertTrue(container.consentStore.hasCurrentConsent(for: second))
+        XCTAssertEqual(fixture.log.requests.count, 1)
+        let days = await fixture.telegram.deliveredDays()
+        XCTAssertEqual(days, [])
+    }
+
+    func test_recoveredMarkerIsSavedByTheNextQueryAndExpires() async throws {
+        let ledger = makeStore()
+        let day = key("2026-04-09", "telegram")
+        await record(ledger, key("2026-04-08", "telegram"), .confirmed(partial: true), at: "2026-04-08T21:00:00Z")
+        setLedgerWritable(false)
+        await record(ledger, day, .unknown, at: "2026-04-10T10:00:00Z")
+        XCTAssertNotNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+
+        let blocked = makeStore()
+        let hidden = await gaps(blocked, ["telegram"])
+        XCTAssertEqual(hidden, [])
+        let single = await blocked.gap(for: day)
+        XCTAssertNil(single)
+        XCTAssertNotNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+
+        setLedgerWritable(true)
+        let offered = await gaps(makeStore(), ["telegram"])
+        XCTAssertEqual(offered.map(\.reason), [.unknown])
+        XCTAssertNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+        let saved = await gaps(makeStore(), ["telegram"])
+        XCTAssertEqual(saved.map(\.reason), [.unknown])
+
+        setLedgerWritable(false)
+        let writer = makeStore()
+        await record(writer, day, .unknown, at: "2026-04-10T11:00:00Z")
+        XCTAssertNotNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+        clock.now = iso("2026-07-01T12:00:00Z")
+        _ = await gaps(makeStore(), ["telegram"])
+        XCTAssertNil(markerDefaults.data(forKey: DayLedgerStore.unsavedKey))
+    }
+
     func test_rowTextNamesTheStateAndTheRepeat() {
         let telegramGap = DayLedgerGap(key: key("2026-04-09", "telegram"), reason: .unknown)
         let githubGap = DayLedgerGap(key: key("2026-04-09", "github"), reason: .failed)
         XCTAssertEqual(DayGapCard.title(for: githubGap, yesterday: "2026-04-09"), "Yesterday · GitHub · not confirmed")
         XCTAssertEqual(DayGapCard.title(for: githubGap, yesterday: "2026-04-10"), "2026-04-09 · GitHub · not confirmed")
         XCTAssertEqual(DayGapCard.detail(for: githubGap), "2026-04-09 · last export failed")
+        XCTAssertEqual(
+            DayGapCard.detail(for: DayLedgerGap(key: telegramGap.key, reason: .notRecorded)),
+            "2026-04-09 · no delivery recorded"
+        )
         XCTAssertEqual(DayGapCard.detail(for: telegramGap), "2026-04-09 · may have arrived")
         XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: true).contains("message and ZIP, so"))
         XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: true).contains("twice"))
@@ -795,6 +1373,7 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: false).contains("twice"))
         XCTAssertFalse(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: false).contains("ZIP"))
         XCTAssertTrue(DayGapCard.confirmationMessage(for: githubGap, attachesZIP: true).contains("one more commit"))
+        XCTAssertEqual(DayGapCard.notSentTitle(for: telegramGap.key), "2026-04-09 · Telegram · not sent")
     }
 
     func test_homeRowRendersForFailedUnknownAndNone() throws {
@@ -803,8 +1382,9 @@ final class DayLedgerTests: XCTestCase {
         let unknown = DayLedgerGap(key: key(yesterday, "telegram"), reason: .unknown)
         for (sizeName, size) in [("standard", DynamicTypeSize.large), ("accessibility", .accessibility3)] {
             var heights: [CGFloat] = []
-            for (name, gaps) in [("none", []), ("failed", [failed]), ("unknown", [unknown])] {
-                let card = DayGapCard(gaps: gaps, failedKey: unknown.key, yesterday: yesterday)
+            for (name, gaps) in [("none", []), ("failed", [failed]), ("unknown", [unknown]), ("notsent", [])] {
+                let notSent = name == "notsent" ? unknown.key : nil
+                let card = DayGapCard(gaps: gaps, failedKey: unknown.key, notSentKey: notSent, yesterday: yesterday)
                     .environment(\.dynamicTypeSize, size)
                 let fitted = UIHostingController(rootView: card).sizeThatFits(in: CGSize(width: 335, height: CGFloat.greatestFiniteMagnitude))
                 XCTAssertLessThanOrEqual(fitted.width, 335, "\(name) \(sizeName)")
@@ -821,6 +1401,7 @@ final class DayLedgerTests: XCTestCase {
                 )
                 home.dayGaps = gaps
                 home.failedDayGap = unknown.key
+                home.notSentDayGap = notSent
                 let host = UIHostingController(rootView: home.environment(\.dynamicTypeSize, size))
                 let frame = CGRect(x: 0, y: 0, width: 375, height: 812)
                 let window = UIWindow(frame: frame)
@@ -837,6 +1418,7 @@ final class DayLedgerTests: XCTestCase {
                 add(attachment)
                 window.isHidden = true
             }
+            XCTAssertGreaterThan(heights[3], 60)
             XCTAssertEqual(heights[0], 0)
             XCTAssertGreaterThan(heights[1], 60)
             XCTAssertGreaterThan(heights[2], heights[1])
