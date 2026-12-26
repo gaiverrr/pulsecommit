@@ -99,6 +99,7 @@ final class HomeViewModel {
     private let clock: @MainActor () -> Date
     private let calendar: Calendar
     private var pending: RunSelection?
+    private var interruptedSinkIds: Set<String> = []
     private var isRunInProgress = false
     var gapSendFinished: (@MainActor (DayGapSend, DayGapSendEnd) async -> Void)?
     var consentRestored: (@MainActor () async -> Void)?
@@ -286,11 +287,10 @@ final class HomeViewModel {
             } else if let coverageError = result.coverageError {
                 phase = .error(reason: coverageError.userMessage, entryId: result.entryId)
             } else if recentHistoryProvider().first?.errorKind == HistoryErrorKind.consentRequired,
-               let first = await consentPreflight(request).first {
+               let current = await currentMissingScope(for: request.enabledSinkIds) {
                 phase = .idle
-                if selection.gap.map({ isBound(first, to: $0) }) ?? true {
-                    pendingConsentScope = first
-                }
+                interruptedSinkIds = request.enabledSinkIds
+                pendingConsentScope = current
             } else {
                 phase = .error(reason: "export failed", entryId: result.entryId)
             }
@@ -310,12 +310,23 @@ final class HomeViewModel {
         let selection = pending
         pending = nil
         pendingConsentScope = nil
-        _ = await acceptConsent(scope)
+        let accepted = await acceptConsent(scope)
         if let selection {
             await run(selection)
-        } else {
-            await consentRestored?()
+            return
         }
+        if !accepted, let current = await currentMissingScope(for: interruptedSinkIds), phase != .running {
+            pendingConsentScope = current
+        }
+        await consentRestored?()
+    }
+
+    private func currentMissingScope(for sinkIDs: Set<String>) async -> HealthExportConsentScope? {
+        await consentPreflight(ExportRequest(
+            mode: .lastDayOnly,
+            enabledCategoryIds: enabledCategoryIdsProvider(),
+            enabledSinkIds: sinkIDs
+        )).first
     }
 
     func declinePendingConsent() {

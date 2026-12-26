@@ -87,12 +87,14 @@ struct HomeContainerView: View {
                     shareDay: container.shareDay,
                     dayGaps: dayGapModel?.gaps ?? [],
                     failedDayGap: dayGapModel?.failedKey,
+                    notSentDayGap: dayGapModel?.notSentKey,
                     onSendDayGap: { gap in
                         Task { await dayGapModel?.send(gap) }
                     },
                     onDismissDayGap: { gap in
                         Task { await dayGapModel?.dismiss(gap) }
-                    }
+                    },
+                    onDismissNotSentDayGap: { dayGapModel?.dismissNotSent() }
                 )
                 .alert(
                     DayGapCard.confirmationTitle,

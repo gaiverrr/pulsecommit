@@ -19,15 +19,16 @@ extension AppContainer {
     }
 
     func dayGaps(
-        retaining retained: DayLedgerKey? = nil,
+        retaining retained: DayLedgerGap? = nil,
         now: Date = Date(),
         timezone: TimeZone = .current
     ) async -> [DayLedgerGap] {
         let addresses = await currentDayLedgerAddresses()
         let gaps = await dayLedger.gaps(for: addresses, now: now, timezone: timezone)
-        guard let retained, addresses.contains(retained.address),
-              !gaps.contains(where: { $0.key == retained }),
-              let gap = await dayLedger.gap(for: retained) else { return gaps }
+        guard let retained, addresses.contains(retained.key.address),
+              !gaps.contains(where: { $0.key == retained.key }),
+              let gap = await dayLedger.gap(for: retained.key),
+              gap.generation == retained.generation else { return gaps }
         return [gap] + gaps
     }
 

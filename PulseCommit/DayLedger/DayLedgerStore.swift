@@ -5,6 +5,7 @@ actor DayLedgerStore {
     static let retentionDays = 60
     static let trackingDays = 7
     static let unsavedKey = "day_ledger.unsaved"
+    static let ignoreFileKey = "day_ledger.ignore_file"
 
     private enum State: String, Codable {
         case sending
@@ -51,7 +52,7 @@ actor DayLedgerStore {
     private var active: Set<DayLedgerKey> = []
     private var loaded = false
     private var corrupt = false
-    private var writeFailed = false
+    private var needsSave = false
 
     init(
         url: URL?,
@@ -76,8 +77,9 @@ actor DayLedgerStore {
     }
 
     @discardableResult
-    func begin(_ key: DayLedgerKey, requiresMarker: Bool = false) -> Bool {
-        guard key.day >= cutoff else { return false }
+    func begin(_ key: DayLedgerKey, generation: UInt64, requiresMarker: Bool = false) -> DayLedgerBegin {
+        guard generation == self.generation else { return .stale }
+        guard key.day >= cutoff else { return .notSaved }
         let isLoaded = loadIfNeeded()
         let previous = entries[key]
         if isLoaded, previous?.rank ?? 0 <= 1 {
@@ -85,7 +87,7 @@ actor DayLedgerStore {
         }
         if isLoaded, persist() {
             active.insert(key)
-            return true
+            return .saved
         }
         if requiresMarker {
             entries[key] = previous
@@ -93,17 +95,17 @@ actor DayLedgerStore {
             active.insert(key)
             if !corrupt { unsaved.insert(key) }
         }
-        return false
+        return .notSaved
     }
 
-    func refuse(_ key: DayLedgerKey) {
-        guard loadIfNeeded(), key.day >= cutoff, entries[key] == nil, !active.contains(key) else { return }
+    func refuse(_ key: DayLedgerKey, generation: UInt64) {
+        guard generation == self.generation, loadIfNeeded(), key.day >= cutoff, entries[key] == nil, !active.contains(key) else { return }
         entries[key] = Entry(state: .failed, partial: false)
         persist()
     }
 
-    func settle(_ key: DayLedgerKey, outcome: DayLedgerOutcome) {
-        guard active.remove(key) != nil, loadIfNeeded(), key.day >= cutoff else { return }
+    func settle(_ key: DayLedgerKey, generation: UInt64, outcome: DayLedgerOutcome) {
+        guard generation == self.generation, active.remove(key) != nil, loadIfNeeded(), key.day >= cutoff else { return }
         let existing = entries[key]
         let entry: Entry
         switch outcome {
@@ -152,30 +154,35 @@ actor DayLedgerStore {
         guard isAvailable(), !active.contains(key), !dismissed.contains(key) else { return nil }
         switch outcome(for: key) {
         case .confirmed: return nil
-        case .failed: return DayLedgerGap(key: key, reason: .failed)
-        case .unknown: return DayLedgerGap(key: key, reason: .unknown)
-        case nil: return DayLedgerGap(key: key, reason: .notRecorded)
+        case .failed: return DayLedgerGap(key: key, reason: .failed, generation: generation)
+        case .unknown: return DayLedgerGap(key: key, reason: .unknown, generation: generation)
+        case nil: return DayLedgerGap(key: key, reason: .notRecorded, generation: generation)
         }
     }
 
-    func dismiss(_ key: DayLedgerKey) {
-        guard loadIfNeeded() else { return }
-        dismissed.insert(key)
+    func dismiss(_ gap: DayLedgerGap) {
+        guard gap.generation == generation, loadIfNeeded() else { return }
+        dismissed.insert(gap.key)
         persist()
     }
 
     func reset() {
         generation &+= 1
+        ignoresFile = true
         unsaved = []
         entries = [:]
         dismissed = []
         active = []
         loaded = true
         corrupt = false
-        writeFailed = false
-        guard let url, fileManager.fileExists(atPath: url.path) else { return }
+        needsSave = false
+        guard let url, fileManager.fileExists(atPath: url.path) else {
+            ignoresFile = false
+            return
+        }
         do {
             try fileManager.removeItem(at: url)
+            ignoresFile = false
         } catch {
             persist()
         }
@@ -196,14 +203,31 @@ actor DayLedgerStore {
         }
     }
 
-    private func isAvailable() -> Bool {
-        loadIfNeeded() && (!writeFailed || persist())
+    private var ignoresFile: Bool {
+        get { defaults?.bool(forKey: Self.ignoreFileKey) ?? false }
+        set {
+            if newValue {
+                defaults?.set(true, forKey: Self.ignoreFileKey)
+            } else {
+                defaults?.removeObject(forKey: Self.ignoreFileKey)
+            }
+        }
     }
 
-    private func distrustUnsaved() {
-        for key in unsaved where entries[key]?.rank ?? 0 <= 1 {
+    private func isAvailable() -> Bool {
+        loadIfNeeded() && (!needsSave || persist())
+    }
+
+    private func recoverUnsaved() {
+        let marked = unsaved
+        guard !marked.isEmpty else { return }
+        let oldest = cutoff
+        let recent = marked.filter { $0.day >= oldest }
+        if recent.count != marked.count { unsaved = recent }
+        for key in recent where entries[key]?.rank ?? 0 <= 1 {
             entries[key] = Entry(state: .unknown, partial: false)
         }
+        needsSave = needsSave || !recent.isEmpty
     }
 
     private var cutoff: String {
@@ -213,8 +237,10 @@ actor DayLedgerStore {
     private func loadIfNeeded() -> Bool {
         if corrupt { return false }
         if loaded { return true }
-        guard let url, fileManager.fileExists(atPath: url.path) else {
-            distrustUnsaved()
+        let ignoresFile = ignoresFile
+        guard let url, !ignoresFile, fileManager.fileExists(atPath: url.path) else {
+            needsSave = needsSave || ignoresFile
+            recoverUnsaved()
             loaded = true
             return true
         }
@@ -234,7 +260,7 @@ actor DayLedgerStore {
             uniquingKeysWith: { $0.rank >= $1.rank ? $0 : $1 }
         )
         dismissed = Set(envelope.dismissed)
-        distrustUnsaved()
+        recoverUnsaved()
         loaded = true
         return true
     }
@@ -267,11 +293,12 @@ actor DayLedgerStore {
                 .write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             var file = url
             try file.setResourceValues(values)
-            writeFailed = false
+            needsSave = false
+            if ignoresFile { ignoresFile = false }
             if !unsaved.isEmpty { unsaved = [] }
         } catch {
-            writeFailed = true
+            needsSave = true
         }
-        return !writeFailed
+        return !needsSave
     }
 }

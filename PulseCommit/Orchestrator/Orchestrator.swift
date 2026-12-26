@@ -142,7 +142,9 @@ actor Orchestrator {
             )
             return RunResult(status: appended.status, entryId: appended.entryId)
         }
-        if let gap = request.gap, let abort = await gapAbort(gap, request: request) {
+        let ledgerGeneration = await dayLedger?.generation ?? 0
+        if let gap = request.gap,
+           let abort = await gapAbort(gap, request: request, ledgerGeneration: ledgerGeneration) {
             await runGate.end()
             return RunResult(status: .failed, gapAbort: abort)
         }
@@ -150,6 +152,7 @@ actor Orchestrator {
         lastRecordedEntryId = nil
         let status = await execute(
             request,
+            ledgerGeneration: ledgerGeneration,
             progress: progress,
             onCoverageFailure: { coverageError = $0 }
         )
@@ -158,19 +161,25 @@ actor Orchestrator {
         return RunResult(status: status, coverageError: coverageError, entryId: entryId)
     }
 
-    private func gapAbort(_ gap: DayGapSend, request: ExportRequest) async -> DayGapAbort? {
+    private func gapAbort(
+        _ gap: DayGapSend,
+        request: ExportRequest,
+        ledgerGeneration: UInt64
+    ) async -> DayGapAbort? {
         let address = gap.key.address
         guard request.enabledSinkIds == [address.sinkID],
               request.mode == gap.key.exportMode(in: windowResolver.timezone),
               let requirement = consentRequirements[address.sinkID],
               DayLedgerAddress(sinkID: address.sinkID, destination: requirement.destination) == address,
-              await dayLedger?.generation == gap.generation,
-              let current = await dayLedger?.gap(for: gap.key) else { return .superseded }
+              ledgerGeneration == gap.generation,
+              let current = await dayLedger?.gap(for: gap.key),
+              current.generation == gap.generation else { return .superseded }
         return current.reason == .unknown && !gap.acknowledgedUnknown ? .needsAcknowledgement : nil
     }
 
     private func execute(
         _ request: ExportRequest,
+        ledgerGeneration: UInt64,
         progress: RunProgressHandler?,
         onCoverageFailure: (HealthHistoryCoverageError) -> Void
     ) async -> HistoryEntry.Status {
@@ -446,6 +455,7 @@ actor Orchestrator {
                             to: sink,
                             enabledCategoryIds: request.enabledCategoryIds,
                             requiresMarker: request.gap != nil,
+                            ledgerGeneration: ledgerGeneration,
                             onAttempt: onAttempt
                         )
                         return (sinkID, attempted, result)
@@ -600,6 +610,7 @@ actor Orchestrator {
         to sink: any Sink,
         enabledCategoryIds: Set<String>,
         requiresMarker: Bool,
+        ledgerGeneration: UInt64,
         onAttempt: AttemptHandler?
     ) async -> (attempted: Bool, result: Result<SinkResult, any Error>) {
         guard let requirement = consentRequirements[sink.id] else {
@@ -610,25 +621,25 @@ actor Orchestrator {
             address: DayLedgerAddress(sinkID: sink.id, destination: requirement.destination)
         )
         guard await consentVerifier(requirement, enabledCategoryIds) else {
-            await dayLedger?.refuse(key)
+            await dayLedger?.refuse(key, generation: ledgerGeneration)
             return (false, .failure(HealthExportAuthorizationError.consentRequired))
         }
         let counter = requestCounters[sink.id]
         let sentBefore = counter?.count ?? 0
-        let markerSaved = await dayLedger?.begin(key, requiresMarker: requiresMarker) ?? false
-        if requiresMarker, !markerSaved {
-            return (false, .failure(DayLedgerMarkerError()))
+        let marker = await dayLedger?.begin(key, generation: ledgerGeneration, requiresMarker: requiresMarker)
+        if requiresMarker, marker != .saved {
+            return (false, .failure(DayLedgerMarkerError(isStale: marker == .stale)))
         }
         do {
             let result = try await sink.deliver(snapshot: day.snapshot, files: day.files, onAttempt: onAttempt)
-            await dayLedger?.settle(key, outcome: .confirmed(partial: partial))
+            await dayLedger?.settle(key, generation: ledgerGeneration, outcome: .confirmed(partial: partial))
             return (true, .success(result))
         } catch {
             let outcome = DeliveryOutcomeClassifier.outcome(
                 of: error,
                 requestsSent: counter.map { $0.count - sentBefore }
             )
-            await dayLedger?.settle(key, outcome: outcome)
+            await dayLedger?.settle(key, generation: ledgerGeneration, outcome: outcome)
             return (true, .failure(error))
         }
     }
