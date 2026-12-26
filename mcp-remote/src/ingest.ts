@@ -3,9 +3,10 @@ import { readRequestLimited } from './body.js';
 import { equalConstantTime } from './crypto.js';
 import { type Env, stateStub } from './env.js';
 import { WORKOUT_KEY_PATTERN } from './events/catalog.js';
-import { warmConfig } from './mcp.js';
+import { ConfigurationError, sourceConfig, warmConfig } from './mcp.js';
 
 export const MAX_INGEST_BYTES = 1024 * 1024;
+export const RECEIVER = 'pulsecommit-relay';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KEY = /^[\x21-\x7e]{1,200}$/;
 const WORKOUT_KEY = new RegExp(WORKOUT_KEY_PATTERN);
@@ -39,6 +40,15 @@ function summaryText(summary: unknown): string | undefined {
   return JSON.stringify(summary);
 }
 
+function historySource(env: Env): 'demo' | 'github' | undefined {
+  try {
+    return sourceConfig(env).demo ? 'demo' : 'github';
+  } catch (error) {
+    if (error instanceof ConfigurationError) return undefined;
+    throw error;
+  }
+}
+
 export async function handleIngest(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'POST') return reply(405, { error: 'method_not_allowed' });
   const expected = env.INGEST_TOKEN?.trim();
@@ -60,7 +70,10 @@ export async function handleIngest(request: Request, env: Env): Promise<Response
   if (typeof envelope !== 'object' || envelope === null || Array.isArray(envelope)) return reply(400, { error: 'invalid_envelope' });
   const { schema_version: version, event_type: type, date, idempotency_key: key } = envelope as Record<string, unknown>;
   if (typeof version !== 'string' || !SCHEMA_VERSION.test(version)) return reply(400, { error: 'unsupported_schema_version' });
-  if (type === 'test') return reply(200, { ok: true, test: true });
+  if (type === 'test') {
+    const subscriptions = await stateStub(env).subscriptionReport();
+    return reply(200, { ok: true, test: true, receiver: RECEIVER, subscriptions, history_source: historySource(env) });
+  }
   if (type !== 'daily_export' && type !== 'workout') return reply(200, { ok: true, ignored: true });
   if (typeof date !== 'string' || !DATE.test(date) || !isCalendarDate(date)) return reply(400, { error: 'invalid_date' });
   if (type === 'workout') {
