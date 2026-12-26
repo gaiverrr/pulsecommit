@@ -104,11 +104,40 @@ extension AppContainer {
         guard !preferences.webhookExportEnabledIsSet else { return }
         guard let stored = try? Optional(await loadWebhookSettings()) else { return }
         guard !preferences.webhookExportEnabledIsSet else { return }
-        guard stored != nil, let scope = await webhookConsentScope() else {
-            preferences.initializeWebhookExportEnabled(false)
-            return
-        }
-        preferences.initializeWebhookExportEnabled(consentStore.hasCurrentConsent(for: scope))
+        preferences.initializeWebhookExportEnabled(wasEnrolledBeforeUpdate(stored))
+    }
+
+    private func wasEnrolledBeforeUpdate(_ stored: WebhookSettingsDraft?) -> Bool {
+        guard let identity = stored?.consentIdentity,
+              let approved = consentStore.record(for: .webhook)?.scope else { return false }
+        return approved == HealthExportConsentScope(
+            destination: HealthExportDestinationIdentity(webhook: identity),
+            enabledCategoryIds: preferences.enabledCategoryIds,
+            disclosureVersion: approved.disclosureVersion
+        )
+    }
+
+    private func revokeWebhookPermissions() {
+        preferences.webhookExportEnabled = false
+        consentStore.forgetWebhookApproval()
+        disableAutomaticWorkoutWebhookDelivery()
+    }
+
+    func turnOffWebhookDailyExport() {
+        preferences.webhookExportEnabled = false
+        noteWebhookChanged()
+    }
+
+    func webhookReceivesWorkoutsOnly() async -> Bool {
+        await migrateWebhookEnrolmentIfNeeded()
+        guard preferences.webhookExportEnabledIsSet, !preferences.webhookExportEnabled else { return false }
+        return await currentAutomaticWorkoutWebhookTarget() != nil
+    }
+
+    func webhookDailyApprovalWasLost(categoryIDs: Set<String>) async -> Bool {
+        guard let target = await configuredWebhookTarget() else { return false }
+        return !consentStore.hasCurrentConsent(for: target.requirement.scope(for: categoryIDs))
+            && consentStore.webhookWasApproved(target.requirement.destination)
     }
 
     func webhookWritesSettled() async {
@@ -167,8 +196,7 @@ extension AppContainer {
         let newEndpoint = configuration.endpoint.absoluteString
         noteWebhookSettingsWritten()
         if previous?.consentIdentity != configuration.consentIdentity {
-            consentStore.invalidate(.webhook)
-            disableAutomaticWorkoutWebhookDelivery()
+            revokeWebhookPermissions()
         }
         let endpointChanges = previous?.endpoint != newEndpoint
         do {
@@ -204,9 +232,7 @@ extension AppContainer {
     private func removeWebhookSettings() async {
         defer { noteWebhookChanged() }
         noteWebhookSettingsWritten()
-        consentStore.invalidate(.webhook)
-        disableAutomaticWorkoutWebhookDelivery()
-        preferences.webhookExportEnabled = false
+        revokeWebhookPermissions()
         preferences.webhookPausedByInvalidEdit = false
         for key in WebhookSecretKeys.all {
             try? await secrets.set(nil, for: key)

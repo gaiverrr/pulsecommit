@@ -1,0 +1,343 @@
+import XCTest
+import HealthCore
+@testable import PulseCommit
+
+@MainActor
+final class WebhookPermissionSplitTests: XCTestCase {
+    private let enrolmentKey = PreferencesStore.Key.webhookExportEnabled
+
+    private func upgraded(receipt: String?, workouts: Bool = false, categories: Set<String>? = nil) async throws -> ScopeFixture {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: false, workouts: workouts)
+        if let categories { fixture.container.preferences.enabledCategoryIds = categories }
+        if let receipt { fixture.store(receipt, for: .webhook) }
+        fixture.defaults.removeObject(forKey: enrolmentKey)
+        return fixture
+    }
+
+    func test_legacyReceiptsKeepDailyEnrolledAndAskForReview() async throws {
+        for receipt in [LegacyReceipt.webhookV1, LegacyReceipt.webhookV2] {
+            let fixture = try await upgraded(receipt: receipt)
+            for _ in 0..<2 {
+                await fixture.container.migrateWebhookEnrolmentIfNeeded()
+                XCTAssertTrue(fixture.container.preferences.webhookExportEnabled)
+                let ready = await fixture.container.webhookExportIsReady()
+                XCTAssertFalse(ready)
+                let lost = await fixture.container.webhookDailyApprovalWasLost(categoryIDs: ["steps", "workouts"])
+                XCTAssertTrue(lost)
+                XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+                XCTAssertNil(fixture.workoutConsent.record())
+            }
+        }
+    }
+
+    func test_upgradeWithoutAMatchingReceiptStaysOff() async throws {
+        let otherAddress = LegacyReceipt.webhookV2.replacingOccurrences(of: "98f985", with: "000000")
+        let otherCategories = LegacyReceipt.webhookV2.replacingOccurrences(of: #""steps","#, with: "")
+        for receipt in [nil, otherAddress, otherCategories] {
+            let fixture = try await upgraded(receipt: receipt)
+            await fixture.container.migrateWebhookEnrolmentIfNeeded()
+            await fixture.container.migrateWebhookEnrolmentIfNeeded()
+            XCTAssertTrue(fixture.container.preferences.webhookExportEnabledIsSet)
+            XCTAssertFalse(fixture.container.preferences.webhookExportEnabled)
+            XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+        }
+    }
+
+    func test_explicitChoicesSurviveTheUpdate() async throws {
+        let enrolled = try ScopeFixture.make()
+        try await enrolled.configureWebhook(daily: false, workouts: false)
+        enrolled.container.preferences.webhookExportEnabled = true
+        await enrolled.container.migrateWebhookEnrolmentIfNeeded()
+        XCTAssertTrue(enrolled.container.preferences.webhookExportEnabled)
+
+        let off = try ScopeFixture.make()
+        try await off.configureWebhook(daily: false, workouts: false)
+        off.store(LegacyReceipt.webhookV2, for: .webhook)
+        await off.container.migrateWebhookEnrolmentIfNeeded()
+        XCTAssertFalse(off.container.preferences.webhookExportEnabled)
+    }
+
+    func test_migrationKeepsWorkoutConsentAndThePause() async throws {
+        let fixture = try await upgraded(receipt: LegacyReceipt.webhookV2, workouts: true)
+        let record = try XCTUnwrap(fixture.workoutConsent.record())
+        fixture.container.preferences.webhookPausedByInvalidEdit = true
+
+        await fixture.container.migrateWebhookEnrolmentIfNeeded()
+
+        XCTAssertTrue(fixture.container.preferences.webhookPausedByInvalidEdit)
+        let paused = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNil(paused)
+        XCTAssertEqual(fixture.workoutConsent.record(), record)
+        fixture.container.preferences.webhookPausedByInvalidEdit = false
+        let target = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertTrue(try XCTUnwrap(target).scopeID.hasSuffix(record.activationID.uuidString))
+        XCTAssertEqual(target?.activationDate, record.acceptedAt)
+    }
+
+    func test_unavailableKeychainDelaysTheMigrationAndEveryDelivery() async throws {
+        let fixture = try await upgraded(receipt: LegacyReceipt.webhookV2, workouts: true)
+        fixture.secrets.setLocked(true)
+
+        let lockedTarget = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNil(lockedTarget)
+        let lockedSinks = await IntentRunner.configuredSinkIds(fixture.container)
+        XCTAssertFalse(lockedSinks.contains("webhook"))
+        XCTAssertFalse(fixture.container.preferences.webhookExportEnabledIsSet)
+        XCTAssertNotNil(fixture.container.consentStore.record(for: .webhook))
+
+        fixture.secrets.setLocked(false)
+        let sinks = await IntentRunner.configuredSinkIds(fixture.container)
+        XCTAssertTrue(sinks.contains("webhook"))
+        let target = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNotNil(target)
+    }
+
+    func test_dailyApprovalNeverGrantsWorkouts() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: true, workouts: false)
+        XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+        XCTAssertNil(fixture.workoutConsent.record())
+        let target = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNil(target)
+    }
+
+    func test_dailyOffKeepsWorkoutsAndLeavesExports() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: true, workouts: true)
+        let record = try XCTUnwrap(fixture.workoutConsent.record())
+
+        fixture.container.turnOffWebhookDailyExport()
+
+        XCTAssertNil(fixture.container.consentStore.record(for: .webhook))
+        XCTAssertEqual(fixture.workoutConsent.record(), record)
+        let target = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNotNil(target)
+        let ids = await IntentRunner.configuredSinkIds(fixture.container)
+        XCTAssertFalse(ids.contains("webhook"))
+        let orchestrator = await fixture.container.orchestratorFactory()
+        let sink = await orchestrator.configuredSink("webhook")
+        XCTAssertNil(sink, "no daily summary may be sent under the workout permission")
+        let ledgerTarget = await fixture.container.configuredWebhookTarget()
+        XCTAssertNil(ledgerTarget)
+    }
+
+    func test_newAddressAndRemovalClearBothPermissionsAndTheHistory() async throws {
+        let replaced = try ScopeFixture.make()
+        try await replaced.configureWebhook(daily: true, workouts: true)
+        let oldDestination = try XCTUnwrap(replaced.container.consentStore.record(for: .webhook)).scope.destination
+        try await replaced.container.saveWebhookSettings(endpoint: "https://hooks.example.com/other", token: "token", tokenHeader: "Authorization")
+
+        let removed = try ScopeFixture.make()
+        try await removed.configureWebhook(daily: true, workouts: true)
+        await removed.container.clearWebhookSettings()
+
+        let reset = try ScopeFixture.make()
+        try await reset.configureWebhook(daily: true, workouts: true)
+        reset.container.preferences.reset()
+
+        for fixture in [replaced, removed, reset] {
+            XCTAssertFalse(fixture.container.preferences.webhookExportEnabled)
+            XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+            XCTAssertNil(fixture.container.consentStore.record(for: .webhook))
+            XCTAssertNil(fixture.workoutConsent.record())
+            XCTAssertFalse(fixture.container.consentStore.webhookWasApproved(oldDestination))
+        }
+    }
+
+    func test_historyOutlivesTheReceiptAndTokenRotationKeepsEverything() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: true, workouts: true)
+        try await fixture.container.saveWebhookSettings(endpoint: ScopeFixture.endpoint, token: "rotated", tokenHeader: "Authorization")
+        let ready = await fixture.container.webhookExportIsReady()
+        XCTAssertTrue(ready)
+        let target = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertEqual(target?.configuration.token, "rotated")
+
+        fixture.container.preferences.enabledCategoryIds = ["steps", "sleep", "workouts"]
+        XCTAssertNil(fixture.container.consentStore.record(for: .webhook))
+        let lost = await fixture.container.webhookDailyApprovalWasLost(categoryIDs: ["steps", "sleep", "workouts"])
+        XCTAssertTrue(lost)
+        let raw = fixture.defaults.string(forKey: HealthExportConsentStore.webhookApprovalHistoryKey)
+        XCTAssertFalse(try XCTUnwrap(raw).contains("hooks.example.com/pulse"))
+    }
+
+    private func intentFixture(_ deliveries: ScopeCounter) async throws -> ScopeFixture {
+        let github = HealthExportDestinationIdentity.github(owner: "octocat", repo: "health", branch: "main", subdir: "")
+        var snapshot = DailySnapshot(date: Date(), timezone: "UTC", generatedAt: Date(), deviceName: "Test", appVersion: "1.3.0")
+        snapshot.summaries["steps"] = SummaryFragment(metrics: ["count": .int(1)], unit: "count")
+        let day = SnapshotPipelineDay(snapshot: snapshot, files: [], samplesByCategory: [:])
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let fixture = try ScopeFixture.make(factory: { container in
+            let consentStore = container.consentStore
+            return Orchestrator(
+                windowResolver: ExportWindowResolver(timezone: utc),
+                pipeline: SnapshotPipeline(registry: container.registry, timezone: utc, deviceName: "Test", appVersion: "1.3.0"),
+                sinks: [ScopeRecordingSink(id: "github", delivered: deliveries.add)],
+                historyStore: container.history,
+                consentRequirements: ["github": ConsentRequirement(sinkID: "github", destination: github)],
+                consentVerifier: { consentStore.hasCurrentConsent(for: $0.scope(for: $1)) },
+                pipelineDaysOverride: { _, _, _, _ in [day] }
+            )
+        })
+        fixture.container.preferences.enabledCategoryIds = ["steps", "workouts"]
+        fixture.container.preferences.githubOwner = "octocat"
+        fixture.container.preferences.githubRepo = "health"
+        fixture.container.preferences.githubBranch = "main"
+        try await KeychainTokenVault(secrets: fixture.secrets).save(StoredTokens(
+            accessToken: "gho_test", refreshToken: nil,
+            accessExpiresAt: Date().addingTimeInterval(3600), refreshExpiresAt: Date().addingTimeInterval(3600)
+        ))
+        return fixture
+    }
+
+    private func approveGitHub(_ fixture: ScopeFixture) async throws {
+        let scope = await fixture.container.currentConsentScope(for: .github)
+        fixture.container.consentStore.accept(try XCTUnwrap(scope))
+    }
+
+    private func runAll(_ fixture: ScopeFixture, _ option: DestinationOption = .allEnabled) async throws {
+        _ = try await IntentRunner.run(
+            mode: .lastDayOnly, sinkFilter: option.sinkIds,
+            consentedOnly: option == .allEnabled, container: fixture.container
+        )
+    }
+
+    private func assertSkippedWebhook(_ fixture: ScopeFixture, line: UInt = #line) async {
+        do {
+            try await runAll(fixture)
+            XCTFail("expected webhookSkippedNeedsConsent", line: line)
+        } catch IntentError.webhookSkippedNeedsConsent {
+        } catch {
+            XCTFail("unexpected \(error)", line: line)
+        }
+    }
+
+    func test_allConfiguredDeliversOnceThenReportsAnApprovalLostToACategoryChange() async throws {
+        let deliveries = ScopeCounter()
+        let fixture = try await intentFixture(deliveries)
+        try await fixture.configureWebhook(daily: true, workouts: false)
+        fixture.container.preferences.enabledCategoryIds = ["steps", "sleep", "workouts"]
+        try await approveGitHub(fixture)
+        await assertSkippedWebhook(fixture)
+        XCTAssertEqual(deliveries.value, 1)
+    }
+
+    func test_allConfiguredReportsAnApprovalLostToSwitchingOffAndOn() async throws {
+        let deliveries = ScopeCounter()
+        let fixture = try await intentFixture(deliveries)
+        try await fixture.configureWebhook(daily: true, workouts: false)
+        try await approveGitHub(fixture)
+        fixture.container.preferences.webhookExportEnabled = false
+        fixture.container.preferences.webhookExportEnabled = true
+        await assertSkippedWebhook(fixture)
+        XCTAssertEqual(deliveries.value, 1)
+    }
+
+    func test_allConfiguredIsSilentForDailyOffWithWorkoutsOnAndForNeverApproved() async throws {
+        let deliveries = ScopeCounter()
+        let workoutsOnly = try await intentFixture(deliveries)
+        try await workoutsOnly.configureWebhook(daily: true, workouts: true)
+        workoutsOnly.container.turnOffWebhookDailyExport()
+        try await approveGitHub(workoutsOnly)
+        try await runAll(workoutsOnly)
+
+        let neverApproved = try await intentFixture(deliveries)
+        try await neverApproved.configureWebhook(daily: false, workouts: false)
+        neverApproved.container.preferences.webhookExportEnabled = true
+        try await approveGitHub(neverApproved)
+        try await runAll(neverApproved)
+        XCTAssertEqual(deliveries.value, 2)
+    }
+
+    func test_allConfiguredWithNothingApprovedAsksBeforeDelivery() async throws {
+        let deliveries = ScopeCounter()
+        let fixture = try await intentFixture(deliveries)
+        try await fixture.configureWebhook(daily: true, workouts: false)
+        fixture.container.preferences.enabledCategoryIds = ["steps", "sleep", "workouts"]
+        do {
+            try await runAll(fixture)
+            XCTFail("expected consentRequired")
+        } catch IntentError.consentRequired {
+        } catch {
+            XCTFail("unexpected \(error)")
+        }
+        XCTAssertEqual(deliveries.value, 0)
+    }
+
+    func test_webhookOnlyExplainsWorkoutsOnlyAndOnlyWhileWorkoutsAreOn() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: false, workouts: true)
+        do {
+            try await runAll(fixture, .webhookOnly)
+            XCTFail("expected webhookReceivesWorkoutsOnly")
+        } catch IntentError.webhookReceivesWorkoutsOnly {
+        } catch {
+            XCTFail("unexpected \(error)")
+        }
+        let message = String(localized: IntentError.webhookReceivesWorkoutsOnly.localizedStringResource)
+        XCTAssertTrue(message.contains("finished workouts only"))
+        XCTAssertTrue(message.contains("Destinations, Webhook"))
+
+        fixture.container.disableAutomaticWorkoutWebhookDelivery()
+        do {
+            try await runAll(fixture, .webhookOnly)
+            XCTFail("expected webhookNotConfigured")
+        } catch IntentError.webhookNotConfigured {
+        } catch {
+            XCTFail("unexpected \(error)")
+        }
+    }
+
+    func test_modelSwitchesDailyOnlyThroughConsentAndLeavesWorkoutsAlone() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: false, workouts: true)
+        let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
+        model.attach(fixture.container)
+        await model.load()
+        XCTAssertFalse(model.dailyExportEnabled)
+
+        await model.continueToConsent()
+        XCTAssertNil(model.presentedConsent, "saving a workouts-only webhook must not ask for the daily export")
+
+        await model.setDailyExport(enabled: true)
+        let scope = try XCTUnwrap(model.presentedConsent)
+        XCTAssertFalse(fixture.container.preferences.webhookExportEnabled)
+        await model.allowConsent(scope)
+        XCTAssertTrue(model.dailyExportEnabled)
+        XCTAssertEqual(model.dailyExportStatus, "ON")
+
+        await model.setDailyExport(enabled: false)
+        XCTAssertFalse(model.dailyExportEnabled)
+        XCTAssertTrue(model.workoutEventsEnabled)
+
+        model.token = "unsaved"
+        await model.setDailyExport(enabled: true)
+        XCTAssertNil(model.presentedConsent)
+        XCTAssertEqual(model.dailyExportStatus, WebhookDestinationModel.unsavedChangesMessage)
+    }
+
+    func test_listStatusAndPreviewsForNarrowConfigurations() {
+        typealias Status = DestinationsView.WebhookStatus
+        func status(_ configured: Bool, _ daily: Bool, _ ready: Bool, _ workouts: Bool, _ paused: Bool = false) -> Status {
+            Status(configured: configured, dailyEnabled: daily, dailyReady: ready, receivesWorkouts: workouts, paused: paused)
+        }
+        XCTAssertEqual(status(false, false, false, false), .notSet)
+        XCTAssertEqual(status(true, false, false, false), .off)
+        XCTAssertEqual(status(true, false, false, true), .workoutsOnly)
+        XCTAssertEqual(status(true, true, false, true), .review)
+        XCTAssertEqual(status(true, true, true, false), .connected)
+        XCTAssertEqual(status(true, false, false, true, true), .paused)
+        XCTAssertEqual(Status.workoutsOnly.subtitle(host: "hooks.example.com"), "hooks.example.com · finished workouts only")
+
+        XCTAssertEqual(DestinationsView.telegramSubtitle(chatID: "-1001", verbosity: "standard", attachesZIP: false), "chat -1001 · standard · text only")
+        XCTAssertEqual(DestinationsView.telegramSubtitle(chatID: "-1001", verbosity: "standard", attachesZIP: true), "chat -1001 · standard")
+        XCTAssertFalse(TelegramDestinationView.attachmentPreview(attachesZIP: false).localizedCaseInsensitiveContains("zip"))
+        XCTAssertTrue(TelegramDestinationView.attachmentPreview(attachesZIP: true).contains(".zip"))
+
+        let preview = WebhookTokenFormatting.payloadPreview(header: "Authorization", hasToken: true, workoutsOnly: true)
+        XCTAssertTrue(preview.contains(WebhookTokenFormatting.workoutPayloadPreview))
+        XCTAssertFalse(preview.contains("summary"))
+        XCTAssertEqual(WebhookTokenFormatting.payloadHint(workoutEvents: true, workoutsOnly: true), "1 request per workout")
+    }
+}

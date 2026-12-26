@@ -53,6 +53,7 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     case noCategoriesEnabled
     case noDestinationsConfigured
     case webhookNotConfigured
+    case webhookReceivesWorkoutsOnly
     case webhookNotSelected
     case noGitHubOrTelegramConfigured
     case selectedDestinationNotConfigured(webhookConfigured: Bool)
@@ -71,6 +72,8 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
             return "No destinations configured. Connect GitHub, Telegram or a Webhook in Pulse Commit."
         case .webhookNotConfigured:
             return "Set up the Webhook destination in Pulse Commit first."
+        case .webhookReceivesWorkoutsOnly:
+            return "The webhook receives finished workouts only. To send daily exports to it, open Pulse Commit, then Destinations, Webhook, and turn on Daily export."
         case .webhookNotSelected:
             return "Only the webhook is set up. Set Destinations to Webhook only or All configured destinations."
         case .noGitHubOrTelegramConfigured:
@@ -147,6 +150,10 @@ enum IntentRunner {
             sinks = configured
         }
         if sinks.isEmpty {
+            if sinkFilter?.contains(WebhookDestinationSink.sinkID) ?? true,
+               await container.webhookReceivesWorkoutsOnly() {
+                throw IntentError.webhookReceivesWorkoutsOnly
+            }
             if sinkFilter == [WebhookDestinationSink.sinkID] {
                 throw IntentError.webhookNotConfigured
             }
@@ -199,11 +206,8 @@ enum IntentRunner {
     ) async -> Bool {
         let webhook = WebhookDestinationSink.sinkID
         guard sinkFilter?.contains(webhook) ?? true,
-              !request.enabledSinkIds.contains(webhook),
-              await container.webhookExportIsConfigured(),
-              let scope = await container.currentConsentScope(for: .webhook, categoryIDs: request.enabledCategoryIds),
-              let approved = container.consentStore.record(for: .webhook)?.scope else { return false }
-        return approved.destination == scope.destination && approved != scope
+              !request.enabledSinkIds.contains(webhook) else { return false }
+        return await container.webhookDailyApprovalWasLost(categoryIDs: request.enabledCategoryIds)
     }
 
     static func run(

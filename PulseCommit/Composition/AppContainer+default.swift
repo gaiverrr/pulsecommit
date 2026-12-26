@@ -162,7 +162,8 @@ extension AppContainer {
 
     @MainActor static func defaultOrchestratorFactory(
         runGate: ExportRunGate,
-        healthStore: HealthStoreClient
+        healthStore: HealthStoreClient,
+        telegramSession: @escaping @Sendable () -> URLSession = { EphemeralAPISession.make() }
     ) -> @MainActor (AppContainer) async -> Orchestrator {
         return { container in
             let tz = TimeZone.current
@@ -196,6 +197,7 @@ extension AppContainer {
                 )
             }
             var capturedTelegramBot: String?
+            var telegramFormat = TelegramExportFormat.textAndZIP
             if container.preferences.telegramExportEnabled,
                let bot = (try? await container.secrets.get("tg_bot_token")) ?? nil,
                let chat = (try? await container.secrets.get("tg_chat_id")) ?? nil,
@@ -209,10 +211,12 @@ extension AppContainer {
                     messageThreadID: messageThreadID
                 )
                 telegramCredentials = creds
+                telegramFormat = TelegramExportFormat(attachesZIP: container.preferences.telegramAttachesZIP)
                 capturedTelegramBot = bot
                 requirements["telegram"] = ConsentRequirement(
                     sinkID: "telegram",
-                    destination: .telegram(chatID: chat, messageThreadID: messageThreadID)
+                    destination: .telegram(chatID: chat, messageThreadID: messageThreadID),
+                    telegramFormat: telegramFormat
                 )
             }
 
@@ -244,9 +248,13 @@ extension AppContainer {
                     let currentBot = (try? await container.secrets.get("tg_bot_token")) ?? nil
                     let currentChat = (try? await container.secrets.get("tg_chat_id")) ?? nil
                     let current = await MainActor.run {
-                        (container.preferences.telegramExportEnabled, container.preferences.telegramThreadId)
+                        (
+                            container.preferences.telegramExportEnabled,
+                            container.preferences.telegramThreadId,
+                            TelegramExportFormat(attachesZIP: container.preferences.telegramAttachesZIP)
+                        )
                     }
-                    guard current.0, current.1 == messageThreadID,
+                    guard current.0, current.1 == messageThreadID, current.2 == requirement.telegramFormat,
                           currentBot == telegramBotAtFactory, currentChat == chatID else { return false }
                 case .webhook:
                     guard await container.webhookTargetMatches(requirement.destination) else { return false }
@@ -277,7 +285,8 @@ extension AppContainer {
             if let telegramCredentials, let requirement = requirements["telegram"] {
                 sinks.append(TelegramSink(
                     credentials: telegramCredentials,
-                    session: EphemeralAPISession.make(),
+                    session: telegramSession(),
+                    includesArchive: telegramFormat == .textAndZIP,
                     authorizePayload: { await authorizeRequest(requirement) }
                 ))
             }

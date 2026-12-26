@@ -7,8 +7,7 @@ extension AppContainer {
     }
 
     func enableAutomaticWorkoutWebhookDelivery(ifCurrent scope: AutomaticWorkoutWebhookConsentScope) async -> Bool {
-        guard await webhookExportIsReady(),
-              let current = await automaticWorkoutWebhookDraftScope(), current == scope,
+        guard let current = await automaticWorkoutWebhookDraftScope(), current == scope,
               automaticWorkoutWebhookConsentStore.accept(scope) != nil else { return false }
         preferences.automaticWorkoutWebhookEnabled = true
         return true
@@ -57,7 +56,7 @@ extension AppContainer {
     }
 
     private var automaticWorkoutWebhookPrerequisitesMet: Bool {
-        preferences.webhookExportEnabled &&
+        preferences.webhookExportEnabledIsSet &&
             !preferences.webhookPausedByInvalidEdit &&
             preferences.enabledCategoryIds.contains("workouts")
     }

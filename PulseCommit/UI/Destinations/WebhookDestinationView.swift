@@ -43,6 +43,7 @@ struct WebhookDestinationView: View {
                     payloadCard
                     testCard.id("test")
                     continueButton
+                    dailyExportCard
                     consentCard
                     workoutEventsCard.id("workouts")
                     removeButton
@@ -66,7 +67,10 @@ struct WebhookDestinationView: View {
             await model.refreshWorkoutEvents()
         }
         .onChange(of: container.webhookRevision) { _, _ in
-            Task { @MainActor in await model.refreshWorkoutEvents() }
+            Task { @MainActor in
+                await model.refreshDailyExport()
+                await model.refreshWorkoutEvents()
+            }
         }
         .onDisappear { model.leave() }
         .onChange(of: model.endpoint) { _, _ in copied = false }
@@ -106,9 +110,56 @@ struct WebhookDestinationView: View {
                     Task { @MainActor in await model.retryWorkoutEvent(id) }
                 }
             )
-            PCCodeBlock(content: WebhookTokenFormatting.workoutPayloadPreview)
-                .accessibilityIdentifier("webhookWorkout.payload")
+            if !receivesWorkoutsOnly {
+                PCCodeBlock(content: WebhookTokenFormatting.workoutPayloadPreview)
+                    .accessibilityIdentifier("webhookWorkout.payload")
+            }
         }
+    }
+
+    private var receivesWorkoutsOnly: Bool {
+        model.workoutEventsEnabled && !model.dailyExportEnabled
+    }
+
+    @ViewBuilder
+    private var dailyExportCard: some View {
+        if model.hasStoredSettings {
+            VStack(alignment: .leading, spacing: 8) {
+                PCSectionHeader(title: "DAILY EXPORT")
+                PCCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Daily export")
+                                    .font(.pcBodySemibold)
+                                    .foregroundStyle(Theme.text)
+                                Text("One JSON request per day each time you export. Has its own consent, separate from finished workouts.")
+                                    .font(.pcCaption)
+                                    .foregroundStyle(Theme.muted)
+                            }
+                            Spacer(minLength: 12)
+                            PCToggle(accessibilityLabel: "Daily export", isOn: Binding(
+                                get: { model.dailyExportEnabled },
+                                set: { enabled in
+                                    Task { @MainActor in await model.setDailyExport(enabled: enabled) }
+                                }
+                            ))
+                            .accessibilityIdentifier("webhook.daily.toggle")
+                        }
+                        Text(model.dailyExportStatus)
+                            .font(.pcCaptionMono)
+                            .foregroundStyle(dailyExportStatusColor)
+                            .accessibilityIdentifier("webhook.daily.status")
+                    }
+                }
+            }
+        }
+    }
+
+    private var dailyExportStatusColor: Color {
+        if model.dailyExportNotice != nil { return Theme.warn }
+        guard model.dailyExportEnabled else { return Theme.dim }
+        return model.consentStatus == .current ? Theme.success : Theme.warn
     }
 
     private var header: some View {
@@ -281,8 +332,15 @@ struct WebhookDestinationView: View {
 
     private var payloadCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PCSectionHeader(title: "Payload", hint: WebhookTokenFormatting.payloadHint(workoutEvents: model.workoutEventsEnabled))
-            PCCodeBlock(content: WebhookTokenFormatting.payloadPreview(header: model.tokenHeader, hasToken: !model.token.isEmpty))
+            PCSectionHeader(title: "Payload", hint: WebhookTokenFormatting.payloadHint(
+                workoutEvents: model.workoutEventsEnabled,
+                workoutsOnly: receivesWorkoutsOnly
+            ))
+            PCCodeBlock(content: WebhookTokenFormatting.payloadPreview(
+                header: model.tokenHeader,
+                hasToken: !model.token.isEmpty,
+                workoutsOnly: receivesWorkoutsOnly
+            ))
         }
     }
 
@@ -365,7 +423,7 @@ struct WebhookDestinationView: View {
 
     @ViewBuilder
     private var consentCard: some View {
-        if let status = model.consentStatus {
+        if model.dailyExportEnabled, let status = model.consentStatus {
             Button {
                 Task { @MainActor in await model.reviewConsent() }
             } label: {
@@ -434,8 +492,9 @@ enum WebhookTokenFormatting {
         return String(repeating: "•", count: 12) + token.suffix(4)
     }
 
-    static func payloadHint(workoutEvents: Bool) -> String {
-        workoutEvents ? "1 per day + 1 per workout" : "1 request per day"
+    static func payloadHint(workoutEvents: Bool, workoutsOnly: Bool = false) -> String {
+        if workoutsOnly { return "1 request per workout" }
+        return workoutEvents ? "1 per day + 1 per workout" : "1 request per day"
     }
 
     static let workoutPayloadPreview = [
@@ -449,13 +508,16 @@ enum WebhookTokenFormatting {
         "}"
     ].joined(separator: "\n")
 
-    static func payloadPreview(header: String, hasToken: Bool) -> String {
+    static func payloadPreview(header: String, hasToken: Bool, workoutsOnly: Bool = false) -> String {
         var lines = [
             "POST · Content-Type: application/json",
-            "Idempotency-Key: pc-2026-11-23-3f9a1c0b7e2d"
+            workoutsOnly ? "Idempotency-Key: pc-workout-3f9a1c0b7e2d" : "Idempotency-Key: pc-2026-11-23-3f9a1c0b7e2d"
         ]
         if hasToken {
             lines.append(headerPreview(header: header).replacingOccurrences(of: "Sent as ", with: ""))
+        }
+        if workoutsOnly {
+            return (lines + ["", workoutPayloadPreview]).joined(separator: "\n")
         }
         lines.append(contentsOf: [
             "",

@@ -24,6 +24,7 @@ final class PreferencesStore {
         static let githubInstallationId = "pulse-commit.github.installationId"
         static let githubExportEnabled = "pulse_commit.github.export_enabled"
         static let githubAgentFilesEnabled = "pulse_commit.github.agent_files_enabled"
+        static let telegramAttachesZIP = "pulse_commit.telegram.attach_zip"
         static let telegramExportEnabled = "pulse_commit.telegram.export_enabled"
         static let webhookExportEnabled = "pulse_commit.webhook.export_enabled"
         static let webhookPausedByInvalidEdit = "pulse_commit.webhook.paused_by_invalid_edit"
@@ -199,6 +200,7 @@ final class PreferencesStore {
             Key.githubInstallationId,
             Key.githubExportEnabled,
             Key.githubAgentFilesEnabled,
+            Key.telegramAttachesZIP,
             Key.telegramExportEnabled,
             Key.webhookExportEnabled,
             Key.webhookPausedByInvalidEdit,
@@ -214,6 +216,7 @@ final class PreferencesStore {
         }
         AgentFilesPendingDefaults.clearAll(in: defaults)
         consentStore?.reset()
+        consentStore?.forgetWebhookApproval()
         automaticWorkoutConsentStore?.invalidate()
         automaticWorkoutWebhookConsentStore?.invalidate()
         automaticWorkoutConfigurationChanged?()
@@ -294,13 +297,7 @@ final class PreferencesStore {
     var webhookExportEnabled: Bool {
         get { defaults.bool(forKey: Key.webhookExportEnabled) }
         set {
-            let changed = newValue != webhookExportEnabled
-            if newValue == false {
-                consentStore?.invalidate(.webhook)
-                invalidateAutomaticWorkoutWebhookDelivery()
-            } else if changed {
-                automaticWorkoutWebhookConfigurationRevision &+= 1
-            }
+            if newValue == false { consentStore?.invalidate(.webhook) }
             defaults.set(newValue, forKey: Key.webhookExportEnabled)
         }
     }
@@ -334,6 +331,17 @@ final class PreferencesStore {
                 noteAutomaticWorkoutConfigurationChange()
             }
             defaults.set(newValue, forKey: Key.telegramExportEnabled)
+        }
+    }
+
+    var telegramAttachesZIP: Bool {
+        get {
+            guard defaults.object(forKey: Key.telegramAttachesZIP) != nil else { return true }
+            return defaults.bool(forKey: Key.telegramAttachesZIP)
+        }
+        set {
+            defaults.set(newValue, forKey: Key.telegramAttachesZIP)
+            if newValue == false { consentStore?.withdrawTelegramZIP() }
         }
     }
 
