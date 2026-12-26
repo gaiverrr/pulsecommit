@@ -52,6 +52,13 @@ extension DayLedgerKey {
 struct DayGapSend: Equatable, Sendable {
     let key: DayLedgerKey
     let acknowledgedUnknown: Bool
+    let generation: UInt64
+}
+
+struct DayLedgerMarkerError: LocalizedError {
+    var errorDescription: String? {
+        "Nothing was sent because the delivery record could not be saved. Check free storage, then try again."
+    }
 }
 
 enum DayGapAbort: Equatable, Sendable {

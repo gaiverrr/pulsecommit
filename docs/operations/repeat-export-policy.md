@@ -33,7 +33,7 @@ Each destination finishes the current day on its own. When one fails, the others
 
 ## Yesterday on Home
 
-The app keeps a small file with the result per day and destination address. It holds the day, the destination type, a SHA-256 fingerprint of the address, the state and the time of the first confirmation. It holds no address, token, category, metric or error text. The file is excluded from backup, keeps 60 days and is deleted by Reset all data.
+The app keeps a small file with the result per day and destination address. It holds the day, the destination type, a SHA-256 fingerprint of the address, the state and the time of the first confirmation. It holds no address, token, category, metric or error text. The file is excluded from backup, keeps 60 days and is deleted by Reset all data. Rows, open questions and sends from before a reset are dropped.
 
 | State | Meaning |
 |---|---|
@@ -49,6 +49,10 @@ Home shows a row such as `Yesterday · GitHub · not confirmed` when:
 A new or changed address is not offered days it missed. The row can be dismissed for that day.
 
 Nothing is sent without a tap. **Send** exports only the day in the row to only that destination, even after midnight, and does not move the cursor. The app checks the address and the state again just before the export; if either changed, it sends nothing and refreshes the row. A failed send returns to the row and never becomes an export to all destinations.
+
+If consent is withdrawn while an export is being delivered, allowing the destination again only restores the consent and refreshes the rows. Nothing is sent until the next tap. The answer to the duplicate question covers one send.
+
+**Send** starts only after the day is saved as being sent. If the file cannot be written, nothing is sent and History has the reason. A regular export still runs in that case. The app then keeps the day and the address fingerprint in its preferences until the file can be written again, and treats that day as unknown.
 
 For an unknown day the app asks first, because a repeat is visible:
 

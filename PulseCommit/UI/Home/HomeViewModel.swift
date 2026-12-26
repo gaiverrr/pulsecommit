@@ -98,9 +98,10 @@ final class HomeViewModel {
     private let requestHealthReadAccess: @MainActor (Set<HKObjectType>) async throws -> Void
     private let clock: @MainActor () -> Date
     private let calendar: Calendar
-    private var pending = RunSelection()
+    private var pending: RunSelection?
     private var isRunInProgress = false
-    var gapSendFinished: (@MainActor (DayLedgerKey, DayGapSendEnd) async -> Void)?
+    var gapSendFinished: (@MainActor (DayGapSend, DayGapSendEnd) async -> Void)?
+    var consentRestored: (@MainActor () async -> Void)?
 
     private struct RunSelection {
         var sinkOverride: Set<String>?
@@ -221,12 +222,6 @@ final class HomeViewModel {
         await run(RunSelection(sinkOverride: [gap.key.address.sinkID], modeOverride: mode, gap: gap))
     }
 
-    private func finishGap(_ gap: DayGapSend, _ end: DayGapSendEnd) async {
-        pendingConsentScope = nil
-        pending = RunSelection()
-        await gapSendFinished?(gap.key, end)
-    }
-
     private func isBound(_ scope: HealthExportConsentScope, to gap: DayGapSend) -> Bool {
         let sinkID = gap.key.address.sinkID
         return DayLedgerAddress(sinkID: sinkID, destination: scope.destination) == gap.key.address
@@ -234,11 +229,12 @@ final class HomeViewModel {
 
     private func run(_ selection: RunSelection) async {
         guard phase != .running, !isRunInProgress else {
-            if let gap = selection.gap { await gapSendFinished?(gap.key, .aborted(.superseded)) }
+            if let gap = selection.gap { await gapSendFinished?(gap, .aborted(.superseded)) }
             return
         }
         isRunInProgress = true
         defer { isRunInProgress = false }
+        pending = nil
         let sinkOverride = selection.sinkOverride
         let modeOverride = selection.modeOverride
         let baseSinks = await enabledSinkIdsProvider()
@@ -251,13 +247,13 @@ final class HomeViewModel {
             gap: selection.gap
         )
         if let gap = selection.gap, sinks.isEmpty {
-            await finishGap(gap, .aborted(.superseded))
+            await gapSendFinished?(gap, .aborted(.superseded))
             return
         }
         let missing = await consentPreflight(request)
         if let first = missing.first {
             if let gap = selection.gap, !isBound(first, to: gap) {
-                await finishGap(gap, .aborted(.superseded))
+                await gapSendFinished?(gap, .aborted(.superseded))
                 return
             }
             pending = selection
@@ -292,12 +288,8 @@ final class HomeViewModel {
             } else if recentHistoryProvider().first?.errorKind == HistoryErrorKind.consentRequired,
                let first = await consentPreflight(request).first {
                 phase = .idle
-                if let gap = selection.gap, !isBound(first, to: gap) {
-                    gapEnd = .aborted(.superseded)
-                } else {
-                    pending = selection
+                if selection.gap.map({ isBound(first, to: $0) }) ?? true {
                     pendingConsentScope = first
-                    gapEnd = nil
                 }
             } else {
                 phase = .error(reason: "export failed", entryId: result.entryId)
@@ -309,25 +301,30 @@ final class HomeViewModel {
         refreshSessionExpired()
         if let gap = selection.gap, let gapEnd {
             if gapEnd != .delivered { phase = .idle }
-            await finishGap(gap, gapEnd)
+            await gapSendFinished?(gap, gapEnd)
         }
     }
 
     func allowPendingConsent() async {
         guard let scope = pendingConsentScope else { return }
         let selection = pending
+        pending = nil
         pendingConsentScope = nil
         _ = await acceptConsent(scope)
-        await run(selection)
+        if let selection {
+            await run(selection)
+        } else {
+            await consentRestored?()
+        }
     }
 
     func declinePendingConsent() {
         pendingConsentScope = nil
-        let gap = pending.gap
-        pending = RunSelection()
+        let gap = pending?.gap
+        pending = nil
         phase = .idle
         if let gap, let gapSendFinished {
-            Task { await gapSendFinished(gap.key, .declined) }
+            Task { await gapSendFinished(gap, .declined) }
         }
     }
 

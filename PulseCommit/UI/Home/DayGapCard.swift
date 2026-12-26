@@ -29,7 +29,7 @@ struct DayGapCard: View {
 
     static func detail(for gap: DayLedgerGap) -> String {
         switch gap.reason {
-        case .notRecorded: return "\(gap.key.day) · no export recorded"
+        case .notRecorded: return "\(gap.key.day) · no delivery recorded"
         case .failed: return "\(gap.key.day) · last export failed"
         case .unknown: return "\(gap.key.day) · may have arrived"
         }

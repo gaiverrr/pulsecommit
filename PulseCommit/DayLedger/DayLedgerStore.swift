@@ -4,6 +4,7 @@ import HealthCore
 actor DayLedgerStore {
     static let retentionDays = 60
     static let trackingDays = 7
+    static let unsavedKey = "day_ledger.unsaved"
 
     private enum State: String, Codable {
         case sending
@@ -42,7 +43,9 @@ actor DayLedgerStore {
 
     private let url: URL?
     private let fileManager: FileManager
+    private let defaults: UserDefaults?
     private let clock: @Sendable () -> Date
+    private(set) var generation: UInt64 = 0
     private var entries: [DayLedgerKey: Entry] = [:]
     private var dismissed: Set<DayLedgerKey> = []
     private var active: Set<DayLedgerKey> = []
@@ -53,10 +56,12 @@ actor DayLedgerStore {
     init(
         url: URL?,
         fileManager: FileManager = .default,
+        defaults: UserDefaults? = nil,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.url = url
         self.fileManager = fileManager
+        self.defaults = defaults
         self.clock = clock
     }
 
@@ -65,15 +70,35 @@ actor DayLedgerStore {
         return DayLedgerStore(
             url: base?.appendingPathComponent("DayLedger", isDirectory: true)
                 .appendingPathComponent("ledger-v1.json"),
-            fileManager: fileManager
+            fileManager: fileManager,
+            defaults: .standard
         )
     }
 
-    func begin(_ key: DayLedgerKey) {
-        active.insert(key)
-        guard loadIfNeeded(), key.day >= cutoff else { return }
-        guard entries[key]?.rank ?? 0 <= 1 else { return }
-        entries[key] = Entry(state: .sending, partial: false)
+    @discardableResult
+    func begin(_ key: DayLedgerKey, requiresMarker: Bool = false) -> Bool {
+        guard key.day >= cutoff else { return false }
+        let isLoaded = loadIfNeeded()
+        let previous = entries[key]
+        if isLoaded, previous?.rank ?? 0 <= 1 {
+            entries[key] = Entry(state: .sending, partial: false)
+        }
+        if isLoaded, persist() {
+            active.insert(key)
+            return true
+        }
+        if requiresMarker {
+            entries[key] = previous
+        } else {
+            active.insert(key)
+            unsaved.insert(key)
+        }
+        return false
+    }
+
+    func refuse(_ key: DayLedgerKey) {
+        guard loadIfNeeded(), key.day >= cutoff, entries[key] == nil, !active.contains(key) else { return }
+        entries[key] = Entry(state: .failed, partial: false)
         persist()
     }
 
@@ -103,7 +128,7 @@ actor DayLedgerStore {
     }
 
     func gaps(for addresses: [DayLedgerAddress], now: Date, timezone: TimeZone) -> [DayLedgerGap] {
-        guard loadIfNeeded(), !writeFailed || persist() else { return [] }
+        guard isAvailable() else { return [] }
         let yesterday = DayLedgerCalendar.dayKey(daysBefore: 1, now: now, timezone: timezone)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timezone
@@ -124,7 +149,7 @@ actor DayLedgerStore {
     }
 
     func gap(for key: DayLedgerKey) -> DayLedgerGap? {
-        guard loadIfNeeded(), !active.contains(key), !dismissed.contains(key) else { return nil }
+        guard isAvailable(), !active.contains(key), !dismissed.contains(key) else { return nil }
         switch outcome(for: key) {
         case .confirmed: return nil
         case .failed: return DayLedgerGap(key: key, reason: .failed)
@@ -140,6 +165,8 @@ actor DayLedgerStore {
     }
 
     func reset() {
+        generation &+= 1
+        unsaved = []
         entries = [:]
         dismissed = []
         active = []
@@ -154,6 +181,31 @@ actor DayLedgerStore {
         }
     }
 
+    private var unsaved: Set<DayLedgerKey> {
+        get {
+            guard let data = defaults?.data(forKey: Self.unsavedKey) else { return [] }
+            return (try? JSONDecoder().decode(Set<DayLedgerKey>.self, from: data)) ?? []
+        }
+        set {
+            guard let defaults else { return }
+            if newValue.isEmpty {
+                defaults.removeObject(forKey: Self.unsavedKey)
+            } else {
+                defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.unsavedKey)
+            }
+        }
+    }
+
+    private func isAvailable() -> Bool {
+        loadIfNeeded() && (!writeFailed || persist())
+    }
+
+    private func distrustUnsaved() {
+        for key in unsaved where entries[key]?.rank ?? 0 <= 1 {
+            entries[key] = Entry(state: .unknown, partial: false)
+        }
+    }
+
     private var cutoff: String {
         DayLedgerCalendar.dayKey(daysBefore: Self.retentionDays, now: clock(), timezone: .current)
     }
@@ -162,6 +214,7 @@ actor DayLedgerStore {
         if corrupt { return false }
         if loaded { return true }
         guard let url, fileManager.fileExists(atPath: url.path) else {
+            distrustUnsaved()
             loaded = true
             return true
         }
@@ -181,6 +234,7 @@ actor DayLedgerStore {
             uniquingKeysWith: { $0.rank >= $1.rank ? $0 : $1 }
         )
         dismissed = Set(envelope.dismissed)
+        distrustUnsaved()
         loaded = true
         return true
     }
@@ -214,6 +268,7 @@ actor DayLedgerStore {
             var file = url
             try file.setResourceValues(values)
             writeFailed = false
+            if !unsaved.isEmpty { unsaved = [] }
         } catch {
             writeFailed = true
         }

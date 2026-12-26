@@ -164,6 +164,7 @@ actor Orchestrator {
               request.mode == gap.key.exportMode(in: windowResolver.timezone),
               let requirement = consentRequirements[address.sinkID],
               DayLedgerAddress(sinkID: address.sinkID, destination: requirement.destination) == address,
+              await dayLedger?.generation == gap.generation,
               let current = await dayLedger?.gap(for: gap.key) else { return .superseded }
         return current.reason == .unknown && !gap.acknowledgedUnknown ? .needsAcknowledgement : nil
     }
@@ -444,6 +445,7 @@ actor Orchestrator {
                             partial: partial,
                             to: sink,
                             enabledCategoryIds: request.enabledCategoryIds,
+                            requiresMarker: request.gap != nil,
                             onAttempt: onAttempt
                         )
                         return (sinkID, attempted, result)
@@ -597,19 +599,26 @@ actor Orchestrator {
         partial: Bool,
         to sink: any Sink,
         enabledCategoryIds: Set<String>,
+        requiresMarker: Bool,
         onAttempt: AttemptHandler?
     ) async -> (attempted: Bool, result: Result<SinkResult, any Error>) {
-        guard let requirement = consentRequirements[sink.id],
-              await consentVerifier(requirement, enabledCategoryIds) else {
+        guard let requirement = consentRequirements[sink.id] else {
             return (false, .failure(HealthExportAuthorizationError.consentRequired))
         }
         let key = DayLedgerKey(
             day: dayKey,
             address: DayLedgerAddress(sinkID: sink.id, destination: requirement.destination)
         )
+        guard await consentVerifier(requirement, enabledCategoryIds) else {
+            await dayLedger?.refuse(key)
+            return (false, .failure(HealthExportAuthorizationError.consentRequired))
+        }
         let counter = requestCounters[sink.id]
         let sentBefore = counter?.count ?? 0
-        await dayLedger?.begin(key)
+        let markerSaved = await dayLedger?.begin(key, requiresMarker: requiresMarker) ?? false
+        if requiresMarker, !markerSaved {
+            return (false, .failure(DayLedgerMarkerError()))
+        }
         do {
             let result = try await sink.deliver(snapshot: day.snapshot, files: day.files, onAttempt: onAttempt)
             await dayLedger?.settle(key, outcome: .confirmed(partial: partial))
