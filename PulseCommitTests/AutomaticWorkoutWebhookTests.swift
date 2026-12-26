@@ -227,6 +227,9 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(switchedOff.webhookConsent.currentRecord(for: keptScope), keptRecord)
         let keptTarget = await switchedOff.container.currentAutomaticWorkoutWebhookTarget()
         XCTAssertEqual(keptTarget?.scopeID, "\(keptScope.id):\(keptRecord.activationID.uuidString)")
+        switchedOff.container.turnOffWebhook()
+        XCTAssertFalse(switchedOff.container.preferences.automaticWorkoutWebhookEnabled)
+        XCTAssertNil(switchedOff.webhookConsent.record())
 
         let reset = try await makeFixture()
         _ = try await enable(reset)
