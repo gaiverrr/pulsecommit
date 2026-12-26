@@ -15,12 +15,8 @@ final class WebhookTestReplyTests: XCTestCase {
     }
     """
 
-    private func outcome(
-        _ body: String,
-        status: Int = 200,
-        contentType: String? = "application/json"
-    ) -> WebhookTestReply.Outcome {
-        WebhookTestReply(statusCode: status, contentType: contentType, body: Data(body.utf8)).outcome
+    private func outcome(_ body: String, status: Int = 200) -> WebhookTestReply.Outcome {
+        WebhookTestReply(statusCode: status, body: Data(body.utf8)).outcome
     }
 
     private func subscriptions(_ json: String) -> WebhookTestReply.Outcome {
@@ -45,7 +41,7 @@ final class WebhookTestReplyTests: XCTestCase {
     func test_frozenReplyIsAcceptedAndNamesTheFilter() async throws {
         let expected = WebhookTestReport(
             days: .subscribed(count: 1),
-            workouts: .only(types: ["outdoor_run"], count: 1),
+            workouts: .filtered(types: ["outdoor_run"], count: 1),
             history: .github
         )
         XCTAssertEqual(outcome(frozenReply), .relay(expected))
@@ -55,7 +51,7 @@ final class WebhookTestReplyTests: XCTestCase {
 
     func test_404And405AreAWrongPathWithoutARelayHint() async throws {
         for status in [404, 405] {
-            XCTAssertEqual(outcome("not found", status: status, contentType: "text/plain"), .wrongPath(isRelay: false))
+            XCTAssertEqual(outcome("not found", status: status), .wrongPath(isRelay: false))
             let reply = try await check(.init(statusCode: status))
             XCTAssertEqual(reply, WebhookTestReply(statusCode: status, outcome: .wrongPath(isRelay: false)))
             XCTAssertEqual(WebhookMockTransport.captured.count, 1)
@@ -70,16 +66,34 @@ final class WebhookTestReplyTests: XCTestCase {
     }
 
     func test_relayRootTextWith200IsAWrongPath() {
-        XCTAssertEqual(outcome("pulsecommit-mcp remote, see /mcp\n", contentType: "text/plain; charset=utf-8"), .wrongPath(isRelay: true))
+        XCTAssertEqual(outcome("pulsecommit-mcp remote, see /mcp\n"), .wrongPath(isRelay: true))
     }
 
-    func test_htmlIsAWrongPathByContentTypeOrBodyForAny2xx() {
+    func test_markupIsAWrongPathForAny2xx() {
         for status in [200, 201, 202] {
-            XCTAssertEqual(outcome("Welcome", status: status, contentType: "Text/HTML; charset=utf-8"), .wrongPath(isRelay: false))
-            XCTAssertEqual(outcome("\u{FEFF}\n <!DOCTYPE html><html></html>", status: status, contentType: nil), .wrongPath(isRelay: false))
-            XCTAssertEqual(outcome("<HTML lang=\"en\">", status: status, contentType: "text/plain"), .wrongPath(isRelay: false))
+            for page in ["\u{FEFF}\n <!DOCTYPE html><html></html>", "<HTML lang=\"en\">", "\n<!-- page --><html></html>"] {
+                XCTAssertEqual(outcome(page, status: status), .wrongPath(isRelay: false), page)
+            }
         }
-        XCTAssertEqual(outcome("", status: 204, contentType: "text/html"), .unverified)
+    }
+
+    func test_htmlContentTypeAloneIsJudgedByTheBody() async throws {
+        func answer(_ body: String, status: Int = 200) async throws -> WebhookTestReply.Outcome {
+            try await check(.init(
+                statusCode: status, body: Data(body.utf8), headers: ["Content-Type": "text/html; charset=utf-8"]
+            )).outcome
+        }
+        let plain = try await answer("ok")
+        XCTAssertEqual(plain, .unverified)
+        let empty = try await answer("", status: 204)
+        XCTAssertEqual(empty, .unverified)
+        let legacy = try await answer("{\"ok\":true,\"test\":true}")
+        XCTAssertEqual(legacy, .acknowledged)
+        let relay = try await answer(frozenReply)
+        XCTAssertEqual(relay, outcome(frozenReply))
+        guard case .relay = relay else { return XCTFail("a relay reply must be read from its body") }
+        let page = try await answer("<!doctype html><title>Home</title>")
+        XCTAssertEqual(page, .wrongPath(isRelay: false))
     }
 
     func test_zeroCountsAreNobody() {

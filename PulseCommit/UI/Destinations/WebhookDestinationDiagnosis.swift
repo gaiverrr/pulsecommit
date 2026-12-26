@@ -89,7 +89,7 @@ struct WebhookDestinationDiagnosis: Equatable {
             lines.append("Workouts: no subscription")
         case .everyType(let count):
             lines.append("Workouts: \(subscriptions(count)), every type")
-        case .only(let types, let count):
+        case .filtered(let types, let count):
             let names = types.map { $0.replacingOccurrences(of: "_", with: " ") }.joined(separator: ", ")
             lines.append("Workouts: \(subscriptions(count)), only these types: \(names)")
         case .unknownFilter(let count):

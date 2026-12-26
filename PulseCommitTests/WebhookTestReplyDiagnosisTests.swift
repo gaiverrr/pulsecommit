@@ -85,7 +85,7 @@ final class WebhookTestReplyDiagnosisTests: XCTestCase {
     }
 
     func test_wrongPathNamesIngestOnlyForTheRelay() async throws {
-        for (body, status, type) in [("", 404, "text/plain"), ("nope", 405, "text/plain"), ("<html></html>", 200, "text/plain"), ("hello", 202, "text/html")] {
+        for (body, status, type) in [("", 404, "text/plain"), ("nope", 405, "text/plain"), ("<html></html>", 200, "text/plain"), ("<!-- page --><html></html>", 202, "text/html")] {
             let diagnosis = try await diagnose(body, status: status, contentType: type)
             XCTAssertEqual(diagnosis.tone, .failure)
             XCTAssertEqual(diagnosis.headline, answer + "\(status)")
@@ -173,6 +173,14 @@ final class WebhookTestReplyDiagnosisTests: XCTestCase {
             XCTAssertEqual(diagnosis.headline, answer + "202")
             XCTAssertEqual(diagnosis.details, [unverified], body)
         }
+    }
+
+    func test_plainAndRelayRepliesSentAsHTMLAreJudgedByTheirBody() async throws {
+        let plain = try await diagnose("ok", contentType: "text/html")
+        XCTAssertEqual(plain.details, [unverified])
+        let relayed = try await diagnose(relay("\"subscriptions\":{\"daily_export\":{\"count\":1}}"), contentType: "text/html")
+        XCTAssertEqual(relayed.tone, .success)
+        XCTAssertEqual(relayed.details.first, "The relay accepted the test.")
     }
 
     func test_oversizedChunkedAcknowledgementIsNotVerified() async throws {

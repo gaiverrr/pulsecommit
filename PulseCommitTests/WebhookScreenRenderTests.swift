@@ -137,7 +137,7 @@ final class WebhookScreenRenderTests: XCTestCase {
         }
         let accepted = WebhookTestReport(
             days: .subscribed(count: 1),
-            workouts: .only(types: ["indoor_run", "outdoor_run", "swimming"], count: 1),
+            workouts: .filtered(types: ["indoor_run", "outdoor_run", "swimming"], count: 1),
             history: .demo
         )
         let states: [(String, WebhookTestStatus)] = [

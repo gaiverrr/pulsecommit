@@ -197,11 +197,7 @@ public final class WebhookSink: Sink {
             },
             accept: { http, received in
                 guard (200..<300).contains(http.statusCode) || WebhookTestReply.isWrongPath(http.statusCode) else { return nil }
-                return WebhookTestReply(
-                    statusCode: http.statusCode,
-                    contentType: http.value(forHTTPHeaderField: "Content-Type"),
-                    body: received
-                )
+                return WebhookTestReply(statusCode: http.statusCode, body: received)
             }
         )
     }

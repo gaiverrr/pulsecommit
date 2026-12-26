@@ -11,7 +11,7 @@ public struct WebhookTestReport: Equatable, Sendable {
         case unknown
         case nobody
         case everyType(count: Int)
-        case only(types: [String], count: Int)
+        case filtered(types: [String], count: Int)
         case unknownFilter(count: Int)
     }
 
@@ -55,7 +55,7 @@ public struct WebhookTestReply: Equatable, Sendable {
         self.outcome = outcome
     }
 
-    init(statusCode: Int, contentType: String?, body: Data) {
+    init(statusCode: Int, body: Data) {
         self.statusCode = statusCode
         let isWhole = body.count <= Self.maxBodyBytes
         let body = body.prefix(Self.maxBodyBytes)
@@ -64,7 +64,7 @@ public struct WebhookTestReply: Equatable, Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
         let isRelayRoot = text.hasPrefix(Self.relayRootText)
         let isRelay = decoded?.receiver == Self.relayReceiver
-        if Self.isWrongPath(statusCode) || isRelayRoot || Self.isHTML(contentType: contentType, text: text) {
+        if Self.isWrongPath(statusCode) || isRelayRoot || text.hasPrefix("<") {
             outcome = .wrongPath(isRelay: isRelayRoot || isRelay)
         } else if let decoded, decoded.isNegative {
             outcome = .declined
@@ -77,17 +77,6 @@ public struct WebhookTestReply: Equatable, Sendable {
 
     static func isWrongPath(_ statusCode: Int) -> Bool {
         statusCode == 404 || statusCode == 405
-    }
-
-    private static func isHTML(contentType: String?, text: String) -> Bool {
-        guard !text.isEmpty else { return false }
-        let mediaType = contentType?
-            .split(separator: ";").first?
-            .trimmingCharacters(in: .whitespaces)
-            .lowercased()
-        if mediaType == "text/html" || mediaType == "application/xhtml+xml" { return true }
-        let start = text.prefix(16).lowercased()
-        return start.hasPrefix("<!doctype html") || start.hasPrefix("<html")
     }
 }
 
@@ -162,7 +151,7 @@ private struct Body: Decodable {
         guard let types = try? fields.decode([String].self, forKey: .workoutTypes),
               (1...WebhookTestReply.maxWorkoutTypes).contains(types.count),
               types.allSatisfy(isWorkoutType) else { return .unknownFilter(count: count) }
-        return .only(types: types, count: count)
+        return .filtered(types: types, count: count)
     }
 
     private static func isWorkoutType(_ value: String) -> Bool {
