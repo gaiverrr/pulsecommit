@@ -130,6 +130,36 @@ final class WebhookScreenRenderTests: XCTestCase {
         })
     }
 
+    func test_renderConnectionCheckResults() async throws {
+        let container = try await makeContainer(consented: true)
+        func checked(_ outcome: WebhookTestReply.Outcome, status: Int = 200) -> WebhookTestStatus {
+            .checked(host: "hooks.example.com", reply: WebhookTestReply(statusCode: status, outcome: outcome))
+        }
+        let accepted = WebhookTestReport(
+            days: .subscribed(count: 1),
+            workouts: .only(types: ["indoor_run", "outdoor_run", "swimming"], count: 1),
+            history: .demo
+        )
+        let states: [(String, WebhookTestStatus)] = [
+            ("1-wrong-path", checked(.wrongPath(isRelay: true), status: 405)),
+            ("2-nobody-subscribed", checked(.relay(WebhookTestReport(days: .nobody, workouts: .nobody, history: .github)))),
+            ("3-accepted", checked(.relay(accepted))),
+            ("4a-acknowledged", checked(.acknowledged)),
+            ("4b-unverified", .delivered(host: "hooks.example.com", statusCode: 202)),
+            ("4c-declined", checked(.declined))
+        ]
+        for (name, status) in states {
+            try await capture("06-check-\(name)", NavigationStack {
+                WebhookDestinationView(
+                    initialDraft: WebhookSettingsDraft(endpoint: endpoint, token: sampleToken, tokenHeader: "Authorization"),
+                    initialTestStatus: status,
+                    initialScrollAnchor: "test",
+                    sendTest: { _, _ in 200 }
+                )
+            }.environmentObject(container))
+        }
+    }
+
     private func capture<V: View>(_ name: String, _ view: V) async throws {
         let frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         let host = UIHostingController(rootView: view.preferredColorScheme(.dark))

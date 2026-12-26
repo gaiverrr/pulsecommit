@@ -5,12 +5,14 @@ enum WebhookTestStatus: Equatable {
     case idle
     case sending
     case delivered(host: String, statusCode: Int)
+    case checked(host: String, reply: WebhookTestReply)
     case failed(String)
 }
 
 @MainActor
 final class WebhookDestinationModel: ObservableObject {
     typealias TestSender = @Sendable (WebhookConfiguration, String) async throws -> Int
+    typealias ConnectionChecker = @Sendable (WebhookConfiguration, String) async throws -> WebhookTestReply
 
     enum ConsentStatus: Equatable {
         case current
@@ -35,7 +37,7 @@ final class WebhookDestinationModel: ObservableObject {
     @Published private(set) var workoutEventsEnabled = false
     @Published private(set) var workoutEventsState: AutomaticWorkoutCardState = .off
 
-    private let sendTestRequest: TestSender
+    private let checkConnection: ConnectionChecker
     private let appVersion: String
     private var container: AppContainer?
     private var generation: UInt64 = 0
@@ -48,7 +50,7 @@ final class WebhookDestinationModel: ObservableObject {
         initialDraft: WebhookSettingsDraft? = nil,
         initialTestStatus: WebhookTestStatus = .idle,
         appVersion: String = WebhookDestinationModel.bundleVersion,
-        sendTest: @escaping TestSender
+        checkConnection: @escaping ConnectionChecker
     ) {
         let draft = initialDraft ?? .empty
         _endpoint = Published(initialValue: draft.endpoint)
@@ -57,7 +59,30 @@ final class WebhookDestinationModel: ObservableObject {
         _testStatus = Published(initialValue: initialTestStatus)
         _loaded = Published(initialValue: initialDraft != nil)
         self.appVersion = appVersion
-        self.sendTestRequest = sendTest
+        self.checkConnection = checkConnection
+    }
+
+    convenience init(
+        initialDraft: WebhookSettingsDraft? = nil,
+        initialTestStatus: WebhookTestStatus = .idle,
+        appVersion: String = WebhookDestinationModel.bundleVersion,
+        sendTest: @escaping TestSender
+    ) {
+        self.init(
+            initialDraft: initialDraft,
+            initialTestStatus: initialTestStatus,
+            appVersion: appVersion,
+            checkConnection: { configuration, appVersion in
+                WebhookTestReply(statusCode: try await sendTest(configuration, appVersion), outcome: .unverified)
+            }
+        )
+    }
+
+    nonisolated static func liveCheck(session: URLSession) -> ConnectionChecker {
+        { configuration, appVersion in
+            try await WebhookSink(configuration: configuration, session: session)
+                .checkConnection(appVersion: appVersion)
+        }
     }
 
     nonisolated static var bundleVersion: String {
@@ -146,8 +171,10 @@ final class WebhookDestinationModel: ObservableObject {
         testStatus = .sending
         let result: WebhookTestStatus
         do {
-            let status = try await sendTestRequest(configuration, appVersion)
-            result = .delivered(host: configuration.host, statusCode: status)
+            let reply = try await checkConnection(configuration, appVersion)
+            result = reply.outcome == .unverified
+                ? .delivered(host: configuration.host, statusCode: reply.statusCode)
+                : .checked(host: configuration.host, reply: reply)
         } catch {
             result = .failed(error.localizedDescription)
         }
