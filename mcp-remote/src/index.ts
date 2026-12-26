@@ -16,6 +16,11 @@ function text(body: string, status = 200): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
+function statusLine(request: Request, line: string): Response {
+  if (request.method === 'GET' || request.method === 'HEAD') return text(line);
+  return Response.json({ error: 'method_not_allowed', receiver: RECEIVER }, { status: 405, headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' } });
+}
+
 function resourceMetadata(origin: string): { resource: string; authorization_servers: string[] } {
   return { resource: `${origin}${MCP_PATH}`, authorization_servers: [origin] };
 }
@@ -31,15 +36,9 @@ const defaultHandler = {
     const { pathname } = new URL(request.url);
     switch (pathname) {
       case '/':
-        if (request.method !== 'GET' && request.method !== 'HEAD') {
-          return Response.json(
-            { error: 'method_not_allowed', receiver: RECEIVER },
-            { status: 405, headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' } },
-          );
-        }
-        return text('pulsecommit-mcp remote, see /mcp\n');
+        return statusLine(request, 'pulsecommit-mcp remote, see /mcp\n');
       case '/healthz':
-        return text('ok\n');
+        return statusLine(request, 'ok\n');
       case '/ingest':
         return handleIngest(request, env);
       case '/authorize':

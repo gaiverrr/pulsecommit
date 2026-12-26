@@ -104,14 +104,20 @@ describe('the reply to a test event', () => {
     }
   });
 
-  test.each([{ GITHUB_REPO: 'octo-synthetic/health-export' }, { GITHUB_TOKEN: 'github_pat_SYNTHETIC' }])(
-    'a source the read tools refuse is left out, not reported as demo (%#)',
-    async (overrides) => {
-      const body = await reply(overrides);
-      expect('history_source' in body).toBe(false);
-      expect(body.subscriptions).toEqual({ daily_export: { count: 0 }, workout: { count: 0 } });
-    },
-  );
+  test.each([
+    ['a repository without a token', { GITHUB_REPO: 'octo-synthetic/health-export' }],
+    ['a token without a repository', { GITHUB_TOKEN: 'github_pat_SYNTHETIC' }],
+    ['an invalid repository', { ...GITHUB, GITHUB_REPO: 'octo-synthetic' }],
+    ['an invalid ref', { ...GITHUB, GITHUB_REF: 'octo synthetic..ref' }],
+  ])('%s is reported as unavailable history without details', async (_label, overrides) => {
+    expect(await reply(overrides)).toEqual({
+      ok: true,
+      test: true,
+      receiver: 'pulsecommit-relay',
+      subscriptions: { daily_export: { count: 0 }, workout: { count: 0 } },
+      history_configuration: 'unavailable',
+    });
+  });
 
   test('a wrong or missing token gives 401 with none of the new fields', async () => {
     for (const token of ['wrong-token', null]) {
@@ -122,17 +128,19 @@ describe('the reply to a test event', () => {
   });
 });
 
-describe('the root route', () => {
-  test.each(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])('%s / is 405 with JSON and no secrets', async (method) => {
-    const response = await app(new Request(`${ORIGIN}/`, { method, headers: { Authorization: `Bearer ${INGEST_TOKEN}` } }), GITHUB);
+describe.each(['/', '/healthz'])('the status route %s', (path) => {
+  test.each(['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])('%s is 405 with JSON and no secrets', async (method) => {
+    const response = await app(new Request(`${ORIGIN}${path}`, { method, headers: { Authorization: `Bearer ${INGEST_TOKEN}` } }), GITHUB);
     expect(response.status).toBe(405);
     expect(response.headers.get('Allow')).toBe('GET, HEAD');
     expect(await response.json()).toEqual({ error: 'method_not_allowed', receiver: 'pulsecommit-relay' });
   });
 
-  test('GET and HEAD / stay 200', async () => {
-    for (const method of ['GET', 'HEAD']) {
-      expect((await app(new Request(`${ORIGIN}/`, { method }))).status).toBe(200);
-    }
+  test('GET and HEAD keep the plain-text answer', async () => {
+    const get = await app(new Request(`${ORIGIN}${path}`));
+    expect(get.status).toBe(200);
+    expect(get.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(await get.text()).toBe(path === '/' ? 'pulsecommit-mcp remote, see /mcp\n' : 'ok\n');
+    expect((await app(new Request(`${ORIGIN}${path}`, { method: 'HEAD' }))).status).toBe(200);
   });
 });
