@@ -171,14 +171,34 @@ public final class WebhookSink: Sink {
     }
 
     public func sendTest(appVersion: String, now: Date = Date()) async throws -> Int {
+        let status = try await checkConnection(appVersion: appVersion, now: now).statusCode
+        guard !WebhookTestReply.isWrongPath(status) else { throw WebhookSinkError.httpStatus(status) }
+        return status
+    }
+
+    public func checkConnection(appVersion: String, now: Date = Date()) async throws -> WebhookTestReply {
         let body = try WebhookPayload.test(appVersion: appVersion, sentAt: now)
         let requestID = "pc-test-" + UUID().uuidString.lowercased().prefix(12)
-        return try await post(
+        return try await exchange(
             body: body,
             requestID: String(requestID),
             appVersion: appVersion,
             requiresConsent: false,
-            onAttempt: nil
+            onAttempt: nil,
+            send: { [session] request in
+                let (bytes, response) = try await session.bytes(for: request, delegate: RedirectBlocker())
+                defer { bytes.task.cancel() }
+                var received = Data()
+                for try await byte in bytes {
+                    received.append(byte)
+                    if received.count > WebhookTestReply.maxBodyBytes { break }
+                }
+                return (received, response)
+            },
+            accept: { http, received in
+                guard (200..<300).contains(http.statusCode) || WebhookTestReply.isWrongPath(http.statusCode) else { return nil }
+                return WebhookTestReply(statusCode: http.statusCode, body: received)
+            }
         )
     }
 
@@ -205,6 +225,30 @@ public final class WebhookSink: Sink {
         reportsDefiniteOutcome: Bool = false,
         onAttempt: AttemptHandler?
     ) async throws -> Int {
+        try await exchange(
+            body: body,
+            requestID: requestID,
+            appVersion: appVersion,
+            requiresConsent: requiresConsent,
+            timeout: timeout,
+            reportsDefiniteOutcome: reportsDefiniteOutcome,
+            onAttempt: onAttempt,
+            send: { [session] in try await session.data(for: $0, delegate: RedirectBlocker()) },
+            accept: { http, _ in (200..<300).contains(http.statusCode) ? http.statusCode : nil }
+        )
+    }
+
+    private func exchange<Reply>(
+        body: Data,
+        requestID: String,
+        appVersion: String,
+        requiresConsent: Bool,
+        timeout: TimeInterval = 30,
+        reportsDefiniteOutcome: Bool = false,
+        onAttempt: AttemptHandler?,
+        send: (URLRequest) async throws -> (Data, URLResponse),
+        accept: (HTTPURLResponse, Data) -> Reply?
+    ) async throws -> Reply {
         let request = makeRequest(body: body, requestID: requestID, appVersion: appVersion, timeout: timeout)
         var lastError = WebhookSinkError.invalidResponse
         var ambiguous: WebhookSinkError?
@@ -229,9 +273,10 @@ public final class WebhookSink: Sink {
                 throw HealthExportAuthorizationError.consentRequired
             }
 
+            let received: Data
             let response: URLResponse
             do {
-                (_, response) = try await session.data(for: request, delegate: RedirectBlocker())
+                (received, response) = try await send(request)
             } catch let error as URLError {
                 if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
                 lastError = .transportFailure(code: error.code.rawValue)
@@ -246,10 +291,9 @@ public final class WebhookSink: Sink {
             }
 
             guard let http = response as? HTTPURLResponse else { throw WebhookSinkError.invalidResponse }
+            if let reply = accept(http, received) { return reply }
             let status = http.statusCode
             switch status {
-            case 200..<300:
-                return status
             case 300..<400:
                 throw WebhookSinkError.redirectRefused(status)
             case 408, 429, 500..<600:
