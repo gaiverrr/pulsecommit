@@ -9,6 +9,28 @@ final class TelegramTextOnlyTests: XCTestCase {
         FileEntry(path: "2026-05-14/summary.md", data: Data("# synthetic".utf8))
     ]
 
+    private let recordedRequests: [(verbosity: SummaryVerbosity, limit: Int, digests: [String])] = [
+        (.compact, 4096, [
+            "38ac99ea0174e76ba59278dba89e4d30223062ce6885ff262fca9515cfb2180b",
+            "459b1fed3303173db005b90c186c75c74d0fc7e3838d0e5bbae9ddb457ae919f"
+        ]),
+        (.standard, 2500, [
+            "c5d0f3dd6e426fafddb980e1a382f069f3e5dc8272f9cda13af19208742c9eab",
+            "19cc281380edbaf9a3931d6235706370c7f44e07aa47a004bea68d74a9502139",
+            "32e519d7826b38111e5233f5acdc275a3dfff25e712626b0a196e0096703562e",
+            "857c43a8c47f3cd21133fde6a0dedef5acd43df8114913855d411989af36fc02",
+            "fabe83608888835ded67001980085c6eff7e91bc0479cb9385eba0df0e500320",
+            "459b1fed3303173db005b90c186c75c74d0fc7e3838d0e5bbae9ddb457ae919f"
+        ]),
+        (.verbose, 4096, [
+            "c5d0f3dd6e426fafddb980e1a382f069f3e5dc8272f9cda13af19208742c9eab",
+            "0e8757d679d902ca60c79be67da6388020269aed45c36d135fcffc96653779b0",
+            "bc9ed8c73b126263a9cd892669c3aa4b789ca8074b8cc5c36892ec7eff8a1367",
+            "385f9a4bf69401d30efa48c137e0f2a56ac49f4035744761bdab6aab7b8e195f",
+            "459b1fed3303173db005b90c186c75c74d0fc7e3838d0e5bbae9ddb457ae919f"
+        ])
+    ]
+
     override func setUp() {
         super.setUp()
         TelegramMockTransport.register()
@@ -20,28 +42,7 @@ final class TelegramTextOnlyTests: XCTestCase {
     }
 
     func testDefaultRequestsMatchTheOnesRecordedBeforeTheOption() async throws {
-        let recorded: [(verbosity: SummaryVerbosity, limit: Int, digests: [String])] = [
-            (.compact, 4096, [
-                "38ac99ea0174e76ba59278dba89e4d30223062ce6885ff262fca9515cfb2180b",
-                "459b1fed3303173db005b90c186c75c74d0fc7e3838d0e5bbae9ddb457ae919f"
-            ]),
-            (.standard, 2500, [
-                "c5d0f3dd6e426fafddb980e1a382f069f3e5dc8272f9cda13af19208742c9eab",
-                "19cc281380edbaf9a3931d6235706370c7f44e07aa47a004bea68d74a9502139",
-                "32e519d7826b38111e5233f5acdc275a3dfff25e712626b0a196e0096703562e",
-                "857c43a8c47f3cd21133fde6a0dedef5acd43df8114913855d411989af36fc02",
-                "fabe83608888835ded67001980085c6eff7e91bc0479cb9385eba0df0e500320",
-                "459b1fed3303173db005b90c186c75c74d0fc7e3838d0e5bbae9ddb457ae919f"
-            ]),
-            (.verbose, 4096, [
-                "c5d0f3dd6e426fafddb980e1a382f069f3e5dc8272f9cda13af19208742c9eab",
-                "0e8757d679d902ca60c79be67da6388020269aed45c36d135fcffc96653779b0",
-                "bc9ed8c73b126263a9cd892669c3aa4b789ca8074b8cc5c36892ec7eff8a1367",
-                "385f9a4bf69401d30efa48c137e0f2a56ac49f4035744761bdab6aab7b8e195f",
-                "459b1fed3303173db005b90c186c75c74d0fc7e3838d0e5bbae9ddb457ae919f"
-            ])
-        ]
-        for scenario in recorded {
+        for scenario in recordedRequests {
             TelegramMockTransport.register()
             addRoutes()
             let sink = TelegramSink(
@@ -60,7 +61,95 @@ final class TelegramTextOnlyTests: XCTestCase {
                 "\(scenario.verbosity)\n" + requests.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n====\n")
             )
             let document = try XCTUnwrap(TelegramMockTransport.captured.last)
+            XCTAssertEqual(
+                document.value(forHTTPHeaderField: "Content-Type"),
+                "multipart/form-data; boundary=\(try boundary(of: document))"
+            )
+            XCTAssertTrue(try boundary(of: document).hasPrefix("PulseCommitBoundary-"))
             XCTAssertEqual(try archivedFiles(in: document), files)
+        }
+    }
+
+    func testControlledRequestsMatchTheOnesRecordedBeforeTheOption() async throws {
+        for scenario in recordedRequests {
+            TelegramMockTransport.register()
+            addRoutes()
+            let builder = ArchiveBuilderSpy(outcome: .success(Data("<ZIP>".utf8)))
+            let sink = controlledSink(scenario.verbosity, limit: scenario.limit, includesArchive: true, builder: builder)
+
+            _ = try await sink.deliver(snapshot: makeSnapshot(), files: files)
+
+            let captured = TelegramMockTransport.captured
+            var requests = try captured.dropLast().map(serialized)
+            let document = try XCTUnwrap(captured.last)
+            let documentBody = try XCTUnwrap(document.httpBody)
+            if let length = document.value(forHTTPHeaderField: "Content-Length") {
+                XCTAssertEqual(length, String(documentBody.count))
+            }
+            var documentWithoutLength = document
+            documentWithoutLength.setValue(nil, forHTTPHeaderField: "Content-Length")
+            requests.append(try serialized(documentWithoutLength))
+            XCTAssertEqual(
+                requests.map(digest), scenario.digests,
+                "\(scenario.verbosity)\n" + requests.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n====\n")
+            )
+            XCTAssertEqual(builder.received, [files])
+        }
+    }
+
+    func testArchiveBuilderFailureStopsTheDocumentWhenTheArchiveIsOn() async throws {
+        addRoutes()
+        let builder = ArchiveBuilderSpy(outcome: .failure(ArchiveBuilderFailure()))
+        let sink = controlledSink(.compact, includesArchive: true, builder: builder)
+
+        do {
+            _ = try await sink.deliver(snapshot: makeSnapshot(), files: files)
+            XCTFail("expected ArchiveBuilderFailure")
+        } catch {
+            XCTAssertTrue(error is ArchiveBuilderFailure, "\(error)")
+        }
+        XCTAssertEqual(builder.received, [files])
+        XCTAssertEqual(TelegramMockTransport.captured.compactMap { $0.url?.lastPathComponent }, ["sendMessage"])
+    }
+
+    func testTextOnlyNeverInvokesTheArchiveBuilder() async throws {
+        for verbosity in SummaryVerbosity.allCases {
+            TelegramMockTransport.register()
+            addRoutes()
+            let builder = ArchiveBuilderSpy(outcome: .failure(ArchiveBuilderFailure()))
+            let sink = controlledSink(verbosity, limit: 700, includesArchive: false, builder: builder)
+
+            let result = try await sink.deliver(snapshot: makeSnapshot(), files: files)
+
+            let texts = try sentTexts()
+            XCTAssertEqual(builder.received, [], "\(verbosity)")
+            XCTAssertTrue(TelegramMockTransport.captured.allSatisfy { $0.url?.lastPathComponent == "sendMessage" })
+            let lastID = 9 + texts.count
+            XCTAssertEqual(result, .success(reference: "\(lastID)", url: URL(string: "https://t.me/c/1234567890/\(lastID)")))
+        }
+    }
+
+    func testTextOnlyDiffersFromTheArchiveTextOnlyInOmittedCounts() async throws {
+        for verbosity in SummaryVerbosity.allCases {
+            TelegramMockTransport.register()
+            addRoutes()
+            let builder = ArchiveBuilderSpy(outcome: .success(Data("<ZIP>".utf8)))
+            _ = try await controlledSink(verbosity, limit: 100_000, includesArchive: true, builder: builder)
+                .deliver(snapshot: makeSnapshot(), files: files)
+            let withArchive = try sentTexts(TelegramMockTransport.captured.dropLast())
+            XCTAssertEqual(withArchive.count, 1)
+            let expected = try XCTUnwrap(withArchive.first)
+                .replacingOccurrences(of: "+2 more laps in JSON", with: "2 more laps omitted")
+                .replacingOccurrences(of: "+6 more segments in JSON", with: "6 more segments omitted")
+                .replacingOccurrences(of: "+6 segments from an overlapping series in JSON", with: "6 segments from an overlapping series omitted")
+
+            for limit in [700, 4096, 100_000] {
+                TelegramMockTransport.register()
+                addRoutes()
+                _ = try await textOnlySink(verbosity, limit: limit).deliver(snapshot: makeSnapshot(), files: files)
+
+                XCTAssertEqual(try sentTexts(), MarkdownV2Escaper.chunk(expected, limit: limit), "\(verbosity) \(limit)")
+            }
         }
     }
 
@@ -96,6 +185,8 @@ final class TelegramTextOnlyTests: XCTestCase {
             _ = try await textOnlySink(verbosity).deliver(snapshot: makeSnapshot(), files: files)
 
             let text = try sentTexts().joined(separator: "\n")
+            let workoutCount = verbosity == .compact ? 0 : 12
+            XCTAssertEqual(text.components(separatedBy: "Time (UTC): ").count - 1, workoutCount, text)
             for word in ["json", "zip", "archive", "attach", "file"] {
                 XCTAssertNil(text.range(of: word, options: .caseInsensitive), "\(word) in \(verbosity)\n\(text)")
             }
@@ -153,6 +244,45 @@ final class TelegramTextOnlyTests: XCTestCase {
         }
     }
 
+    private struct ArchiveBuilderFailure: Error {}
+
+    private final class ArchiveBuilderSpy: @unchecked Sendable {
+        private let lock = NSLock()
+        private let outcome: Result<Data, Error>
+        private var calls: [[FileEntry]] = []
+
+        init(outcome: Result<Data, Error>) {
+            self.outcome = outcome
+        }
+
+        var received: [[FileEntry]] {
+            lock.withLock { calls }
+        }
+
+        func build(_ files: [FileEntry]) throws -> Data {
+            lock.withLock { calls.append(files) }
+            return try outcome.get()
+        }
+    }
+
+    private func controlledSink(
+        _ verbosity: SummaryVerbosity,
+        limit: Int = 4096,
+        includesArchive: Bool,
+        builder: ArchiveBuilderSpy
+    ) -> TelegramSink {
+        TelegramSink(
+            credentials: credentials(verbosity),
+            commitURL: URL(string: "https://github.com/u/r/commit/abc1234"),
+            session: .shared,
+            messageChunkLimit: limit,
+            includesArchive: includesArchive,
+            sleep: { _ in },
+            buildArchive: { try builder.build($0) },
+            makeBoundary: { "<BOUNDARY>" }
+        )
+    }
+
     private actor AuthorizationGate {
         private var remaining: Int
 
@@ -181,8 +311,8 @@ final class TelegramTextOnlyTests: XCTestCase {
         )
     }
 
-    private func sentTexts() throws -> [String] {
-        try TelegramMockTransport.captured.map { request in
+    private func sentTexts(_ requests: [URLRequest] = TelegramMockTransport.captured) throws -> [String] {
+        try requests.map { request in
             let body = try XCTUnwrap(request.httpBody)
             let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
             return try XCTUnwrap(json["text"] as? String)
@@ -213,18 +343,21 @@ final class TelegramTextOnlyTests: XCTestCase {
     }
 
     private func recordable(_ request: URLRequest) throws -> Data {
+        guard let range = try zipRange(in: request) else { return try serialized(request) }
+        let boundary = try boundary(of: request)
         var body = try XCTUnwrap(request.httpBody)
-        var headers = request.allHTTPHeaderFields ?? [:]
-        if let range = try zipRange(in: request) {
-            body.replaceSubrange(range, with: Data("<ZIP>".utf8))
-            let boundary = try boundary(of: request)
-            body = Data(String(decoding: body, as: UTF8.self).replacingOccurrences(of: boundary, with: "<BOUNDARY>").utf8)
-            headers = headers.mapValues { $0.replacingOccurrences(of: boundary, with: "<BOUNDARY>") }
-            headers["Content-Length"] = nil
-        }
-        let head = ["\(request.httpMethod ?? "") \(request.url?.absoluteString ?? "")"]
-            + headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
-        return Data((head.joined(separator: "\n") + "\n\n").utf8) + body
+        body.replaceSubrange(range, with: Data("<ZIP>".utf8))
+        var normalized = request
+        normalized.httpBody = Data(String(decoding: body, as: UTF8.self).replacingOccurrences(of: boundary, with: "<BOUNDARY>").utf8)
+        normalized.setValue("multipart/form-data; boundary=<BOUNDARY>", forHTTPHeaderField: "Content-Type")
+        normalized.setValue(nil, forHTTPHeaderField: "Content-Length")
+        return try serialized(normalized)
+    }
+
+    private func serialized(_ request: URLRequest) throws -> Data {
+        let headers = (request.allHTTPHeaderFields ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
+        let head = ["\(request.httpMethod ?? "") \(request.url?.absoluteString ?? "")"] + headers
+        return Data((head.joined(separator: "\n") + "\n\n").utf8) + (try XCTUnwrap(request.httpBody))
     }
 
     private func boundary(of request: URLRequest) throws -> String {
