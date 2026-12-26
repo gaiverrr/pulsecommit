@@ -42,6 +42,7 @@ AFTER YOU UPDATE
 
 - Turning on a new category asks for your approval again before the next export to each destination.
 - Home may show a card to review Health access, because Workouts can now read more data.
+- If you use a webhook, approve it again in Destinations, Webhook, Export consent, because daily data now includes the names of source apps and devices. Until then nothing goes to the webhook. A shortcut set to All configured destinations still exports to the others and then shows an error. Other exports that include the webhook stop.
 
 FIXED
 

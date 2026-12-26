@@ -42,7 +42,12 @@ enum HealthExportDestinationIdentity: Codable, Equatable, Sendable {
 }
 
 struct HealthExportConsentScope: Codable, Equatable, Sendable, Identifiable {
-    static let currentDisclosureVersion = "1"
+    static func currentDisclosureVersion(for kind: HealthExportDestinationKind) -> String {
+        switch kind {
+        case .github, .telegram: return "1"
+        case .webhook: return "2"
+        }
+    }
 
     let destination: HealthExportDestinationIdentity
     let enabledCategoryIds: [String]
@@ -51,11 +56,11 @@ struct HealthExportConsentScope: Codable, Equatable, Sendable, Identifiable {
     init(
         destination: HealthExportDestinationIdentity,
         enabledCategoryIds: Set<String>,
-        disclosureVersion: String = Self.currentDisclosureVersion
+        disclosureVersion: String? = nil
     ) {
         self.destination = destination
         self.enabledCategoryIds = enabledCategoryIds.sorted()
-        self.disclosureVersion = disclosureVersion
+        self.disclosureVersion = disclosureVersion ?? Self.currentDisclosureVersion(for: destination.kind)
     }
 
     var id: String {

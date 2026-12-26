@@ -58,6 +58,7 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     case selectedDestinationNotConfigured(webhookConfigured: Bool)
     case invalidRange
     case consentRequired
+    case webhookSkippedNeedsConsent
     case limitedHealthHistory(String)
     case healthHistoryCheckFailed(String)
     case exportFailed(String)
@@ -83,6 +84,8 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
             return "Invalid date range. 'From' must be earlier than 'To', within the last 365 days."
         case .consentRequired:
             return "Open Pulse Commit to review consent for this Health export destination."
+        case .webhookSkippedNeedsConsent:
+            return "The export ran without the webhook. To send to it again, open Pulse Commit, then Destinations, Webhook, Export consent."
         case .limitedHealthHistory(let reason), .healthHistoryCheckFailed(let reason):
             return "\(reason)"
         case .exportFailed(let reason):
@@ -189,6 +192,20 @@ enum IntentRunner {
         return consented
     }
 
+    private static func webhookLostConsent(
+        _ request: ExportRequest,
+        sinkFilter: Set<String>?,
+        container: AppContainer
+    ) async -> Bool {
+        let webhook = WebhookDestinationSink.sinkID
+        guard sinkFilter?.contains(webhook) ?? true,
+              !request.enabledSinkIds.contains(webhook),
+              await container.webhookExportIsConfigured(),
+              let scope = await container.currentConsentScope(for: .webhook, categoryIDs: request.enabledCategoryIds),
+              let approved = container.consentStore.record(for: .webhook)?.scope else { return false }
+        return approved.destination == scope.destination && approved != scope
+    }
+
     static func run(
         mode: ExportRequest.Mode,
         sinkFilter: Set<String>? = nil,
@@ -202,6 +219,7 @@ enum IntentRunner {
             consentedOnly: consentedOnly,
             container: container
         )
+        let webhookSkipped = await webhookLostConsent(request, sinkFilter: sinkFilter, container: container)
         let orchestrator = await container.orchestratorFactory()
         if await !orchestrator.hasCurrentConsent(for: request) {
             throw IntentError.consentRequired
@@ -209,6 +227,9 @@ enum IntentRunner {
         let result = await orchestrator.runResult(request)
         switch result.status {
         case .success:
+            if webhookSkipped {
+                throw IntentError.webhookSkippedNeedsConsent
+            }
             return "ok"
         case .failed, .paywalled:
             if let coverageError = result.coverageError {

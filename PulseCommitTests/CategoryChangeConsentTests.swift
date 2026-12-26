@@ -108,8 +108,10 @@ final class CategoryChangeConsentTests: XCTestCase {
         XCTAssertEqual(fixture.preferences.automaticWorkoutConfigurationRevision, revision)
     }
 
-    func test_consentVersionsAreUnchanged() {
-        XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion, "1")
+    func test_onlyWebhookExportConsentVersionChanged() {
+        XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion(for: .github), "1")
+        XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion(for: .telegram), "1")
+        XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion(for: .webhook), "2")
         XCTAssertEqual(AutomaticWorkoutConsentScope.currentDisclosureVersion, "1")
         XCTAssertEqual(AutomaticWorkoutConsentScope.currentPayloadVersion, "workout-text-v1")
     }
