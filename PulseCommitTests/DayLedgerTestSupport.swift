@@ -5,9 +5,11 @@ import HealthCore
 struct LedgerDataCategory: HealthCategory {
     let id = "steps"
     let displayName = "Steps"
+    var onFetch: @Sendable () async -> Void = {}
 
     func fetch(from: Date, to: Date) async throws -> [any SampleDTO] {
-        [QuantitySampleDTO(
+        await onFetch()
+        return [QuantitySampleDTO(
             categoryID: id,
             startDate: from.addingTimeInterval(60),
             endDate: from.addingTimeInterval(120),
@@ -32,6 +34,35 @@ final class LedgerClock: @unchecked Sendable {
     var now: Date {
         get { lock.lock(); defer { lock.unlock() }; return value }
         set { lock.lock(); defer { lock.unlock() }; value = newValue }
+    }
+}
+
+actor LedgerBarrier {
+    private var isArmed = false
+    private var isReached = false
+    private var held: CheckedContinuation<Void, Never>?
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func arm() { isArmed = true }
+
+    func pass() async -> Bool {
+        guard isArmed else { return false }
+        isArmed = false
+        isReached = true
+        waiters.forEach { $0.resume() }
+        waiters = []
+        await withCheckedContinuation { held = $0 }
+        return true
+    }
+
+    func waitUntilReached() async {
+        if isReached { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        held?.resume()
+        held = nil
     }
 }
 
@@ -122,4 +153,18 @@ final class LedgerURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+}
+
+extension DayLedgerStore {
+    func begin(_ key: DayLedgerKey) {
+        begin(key, generation: generation)
+    }
+
+    func settle(_ key: DayLedgerKey, outcome: DayLedgerOutcome) {
+        settle(key, generation: generation, outcome: outcome)
+    }
+
+    func dismiss(_ key: DayLedgerKey) {
+        dismiss(DayLedgerGap(key: key, reason: .failed, generation: generation))
+    }
 }
