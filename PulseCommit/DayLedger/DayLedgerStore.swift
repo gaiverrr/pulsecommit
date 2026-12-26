@@ -91,7 +91,7 @@ actor DayLedgerStore {
             entries[key] = previous
         } else {
             active.insert(key)
-            unsaved.insert(key)
+            if !corrupt { unsaved.insert(key) }
         }
         return false
     }

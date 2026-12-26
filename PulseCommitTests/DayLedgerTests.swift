@@ -954,6 +954,8 @@ final class DayLedgerTests: XCTestCase {
             XCTAssertEqual(LedgerURLProtocol.requests.count, 2)
             let direct = await fixture.ledger.gap(for: day)
             XCTAssertNil(direct)
+            let shown = await fixture.container.dayGaps(retaining: day, now: clock.now, timezone: utc)
+            XCTAssertEqual(shown, [])
 
             let marker = String(decoding: try XCTUnwrap(markerDefaults.data(forKey: DayLedgerStore.unsavedKey)), as: UTF8.self)
             XCTAssertFalse(marker.contains("1001234567890"))
