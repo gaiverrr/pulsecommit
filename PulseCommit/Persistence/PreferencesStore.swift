@@ -30,7 +30,7 @@ final class PreferencesStore {
         static let webhookPausedByInvalidEdit = "pulse_commit.webhook.paused_by_invalid_edit"
         static let automaticWorkoutTelegramEnabled = "pulse_commit.telegram.automatic_workouts_enabled"
         static let webhookApprovalHistoryMigrated = "pulse_commit.webhook.approval_history_migrated"
-        static let webhookLastSentWorkouts = "pulse_commit.webhook.last_sent_workouts"
+        static let webhookSentDailyOnly = "pulse_commit.webhook.sent_daily_only"
         static let automaticWorkoutWebhookEnabled = "pulse_commit.webhook.automatic_workouts_enabled"
         static let automaticWorkoutRegistrationFailed = "pulse_commit.telegram.automatic_workouts_registration_failed"
         static let automaticWorkoutHeartRateDeadline = "pulse_commit.automatic_workouts.heart_rate_deadline"
@@ -208,7 +208,7 @@ final class PreferencesStore {
             Key.webhookPausedByInvalidEdit,
             Key.automaticWorkoutTelegramEnabled,
             Key.automaticWorkoutWebhookEnabled,
-            Key.webhookLastSentWorkouts,
+            Key.webhookSentDailyOnly,
             Key.webhookApprovalHistoryMigrated,
             Key.automaticWorkoutRegistrationFailed,
             Key.automaticWorkoutHeartRateDeadline,
@@ -367,7 +367,7 @@ final class PreferencesStore {
         set {
             let changed = newValue != automaticWorkoutWebhookEnabled
             if changed { automaticWorkoutWebhookConfigurationRevision &+= 1 }
-            if changed { webhookLastSentWorkouts = true }
+            if changed { webhookSentDailyOnly = false }
             if newValue == false { automaticWorkoutWebhookConsentStore?.invalidate() }
             defaults.set(newValue, forKey: Key.automaticWorkoutWebhookEnabled)
             if changed { automaticWorkoutConfigurationChanged?() }
@@ -379,9 +379,9 @@ final class PreferencesStore {
         set { defaults.set(newValue, forKey: Key.webhookApprovalHistoryMigrated) }
     }
 
-    var webhookLastSentWorkouts: Bool {
-        get { defaults.bool(forKey: Key.webhookLastSentWorkouts) }
-        set { defaults.set(newValue, forKey: Key.webhookLastSentWorkouts) }
+    var webhookSentDailyOnly: Bool {
+        get { defaults.bool(forKey: Key.webhookSentDailyOnly) }
+        set { defaults.set(newValue, forKey: Key.webhookSentDailyOnly) }
     }
 
     var automaticWorkoutDeliveryEnabled: Bool {

@@ -475,7 +475,7 @@ struct TelegramDestinationView: View {
                             Text("Attach ZIP")
                                 .font(.pcBodySemibold)
                                 .foregroundStyle(Theme.text)
-                            Text("On: the summary and a ZIP with the JSON and route files. Off: the summary text only. Turning it on again asks for consent.")
+                            Text("On: the summary and a ZIP with the JSON and route files. Off: the summary text only. Sending a ZIP needs consent again after you turn this back on.")
                                 .font(.pcCaption)
                                 .foregroundStyle(Theme.muted)
                         }

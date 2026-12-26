@@ -65,7 +65,7 @@ struct DestinationsView: View {
                                     subtitle: webhookStatus.subtitle(host: webhookHost),
                                     statusText: webhookStatus.text,
                                     statusColor: webhookStatus.color,
-                                    configured: webhookHost != nil,
+                                    configured: webhookHost != nil || webhookSwitchedOn,
                                     enabled: $webhookSwitchedOn,
                                     onToggle: setWebhookEnabled,
                                     toggleAccessibilityId: "destinations.webhook.toggle"
@@ -130,6 +130,7 @@ struct DestinationsView: View {
 
     enum WebhookStatus: Equatable {
         case notSet
+        case unreadable
         case off
         case paused
         case review
@@ -138,7 +139,7 @@ struct DestinationsView: View {
 
         init(configured: Bool, dailyEnabled: Bool, dailyReady: Bool, receivesWorkouts: Bool, paused: Bool) {
             if !configured {
-                self = .notSet
+                self = dailyEnabled || receivesWorkouts ? .unreadable : .notSet
             } else if !dailyEnabled && !receivesWorkouts {
                 self = .off
             } else if paused {
@@ -153,6 +154,7 @@ struct DestinationsView: View {
         var text: String {
             switch self {
             case .notSet: return "● NOT SET"
+            case .unreadable: return "● UNREADABLE"
             case .off: return "● OFF"
             case .paused: return "● PAUSED"
             case .review: return "● REVIEW"
@@ -164,12 +166,13 @@ struct DestinationsView: View {
         var color: Color {
             switch self {
             case .notSet, .off: return Theme.dim
-            case .paused, .review: return Theme.warn
+            case .unreadable, .paused, .review: return Theme.warn
             case .connected, .workoutsOnly: return Theme.success
             }
         }
 
         func subtitle(host: String?) -> String {
+            if self == .unreadable { return "Could not read the settings from Keychain" }
             guard let host else { return "POST JSON to your own HTTPS endpoint" }
             return self == .workoutsOnly ? "\(host) · finished workouts only" : host
         }

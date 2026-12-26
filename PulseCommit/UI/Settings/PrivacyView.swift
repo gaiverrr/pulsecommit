@@ -16,7 +16,7 @@ struct PrivacyView: View {
                         Divider().background(Theme.divider)
                         privacyParagraph(
                             title: "Where your data goes.",
-                            body: "Before the first export to each exact GitHub repo, Telegram chat/topic or webhook URL, Pulse Commit shows the selected Health categories, formats, possible readers, and remote retention. You must allow each destination separately. Telegram gets the summary and, while Attach ZIP is on, a ZIP of the files; turning it on again asks for consent. GitHub data may be visible to collaborators, organization readers, or anyone if the repo is public. Telegram data may be available to chat members and bot operators; an AI service may process it only when you chose an AI-backed bot or chat. With Daily export on, the owner of your webhook URL receives the summary, which names your source apps and devices, and the file list, can keep them, and may pass them to an AI service. Pulse Commit has no AI integration."
+                            body: "Before the first export to each exact GitHub repo, Telegram chat/topic or webhook URL, Pulse Commit shows the selected Health categories, formats, possible readers, and remote retention. You must allow each destination separately. Telegram gets the summary and, while Attach ZIP is on, a ZIP of the files; sending a ZIP needs consent again after you turn that setting back on. GitHub data may be visible to collaborators, organization readers, or anyone if the repo is public. Telegram data may be available to chat members and bot operators; an AI service may process it only when you chose an AI-backed bot or chat. With Daily export on, the owner of your webhook URL receives the summary, which names your source apps and devices, and the file list, can keep them, and may pass them to an AI service. Pulse Commit has no AI integration."
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(
@@ -36,7 +36,7 @@ struct PrivacyView: View {
                         Divider().background(Theme.divider)
                         privacyParagraph(
                             title: "A delivery record stays on device.",
-                            body: "For each day and destination, Pulse Commit keeps on this iPhone whether delivery was confirmed, so Home can offer to send a missed day. The record holds a hash of the destination address and no Health data. It is kept for up to 60 days, excluded from backup, and removed by Reset all data."
+                            body: "For each day and destination, Pulse Commit keeps on this iPhone whether delivery was confirmed, so Home can offer to send a missed day. The record holds a hash of the destination address and no Health data. Records older than 60 days are removed the next time the app reads or writes the record. The record file is excluded from backup. If it cannot be saved, the day and the address hash are kept in the app's settings until it can. Reset all data removes the record."
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(

@@ -201,12 +201,13 @@ enum IntentRunner {
     private static func webhookLostConsent(
         _ request: ExportRequest,
         sinkFilter: Set<String>?,
+        categories: Set<String>,
         container: AppContainer
     ) async -> Bool {
         let webhook = WebhookDestinationSink.sinkID
         guard sinkFilter?.contains(webhook) ?? true,
               !request.enabledSinkIds.contains(webhook) else { return false }
-        return await container.webhookDailyApprovalWasLost(categoryIDs: request.enabledCategoryIds)
+        return await container.webhookDailyApprovalWasLost(categoryIDs: categories)
     }
 
     static func run(
@@ -222,7 +223,9 @@ enum IntentRunner {
             consentedOnly: consentedOnly,
             container: container
         )
-        let webhookSkipped = await webhookLostConsent(request, sinkFilter: sinkFilter, container: container)
+        let webhookSkipped = await webhookLostConsent(
+            request, sinkFilter: sinkFilter, categories: request.enabledCategoryIds, container: container
+        )
         let orchestrator = await container.orchestratorFactory()
         if await !orchestrator.hasCurrentConsent(for: request) {
             throw IntentError.consentRequired
@@ -230,7 +233,9 @@ enum IntentRunner {
         let result = await orchestrator.runResult(request)
         switch result.status {
         case .success:
-            if webhookSkipped, await webhookLostConsent(request, sinkFilter: sinkFilter, container: container) {
+            if webhookSkipped, await webhookLostConsent(
+                request, sinkFilter: sinkFilter, categories: container.preferences.enabledCategoryIds, container: container
+            ) {
                 throw IntentError.webhookSkippedNeedsConsent
             }
             return "ok"

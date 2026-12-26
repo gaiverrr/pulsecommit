@@ -157,7 +157,7 @@ final class CategoryChangeConsentTests: XCTestCase {
         let source = try repositoryFile("PulseCommit/UI/Settings/PrivacyView.swift")
         XCTAssertTrue(source.contains("Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them."))
         XCTAssertTrue(source.contains("Turning off Daily export on the Webhook screen does not stop them; the Webhook switch in Destinations turns off both."))
-        XCTAssertTrue(source.contains("while Attach ZIP is on, a ZIP of the files; turning it on again asks for consent."))
+        XCTAssertTrue(source.contains("while Attach ZIP is on, a ZIP of the files; sending a ZIP needs consent again after you turn that setting back on."))
     }
 
     private func repositoryFile(_ relativePath: String) throws -> String {

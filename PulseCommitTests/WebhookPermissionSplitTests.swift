@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import XCTest
 import HealthCore
 @testable import PulseCommit
@@ -358,7 +359,7 @@ final class WebhookPermissionSplitTests: XCTestCase {
         XCTAssertFalse(fixture.container.preferences.webhookExportEnabled)
 
         try await fixture.container.saveWebhookSettings(endpoint: "https://hooks.example.com/other", token: "token", tokenHeader: "Authorization")
-        XCTAssertFalse(fixture.container.preferences.webhookLastSentWorkouts)
+        XCTAssertFalse(fixture.container.preferences.webhookSentDailyOnly)
     }
 
     func test_listSwitchOpensTheScreenOnlyWhenWorkoutsWereSent() async throws {
@@ -374,6 +375,95 @@ final class WebhookPermissionSplitTests: XCTestCase {
             XCTAssertEqual(path, workouts ? [.webhook] : [])
             XCTAssertEqual(fixture.container.webhookIsSwitchedOn, !workouts)
         }
+    }
+
+    func test_listSwitchOnWithoutProofOfDailyOnlyOpensTheScreen() async throws {
+        let switchedOffIn120 = try ScopeFixture.make()
+        try await switchedOffIn120.configureWebhook(daily: true, workouts: true)
+        switchedOffIn120.container.turnOffWebhook()
+        for key in switchedOffIn120.defaults.dictionaryRepresentation().keys
+        where key == PreferencesStore.Key.webhookSentDailyOnly || key == PreferencesStore.Key.webhookApprovalHistoryMigrated {
+            switchedOffIn120.defaults.removeObject(forKey: key)
+        }
+        await switchedOffIn120.container.migrateWebhookEnrolmentIfNeeded()
+        await switchedOffIn120.container.migrateWebhookEnrolmentIfNeeded()
+
+        let newURL = try ScopeFixture.make()
+        try await newURL.configureWebhook(daily: true, workouts: false)
+        newURL.container.turnOffWebhook()
+        try await newURL.container.saveWebhookSettings(endpoint: "https://hooks.example.com/other", token: "token", tokenHeader: "Authorization")
+
+        for fixture in [switchedOffIn120, newURL] {
+            var path: [RootTabView.DestinationsRoute] = []
+            DestinationsView.switchWebhook(true, container: fixture.container, path: Binding(get: { path }, set: { path = $0 }))
+            XCTAssertEqual(path, [.webhook])
+            XCTAssertFalse(fixture.container.preferences.webhookExportEnabled)
+            XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+            XCTAssertNil(fixture.container.consentStore.record(for: .webhook))
+            XCTAssertNil(fixture.workoutConsent.record())
+        }
+    }
+
+    func test_listSwitchStaysOnAndUsableWhileTheKeychainIsUnreadable() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: false, workouts: true)
+        fixture.secrets.setLocked(true)
+        let view = DestinationsView(path: .constant([])).environmentObject(fixture.container)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(nanoseconds: 700_000_000)
+        let locked = try accentPixelsInSwitchColumn(of: window)
+        XCTAssertGreaterThan(locked, 200, "the switch must look on and enabled")
+
+        DestinationsView.switchWebhook(false, container: fixture.container, path: .constant([]))
+        fixture.secrets.setLocked(false)
+        XCTAssertNil(fixture.workoutConsent.record())
+        let target = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNil(target)
+        try await Task.sleep(nanoseconds: 700_000_000)
+        let switchedOff = try accentPixelsInSwitchColumn(of: window)
+        XCTAssertLessThan(switchedOff, 50)
+    }
+
+    private func accentPixelsInSwitchColumn(of window: UIWindow) throws -> Int {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let source = try XCTUnwrap(image.cgImage)
+        var pixels = [UInt8](repeating: 0, count: source.width * source.height * 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixels, width: source.width, height: source.height, bitsPerComponent: 8, bytesPerRow: source.width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+        return (0..<source.width * source.height).filter { index in
+            let (red, green, blue) = (pixels[index * 4], pixels[index * 4 + 1], pixels[index * 4 + 2])
+            return index % source.width > 280 && red > 140 && green > 210 && blue < 120
+        }.count
+    }
+
+    func test_reviewWarningUsesTheCategoriesOfTheMomentAfterDelivery() async throws {
+        let deliveries = ScopeCounter()
+        let changed: Set<String> = ["steps", "workouts"]
+        let destination = HealthExportDestinationIdentity(webhook: try WebhookConfiguration(
+            endpoint: XCTUnwrap(URL(string: ScopeFixture.endpoint)), token: nil
+        ).consentIdentity)
+        let fixture = try await intentFixture(deliveries, duringDelivery: { container in
+            container.preferences.enabledCategoryIds = changed
+            container.consentStore.accept(HealthExportConsentScope(destination: destination, enabledCategoryIds: changed))
+        })
+        try await fixture.configureWebhook(daily: true, workouts: false)
+        fixture.container.preferences.enabledCategoryIds = ["steps", "sleep", "workouts"]
+        try await approveGitHub(fixture)
+        try await runAll(fixture)
+        XCTAssertEqual(deliveries.value, 1)
+        let ready = await fixture.container.webhookExportIsReady()
+        XCTAssertTrue(ready)
     }
 
     func test_onlyTheWebhookOnlyChoiceGetsTheWorkoutsOnlyError() async throws {
@@ -483,7 +573,18 @@ final class WebhookPermissionSplitTests: XCTestCase {
         XCTAssertTrue(view.contains("the Webhook switch in Destinations turns off both"))
         for text in [policy, view] {
             XCTAssertTrue(text.contains("a hash of the destination address"))
-            XCTAssertTrue(text.contains("up to \(DayLedgerStore.retentionDays) days, excluded from backup, and removed by Reset all data"))
+            XCTAssertTrue(text.contains("Records older than \(DayLedgerStore.retentionDays) days are removed the next time the app reads or writes the record."))
+            XCTAssertTrue(text.contains("The record file is excluded from backup. If it cannot be saved, the day and the address hash are kept in the app's settings until it can."))
+            XCTAssertFalse(text.contains("days, excluded from backup"))
+        }
+    }
+
+    func test_textsSayThatSendingAZIPNeedsConsentAgain() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        for path in ["docs/legal/privacy-policy.md", "PulseCommit/UI/Settings/PrivacyView.swift", "PulseCommit/UI/Destinations/TelegramDestinationView.swift"] {
+            let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(text.localizedCaseInsensitiveContains("sending a ZIP needs consent again after"), path)
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("turning it on again asks"), path)
         }
     }
 
@@ -493,6 +594,8 @@ final class WebhookPermissionSplitTests: XCTestCase {
             Status(configured: configured, dailyEnabled: daily, dailyReady: ready, receivesWorkouts: workouts, paused: paused)
         }
         XCTAssertEqual(status(false, false, false, false), .notSet)
+        XCTAssertEqual(status(false, false, false, true), .unreadable)
+        XCTAssertEqual(Status.unreadable.subtitle(host: nil), "Could not read the settings from Keychain")
         XCTAssertEqual(status(true, false, false, false), .off)
         XCTAssertEqual(status(true, false, false, true), .workoutsOnly)
         XCTAssertEqual(status(true, true, false, true), .review)

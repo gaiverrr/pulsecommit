@@ -11,6 +11,9 @@ final class DestinationScopeRenderTests: XCTestCase {
         try await capture("webhook-workouts-only-daily", WebhookDestinationView(), fixture, height: 1_900)
         try await capture("webhook-workouts-only-top", WebhookDestinationView(), fixture)
         try await capture("destinations-workouts-only", DestinationsView(path: .constant([])), fixture)
+        fixture.secrets.setLocked(true)
+        try await capture("destinations-webhook-unreadable", DestinationsView(path: .constant([])), fixture)
+        fixture.secrets.setLocked(false)
         fixture.container.turnOffWebhook()
         try await capture("destinations-webhook-off", DestinationsView(path: .constant([])), fixture)
     }

@@ -139,11 +139,11 @@ extension AppContainer {
         preferences.webhookExportEnabled = false
         consentStore.forgetWebhookApproval()
         disableAutomaticWorkoutWebhookDelivery()
-        preferences.webhookLastSentWorkouts = false
+        preferences.webhookSentDailyOnly = false
     }
 
     func turnOffWebhookDailyExport() {
-        preferences.webhookLastSentWorkouts = preferences.automaticWorkoutWebhookEnabled
+        if webhookIsSwitchedOn { preferences.webhookSentDailyOnly = !preferences.automaticWorkoutWebhookEnabled }
         preferences.webhookExportEnabled = false
         noteWebhookChanged()
     }
@@ -153,15 +153,16 @@ extension AppContainer {
     }
 
     func turnOffWebhook() {
-        let sentWorkouts = preferences.automaticWorkoutWebhookEnabled
+        guard webhookIsSwitchedOn else { return }
+        let sentDailyOnly = !preferences.automaticWorkoutWebhookEnabled
         preferences.webhookExportEnabled = false
         disableAutomaticWorkoutWebhookDelivery()
-        preferences.webhookLastSentWorkouts = sentWorkouts
+        preferences.webhookSentDailyOnly = sentDailyOnly
         noteWebhookChanged()
     }
 
     func turnOnWebhookIfItSentDailyExportsOnly() -> Bool {
-        guard !preferences.webhookLastSentWorkouts else { return false }
+        guard preferences.webhookSentDailyOnly else { return false }
         preferences.webhookExportEnabled = true
         noteWebhookChanged()
         return true
