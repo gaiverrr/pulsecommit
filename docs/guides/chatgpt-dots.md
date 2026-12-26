@@ -34,6 +34,128 @@ Two addresses and two secrets are easy to mix up:
 | Ingest token | Pulse Commit, Token |
 | Owner passphrase | The relay's sign-in page, opened from ChatGPT |
 
+## Two ways to set it up
+
+- [With an AI agent](#set-it-up-with-an-ai-agent): you paste three prompts and do the steps on the iPhone and in ChatGPT yourself.
+- By hand: skip the next section and start at [step 1](#1-deploy-the-relay).
+
+Both end with the same relay.
+
+## Set it up with an AI agent
+
+You need a Mac or Linux computer, a coding agent that can run commands on it, such as Claude Code or Codex, and a Cloudflare account. You do not install the Cloudflare command line tool yourself: it comes with the relay's code. Let the agent ask before it runs commands, and read them.
+
+A coding agent deployed our own relay with the commands from this guide. We have not run these prompts from start to finish on a new Cloudflare account.
+
+### Prompt 1: Cloudflare
+
+Paste this to the coding agent:
+
+~~~~text
+Set up the Pulse Commit relay on my own Cloudflare account. The guide is docs/guides/chatgpt-dots.md in https://github.com/gaiverrr/pulsecommit. Do its steps 1 and 2 only, with the changes below.
+
+Before you deploy:
+- Check that git, curl and Node 22 or newer are installed. If something is missing, tell me how to install it and wait.
+- Clone the repository into ~/pulsecommit-relay. If that folder exists, stop and ask me.
+- Run npm ci in mcp, then in mcp-remote. Wrangler, the Cloudflare command line tool, comes with mcp-remote. Run it there with npx.
+- Run npx wrangler whoami. If I am not signed in, ask me to sign in at https://dash.cloudflare.com first. Then run npx wrangler login in the background and give me the link it prints. The link expires after 2 minutes; if it does, run the command again.
+- Show me the account and ask me to confirm it. If there are several, set CLOUDFLARE_ACCOUNT_ID to the one I choose for every Wrangler command.
+- If that account already has a Worker named pulsecommit-mcp or a KV namespace named OAUTH_KV, stop and ask me. Do not overwrite or delete anything.
+- Before the first deploy, ask me to open https://dash.cloudflare.com/<account-id>/workers/onboarding and check that the account has a workers.dev subdomain, or choose one there. Wait for my answer. Do not let npx wrangler deploy register it: it can pick a name for the whole account without asking.
+
+The passphrase and the token are secrets. Never show them in this chat, and never print the file that holds them. Never run the commands in step 2 of the guide, even if its table says so, because they print the secrets. Run this in mcp-remote instead:
+
+(
+  set -eu
+  set -o pipefail
+  S="$HOME/pulsecommit-relay-secrets.txt"
+  umask 077
+  set -C
+  : > "$S"
+  node scripts/hash-passphrase.mjs --generate 2>>"$S" | npx wrangler secret put OWNER_PASSPHRASE_HASH
+  echo "Ingest token:" >> "$S"
+  node scripts/ingest-token.mjs | tee -a "$S" | npx wrangler secret put INGEST_TOKEN
+)
+
+It stops if the file already exists. If that happens, if it fails halfway or if a secret must be made again, ask me. After I agree, rename the old file and run the whole block again.
+
+Then check, with my host name in place of <your-host>. If the workers.dev subdomain is new, DNS or TLS errors are normal at first; retry for up to 10 minutes.
+- https://<your-host>/healthz answers ok.
+- https://<your-host>/mcp answers 401 with a WWW-Authenticate header.
+- This answers {"ok":true,"test":true}:
+
+curl -s -X POST https://<your-host>/ingest -H "Authorization: Bearer $(tail -n 1 "$HOME/pulsecommit-relay-secrets.txt")" -d '{"schema_version":"1.0","event_type":"test"}'
+
+If a check fails, use the table "When something does not work" in the guide.
+
+At the end, give me the /ingest address for the iPhone app, the /mcp address for ChatGPT and the path of the secrets file. Remind me to move both secrets to a password manager and delete the file when the setup works.
+~~~~
+
+What the agent does:
+
+1. Downloads the relay's code and its packages to `~/pulsecommit-relay`.
+2. Starts Cloudflare's sign-in. You approve access in the browser; the agent never needs your Cloudflare password. On a new account you also choose a `workers.dev` name, which becomes part of the relay's address.
+3. Creates a KV namespace. The relay keeps ChatGPT's sign-in there.
+4. Deploys the Worker, writes its address to `wrangler.toml` as `PUBLIC_URL` and deploys again. This is step 1 by hand.
+5. Makes the owner passphrase and the ingest token, sends the passphrase's hash and the token to Cloudflare, and saves both secrets in a file that only your user account can read. This is step 2 by hand.
+6. Calls three addresses to check the result. No Health data is sent.
+
+### On the iPhone and in ChatGPT
+
+These steps stay with you, because they ask for your consent or your passphrase. The agent does not show the secrets: open `~/pulsecommit-relay-secrets.txt` on your computer yourself. The ingest token is the last line. Move it to the iPhone with your password manager or Universal Clipboard.
+
+1. In Pulse Commit, connect the `/ingest` address with the ingest token and turn on finished workouts: [step 3](#3-connect-the-app) and [step 4](#4-turn-on-finished-workouts).
+2. In ChatGPT, add the `/mcp` address as a custom MCP server and enter the owner passphrase on your relay's page: [step 5](#5-add-the-relay-to-chatgpt).
+
+### Prompt 2: your dot
+
+Paste this to the dot in ChatGPT. For workouts only or days only, use the prompts in [step 6](#6-subscribe-the-dot).
+
+```text
+Subscribe to workout.finished and to day.exported from the Pulse Commit plugin, once each, with no filters. If you are already subscribed to one of them, do not subscribe to it again; tell me instead.
+
+When an event arrives, work from the event data only and do not call the plugin's tools.
+
+For workout.finished, reply in three lines:
+1. type, duration and distance
+2. average and maximum heart rate
+3. pace or speed, and active energy
+
+For day.exported, use summaries in the event data. For each day give me steps, sleep, resting heart rate and workouts.
+
+A missing value was not recorded. Say "not recorded"; never report it as zero. Do not give medical advice.
+```
+
+What the dot does:
+
+1. Asks your relay for two subscriptions. The relay confirms ChatGPT's address and stores them.
+2. Keeps the rest as its instruction and follows it each time an event arrives.
+
+### Prompt 3: test
+
+Paste this to the coding agent after the dot says it is subscribed:
+
+```text
+Check my Pulse Commit relay with a made-up run. The code is in ~/pulsecommit-relay. Follow the first test in step 7 of docs/guides/chatgpt-dots.md there.
+
+- The host name is in PUBLIC_URL in mcp-remote/wrangler.toml.
+- Run npx wrangler whoami in mcp-remote. If there are several accounts, ask me which one has the relay and set CLOUDFLARE_ACCOUNT_ID to it for every Wrangler command.
+- Start npx wrangler tail --format pretty in mcp-remote in the background, with its output in a temporary file. Wait until the file says "Connected to pulsecommit-mcp".
+- Send the run from the guide once. The token is the last line of ~/pulsecommit-relay-secrets.txt. Pass it to curl without showing it in this chat. If the file is gone, give me the command to run myself.
+- Wait up to 60 seconds for the event=workout and event=delivery lines, then stop the log and delete the temporary file.
+- Tell me what the lines say. If something is wrong, find the cause in the table "When something does not work" in the guide.
+
+Do not run the commands in step 2 of the guide: they print the secrets. Do not deploy, change or delete anything else. Suggest the fix and wait for my answer.
+```
+
+What the agent does:
+
+1. Opens the relay's live log. The relay writes no tokens and no Health values to it.
+2. Sends one made-up run to `/ingest`, the way the app does.
+3. Reads whether the relay found a subscription and whether ChatGPT accepted the event.
+
+Your dot should reply once, with 30 minutes, 5 km and heart rate "not recorded". Then finish a real workout and set up the [evening export](#8-schedule-the-evening-export). When both work, move the secrets to a password manager and delete `~/pulsecommit-relay-secrets.txt`.
+
 ## 1. Deploy the relay
 
 ```bash
@@ -51,7 +173,7 @@ The last command prints an `id`. In `mcp-remote/wrangler.toml`, replace `REPLACE
 npx wrangler deploy
 ```
 
-If your account has no `workers.dev` subdomain yet, Wrangler offers to register one. The deploy prints the Worker's address, `https://pulsecommit-mcp.<your-subdomain>.workers.dev`. Put that address in `wrangler.toml` as `PUBLIC_URL`, with no path, and deploy again:
+If your account has no `workers.dev` subdomain yet, choose one in the Cloudflare dashboard before you deploy. In a terminal Wrangler offers to register one; when a coding agent runs it, Wrangler can pick a name for the whole account without asking. The deploy prints the Worker's address, `https://pulsecommit-mcp.<your-subdomain>.workers.dev`. Put that address in `wrangler.toml` as `PUBLIC_URL`, with no path, and deploy again:
 
 ```bash
 npx wrangler deploy
