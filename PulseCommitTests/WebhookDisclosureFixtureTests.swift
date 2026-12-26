@@ -103,7 +103,7 @@ final class WebhookDisclosureFixtureTests: XCTestCase {
         let files = try XCTUnwrap(body["files"] as? [[String: Any]])
         XCTAssertTrue(files.allSatisfy { Set($0.keys) == ["path", "bytes"] })
         let paths = files.compactMap { $0["path"] as? String }
-        let named = paths.filter { $0.contains("11111111-2222-3333-4444-555555555555-outdoor_run") }
+        let named = paths.filter { $0.contains("11111111-2222-3333-4444-555555555555-outdoor-run") }
         XCTAssertTrue(named.contains { $0.hasPrefix("workouts/") })
         XCTAssertTrue(named.contains { $0.hasPrefix("routes/") })
         XCTAssertTrue(paths.contains { $0.hasPrefix("samples/wrist_temperature") })

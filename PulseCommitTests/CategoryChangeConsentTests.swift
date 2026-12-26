@@ -140,7 +140,7 @@ final class CategoryChangeConsentTests: XCTestCase {
 
     func test_privacyPolicyListsNewWorkoutFieldsAndCategoryRule() throws {
         let policy = try repositoryFile("docs/legal/privacy-policy.md")
-        XCTAssertTrue(policy.contains("Health ID, type, source app or device, start and end time, duration, elapsed and moving time, distance, pace, energy, average and maximum heart rate, effort, 1-minute heart rate recovery, heart-rate zones, laps and segments"))
+        XCTAssertTrue(policy.contains("Health ID, type, source app or device, start and end time, duration, elapsed and moving time, distance, pace or speed, energy, average and maximum heart rate, effort, 1-minute heart rate recovery, heart-rate zones, laps and segments"))
         XCTAssertTrue(policy.contains("per-source energy totals, wrist temperature with its source"))
         XCTAssertTrue(policy.contains("Sources are given by name and bundle identifier."))
         XCTAssertTrue(policy.contains("Either can be on alone, and changing or removing the URL turns both off."))
