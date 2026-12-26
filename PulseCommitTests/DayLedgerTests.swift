@@ -1148,9 +1148,12 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertNil(fixture.viewModel.pendingConsentScope)
 
         preferences.enabledCategoryIds = ["steps"]
+        let scope = await fixture.container.currentConsentScope(for: .telegram)
+        fixture.container.consentStore.accept(try XCTUnwrap(scope))
         fixture.hooks.onFetch = { preferences.enabledCategoryIds = ["steps", "sleep"] }
         await fixture.viewModel.runExport(sinkOverride: ["telegram"], modeOverride: .lastDayOnly)
-        XCTAssertNotNil(fixture.viewModel.pendingConsentScope)
+        XCTAssertEqual(fixture.log.requests.count, 2)
+        XCTAssertEqual(fixture.viewModel.pendingConsentScope?.enabledCategoryIds.count, 2)
         preferences.enabledCategoryIds = []
         await fixture.viewModel.allowPendingConsent()
         XCTAssertNil(fixture.viewModel.pendingConsentScope)
