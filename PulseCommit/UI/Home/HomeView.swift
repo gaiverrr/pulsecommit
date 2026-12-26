@@ -28,6 +28,10 @@ struct HomeView: View {
     // viewModel.currentPeriod. The Menu does NOT dispatch an export.
     var onSelectPeriod: (HomeViewModel.Period) -> Void = { _ in }
     var shareDay: ShareDayModel? = nil
+    var dayGaps: [DayLedgerGap] = []
+    var failedDayGap: DayLedgerKey? = nil
+    var onSendDayGap: (DayLedgerGap) -> Void = { _ in }
+    var onDismissDayGap: (DayLedgerGap) -> Void = { _ in }
 
     static let moreHealthDataTitle = "More Health data available"
     static let moreHealthDataBody = "This version can read more workout data for the Workouts category."
@@ -66,6 +70,13 @@ struct HomeView: View {
                     if viewModel.sessionExpired {
                         sessionExpiredBanner
                     }
+                    DayGapCard(
+                        gaps: dayGaps,
+                        failedKey: failedDayGap,
+                        sendDisabled: isRunning,
+                        onSend: onSendDayGap,
+                        onDismiss: onDismissDayGap
+                    )
                     bigButton
                     recentCommitsCard
                     liveStatsCard

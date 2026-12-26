@@ -10,6 +10,7 @@ final class AppContainer: ObservableObject {
     let healthStore: any HealthStoreAuthorizing
     let registry: CategoryRegistry
     let consentStore: HealthExportConsentStore
+    let dayLedger: DayLedgerStore
     let automaticWorkoutConsentStore: AutomaticWorkoutConsentStore
     let automaticWorkoutAttempts: any AutomaticWorkoutAttemptStoring
     private(set) var automaticWorkoutCoordinator: AutomaticWorkoutDeliveryCoordinator?
@@ -39,6 +40,7 @@ final class AppContainer: ObservableObject {
         healthStore: any HealthStoreAuthorizing,
         registry: CategoryRegistry,
         consentStore: HealthExportConsentStore = HealthExportConsentStore(),
+        dayLedger: DayLedgerStore = DayLedgerStore(url: nil),
         automaticWorkoutConsentStore: AutomaticWorkoutConsentStore = AutomaticWorkoutConsentStore(),
         automaticWorkoutAttempts: any AutomaticWorkoutAttemptStoring = InMemoryAutomaticWorkoutAttemptStore(),
         automaticWorkoutWebhookConsentStore: AutomaticWorkoutWebhookConsentStore = AutomaticWorkoutWebhookConsentStore(),
@@ -51,6 +53,7 @@ final class AppContainer: ObservableObject {
         self.healthStore = healthStore
         self.registry = registry
         self.consentStore = consentStore
+        self.dayLedger = dayLedger
         self.automaticWorkoutConsentStore = automaticWorkoutConsentStore
         self.automaticWorkoutAttempts = automaticWorkoutAttempts
         preferences.bindConsentStore(consentStore)

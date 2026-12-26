@@ -4,6 +4,7 @@ import HealthCore
 struct WebhookDeliveryError: LocalizedError, Equatable {
     let host: String
     let reason: String
+    var underlying: WebhookSinkError? = nil
 
     var errorDescription: String? { "webhook \(host): \(reason)" }
 }
@@ -35,7 +36,7 @@ final class WebhookDestinationSink: Sink {
             let delivery = try await sink.deliverDaily(snapshot: snapshot, files: files, onAttempt: onAttempt)
             return .success(reference: Self.reference(host: sink.host, statusCode: delivery.statusCode), url: nil)
         } catch let error as WebhookSinkError {
-            throw WebhookDeliveryError(host: sink.host, reason: error.localizedDescription)
+            throw WebhookDeliveryError(host: sink.host, reason: error.localizedDescription, underlying: error)
         }
     }
 }
