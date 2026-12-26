@@ -82,7 +82,7 @@ It stops if the file already exists. If that happens, if it fails halfway or if 
 Then check, with my host name in place of <your-host>. If the workers.dev subdomain is new, DNS or TLS errors are normal at first; retry for up to 10 minutes.
 - https://<your-host>/healthz answers ok.
 - https://<your-host>/mcp answers 401 with a WWW-Authenticate header.
-- This answers {"ok":true,"test":true}:
+- This answers JSON that starts with {"ok":true,"test":true and names the receiver pulsecommit-relay. Both subscription counts are 0 until ChatGPT subscribes:
 
 curl -s -X POST https://<your-host>/ingest -H "Authorization: Bearer $(tail -n 1 "$HOME/pulsecommit-relay-secrets.txt")" -d '{"schema_version":"1.0","event_type":"test"}'
 
@@ -219,7 +219,7 @@ curl -X POST https://$HOST/ingest \
   -d '{"schema_version":"1.0","event_type":"test"}'
 ```
 
-The answer is `{"ok":true,"test":true}`. `{"error":"unauthorized"}` means the token is not the one you stored.
+The answer starts with `{"ok":true,"test":true` and has `"receiver":"pulsecommit-relay"`. Under `subscriptions`, both counts are 0 until ChatGPT subscribes. A relay deployed from an older version answers only `{"ok":true,"test":true}`. `{"error":"unauthorized"}` means the token is not the one you stored.
 
 ## 3. Connect the app
 
