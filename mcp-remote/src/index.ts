@@ -1,7 +1,7 @@
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { handleAuthorize } from './authorize.js';
 import { type Env, publicOrigin, stateStub } from './env.js';
-import { handleIngest } from './ingest.js';
+import { handleIngest, RECEIVER } from './ingest.js';
 import { handleMcp, type McpProps } from './mcp.js';
 import { guardRegistration } from './register.js';
 import { logEvent, runtime } from './runtime.js';
@@ -14,6 +14,11 @@ const KNOWN_ROUTES = new Set(['/', '/healthz', '/mcp', '/ingest', '/authorize', 
 
 function text(body: string, status = 200): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+function statusLine(request: Request, line: string): Response {
+  if (request.method === 'GET' || request.method === 'HEAD') return text(line);
+  return Response.json({ error: 'method_not_allowed', receiver: RECEIVER }, { status: 405, headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' } });
 }
 
 function resourceMetadata(origin: string): { resource: string; authorization_servers: string[] } {
@@ -31,9 +36,9 @@ const defaultHandler = {
     const { pathname } = new URL(request.url);
     switch (pathname) {
       case '/':
-        return text('pulsecommit-mcp remote, see /mcp\n');
+        return statusLine(request, 'pulsecommit-mcp remote, see /mcp\n');
       case '/healthz':
-        return text('ok\n');
+        return statusLine(request, 'ok\n');
       case '/ingest':
         return handleIngest(request, env);
       case '/authorize':

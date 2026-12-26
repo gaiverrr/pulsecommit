@@ -48,7 +48,7 @@ describe('POST /ingest', () => {
     harness.calls = [];
     const response = await ingest({ schema_version: '1.0', event_type: 'test', sent_at: '2026-05-14T21:00:00Z', app_version: '1.1.0', message: 'Test request' });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, test: true });
+    expect(await response.json()).toEqual({ ok: true, test: true, receiver: 'pulsecommit-relay', subscriptions: { daily_export: { count: 1 }, workout: { count: 0 } }, history_source: 'demo' });
     await fireAlarm();
     const stored = JSON.parse(await dumpState());
     expect(stored.ingest_keys).toEqual([]);
