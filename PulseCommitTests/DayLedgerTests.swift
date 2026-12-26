@@ -251,6 +251,37 @@ final class DayLedgerTests: XCTestCase {
         XCTAssertEqual(kept, .failed)
     }
 
+    func test_readingRemovesRecordsOlderThanSixtyDaysFromTheFile() async throws {
+        let ledger = makeStore()
+        await record(ledger, key("2026-04-09", "github"), .failed, at: "2026-04-09T21:00:00Z")
+        await ledger.dismiss(key("2026-04-08", "github"))
+        clock.now = iso("2026-06-08T12:00:00Z")
+        _ = await gaps(makeStore(), ["github"])
+        let kept = try String(contentsOf: fileURL, encoding: .utf8)
+        XCTAssertTrue(kept.contains("2026-04-09"))
+
+        clock.now = iso("2026-07-09T12:00:00Z")
+        setLedgerWritable(false)
+        let blocked = makeStore()
+        let hidden = await gaps(blocked, ["github"])
+        XCTAssertEqual(hidden, [])
+        let expired = await blocked.outcome(for: key("2026-04-09", "github"))
+        XCTAssertNil(expired)
+
+        setLedgerWritable(true)
+        _ = await gaps(makeStore(), ["github"])
+        let pruned = try String(contentsOf: fileURL, encoding: .utf8)
+        XCTAssertFalse(pruned.contains("2026-04-0"))
+        XCTAssertTrue(pruned.contains("\"version\":1"))
+
+        let longRunning = makeStore()
+        await record(longRunning, key("2026-07-08", "github"), .failed, at: "2026-07-09T12:00:00Z")
+        clock.now = iso("2026-10-07T12:00:00Z")
+        _ = await gaps(longRunning, ["github"])
+        let later = try String(contentsOf: fileURL, encoding: .utf8)
+        XCTAssertFalse(later.contains("2026-07-08"))
+    }
+
     func test_fileContainsNoAddressOrHealthData() async throws {
         let sinks = [LedgerSink("github"), LedgerSink("telegram"), LedgerSink("webhook")]
         await sinks[0].fail("2026-04-10", with: LedgerStubFailure())

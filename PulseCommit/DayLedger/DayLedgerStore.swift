@@ -215,7 +215,19 @@ actor DayLedgerStore {
     }
 
     private func isAvailable() -> Bool {
-        loadIfNeeded() && (!needsSave || persist())
+        guard loadIfNeeded() else { return false }
+        removeExpired()
+        return !needsSave || persist()
+    }
+
+    private func removeExpired() {
+        let oldest = cutoff
+        let recentEntries = entries.filter { $0.key.day >= oldest }
+        let recentDismissed = dismissed.filter { $0.day >= oldest }
+        guard recentEntries.count != entries.count || recentDismissed.count != dismissed.count else { return }
+        entries = recentEntries
+        dismissed = recentDismissed
+        needsSave = true
     }
 
     private func recoverUnsaved() {
@@ -260,6 +272,7 @@ actor DayLedgerStore {
             uniquingKeysWith: { $0.rank >= $1.rank ? $0 : $1 }
         )
         dismissed = Set(envelope.dismissed)
+        removeExpired()
         recoverUnsaved()
         loaded = true
         return true
@@ -267,9 +280,7 @@ actor DayLedgerStore {
 
     @discardableResult
     private func persist() -> Bool {
-        let oldest = cutoff
-        entries = entries.filter { $0.key.day >= oldest }
-        dismissed = dismissed.filter { $0.day >= oldest }
+        removeExpired()
         guard let url else { return true }
         do {
             var directory = url.deletingLastPathComponent()

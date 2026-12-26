@@ -33,7 +33,7 @@ Each destination finishes the current day on its own. When one fails, the others
 
 ## Yesterday on Home
 
-The app keeps a small file with the result per day and destination address. It holds the day, the destination type, a SHA-256 fingerprint of the address, the state and the time of the first confirmation. It holds no address, token, category, metric or error text. The file is excluded from backup, keeps 60 days and is deleted by Reset all data. Rows, open questions and sends from before a reset are dropped. An export that is still running during a reset may finish, but adds nothing to the file. If the file cannot be deleted, the app ignores it from then on.
+The app keeps a small file with the result per day and destination address. It holds the day, the destination type, a SHA-256 fingerprint of the address, the state and the time of the first confirmation. It holds no address, token, category, metric or error text. The file is excluded from backup, keeps 60 days (older days are removed when the file is read) and is deleted by Reset all data. Rows, open questions and sends from before a reset are dropped. An export that is still running during a reset may finish, but adds nothing to the file. If the file cannot be deleted, the app ignores it from then on.
 
 | State | Meaning |
 |---|---|
