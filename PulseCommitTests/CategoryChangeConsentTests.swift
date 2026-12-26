@@ -108,7 +108,7 @@ final class CategoryChangeConsentTests: XCTestCase {
         XCTAssertEqual(fixture.preferences.automaticWorkoutConfigurationRevision, revision)
     }
 
-    func test_onlyWebhookDailyConsentVersionChanged() {
+    func test_onlyWebhookExportConsentVersionChanged() {
         XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion(for: .github), "1")
         XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion(for: .telegram), "1")
         XCTAssertEqual(HealthExportConsentScope.currentDisclosureVersion(for: .webhook), "3")
@@ -118,14 +118,14 @@ final class CategoryChangeConsentTests: XCTestCase {
         XCTAssertEqual(AutomaticWorkoutConsentScope.currentPayloadVersion, "workout-text-v1")
     }
 
-    func test_webhookFormatsListSourcesDeviceAndFileNames() {
+    func test_webhookFormatsListNewWorkoutFieldsAndSourceTotals() {
         let scope = HealthExportConsentScope(
             destination: .webhook(scheme: "https", host: "hooks.example.com", port: nil, pathSHA256: "synthetic"),
             enabledCategoryIds: ["workouts"]
         )
         XCTAssertEqual(
             HealthExportDisclosure(scope: scope).formats,
-            "One JSON request per exported day: summary.json and the summary.md text for the selected categories, plus a list of the files in the export. The summary has daily values and baselines per category, State of Mind entries, and workout details: Health ID, type, start and end time, recorded, elapsed and moving time, distance, pace or speed, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments, and whether a route was recorded. It names the app or device behind each workout, your energy totals and your wrist temperature, by source name and bundle identifier. It also has this iPhone's device name, time zone, app version, export time and latest sample time, and any categories that could not be read. The file list has the path and size of each file. Workout and route file names contain the workout's Health ID and type. Raw sample files, workout files and GPX routes are not sent."
+            "One JSON request per exported day: summary.json and the summary.md text for the selected categories, plus a list of the files in the export. The summary has daily values and baselines per category, State of Mind entries, and workout details: Health ID, type, start and end time, recorded, elapsed and moving time, distance, pace or speed, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments, and whether route points were available for the export. It names the app or device behind each workout, your energy totals and your wrist temperature, by source name and bundle identifier. It also has this iPhone's device name, time zone, app version, export time and latest sample time, and any categories that could not be read. The file list has the path and size of each file. Workout and route file names contain the workout's Health ID and type. Raw sample files, workout files and GPX routes are not sent."
         )
     }
 
@@ -156,7 +156,7 @@ final class CategoryChangeConsentTests: XCTestCase {
     func test_privacyViewExplainsCategoryRule() throws {
         let source = try repositoryFile("PulseCommit/UI/Settings/PrivacyView.swift")
         XCTAssertTrue(source.contains("Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them."))
-        XCTAssertTrue(source.contains("Turning off Daily export or the Webhook switch in Destinations does not stop them."))
+        XCTAssertTrue(source.contains("Turning off Daily export on the Webhook screen does not stop them; the Webhook switch in Destinations turns off both."))
         XCTAssertTrue(source.contains("while Attach ZIP is on, a ZIP of the files; turning it on again asks for consent."))
     }
 

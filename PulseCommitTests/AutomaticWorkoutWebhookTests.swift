@@ -97,7 +97,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(AutomaticWorkoutConsentScope.currentPayloadVersion, "workout-text-v1")
     }
 
-    func test_defaultOffAndEnableRequiresCurrentScopeAndWorkoutsButNotDailyExport() async throws {
+    func test_defaultOffAndEnableRequiresCurrentScopeWorkoutsAndEnrolment() async throws {
         let fixture = try await makeFixture()
         XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
         let initial = await fixture.container.currentAutomaticWorkoutWebhookConfiguration()
@@ -193,7 +193,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(fixture.container.preferences.automaticWorkoutConfigurationRevision, revisionBeforeWebhookChange)
     }
 
-    func test_endpointChangeAndRemovalRevokeButDailyOffAndTokenRotationDoNot() async throws {
+    func test_endpointChangeRemovalAndDestinationOffRevokeButTokenRotationDoesNot() async throws {
         let rotated = try await makeFixture()
         let scope = try await enable(rotated)
         try await rotated.container.saveWebhookSettings(endpoint: endpoint, token: "token-two", tokenHeader: "X-Token")
@@ -497,7 +497,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsNotTurnedOnMessage))
     }
 
-    func test_enablingNeedsItsOwnConsentAndNoDailyConsent() async throws {
+    func test_enablingRequiresCurrentDailyWebhookConsent() async throws {
         let fixture = try await makeFixture(dailyConsent: false)
         let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
         model.attach(fixture.container)

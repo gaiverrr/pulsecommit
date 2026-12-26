@@ -12,6 +12,7 @@ struct DestinationsView: View {
     @State private var webhookHost: String?
     @State private var webhookReady: Bool = false
     @State private var webhookExportEnabled: Bool = true
+    @State private var webhookSwitchedOn: Bool = false
     @State private var webhookPaused: Bool = false
     @State private var webhookReceivesWorkouts: Bool = false
 
@@ -65,7 +66,7 @@ struct DestinationsView: View {
                                     statusText: webhookStatus.text,
                                     statusColor: webhookStatus.color,
                                     configured: webhookHost != nil,
-                                    enabled: $webhookExportEnabled,
+                                    enabled: $webhookSwitchedOn,
                                     onToggle: setWebhookEnabled,
                                     toggleAccessibilityId: "destinations.webhook.toggle"
                                 )
@@ -286,14 +287,22 @@ struct DestinationsView: View {
     }
 
     private func setWebhookEnabled(_ value: Bool) {
-        container.preferences.webhookExportEnabled = value
-        Task { @MainActor in webhookReady = await container.webhookExportIsReady() }
+        Self.switchWebhook(value, container: container, path: $path)
+        refresh()
+    }
+
+    static func switchWebhook(_ value: Bool, container: AppContainer, path: Binding<[RootTabView.DestinationsRoute]>) {
+        guard value else {
+            container.turnOffWebhook()
+            return
+        }
+        if !container.turnOnWebhookIfItSentDailyExportsOnly() { path.wrappedValue.append(.webhook) }
     }
 
     private func refresh() {
         githubExportEnabled = container.preferences.githubExportEnabled
         telegramExportEnabled = container.preferences.telegramExportEnabled
-        webhookExportEnabled = container.preferences.webhookExportEnabled
+        readWebhookSwitches()
         Task { @MainActor in
             let bot = (try? await container.secrets.get("tg_bot_token")) ?? nil ?? ""
             let chat = (try? await container.secrets.get("tg_chat_id")) ?? nil ?? ""
@@ -306,9 +315,14 @@ struct DestinationsView: View {
             githubConfigured = !owner.isEmpty && !repo.isEmpty && !branch.isEmpty && hasTokens
             webhookHost = await container.currentWebhookConfiguration()?.host
             webhookReady = await container.webhookExportIsReady()
-            webhookExportEnabled = container.preferences.webhookExportEnabled
-            webhookReceivesWorkouts = container.preferences.automaticWorkoutWebhookEnabled
-            webhookPaused = container.preferences.webhookPausedByInvalidEdit
+            readWebhookSwitches()
         }
+    }
+
+    private func readWebhookSwitches() {
+        webhookExportEnabled = container.preferences.webhookExportEnabled
+        webhookReceivesWorkouts = container.preferences.automaticWorkoutWebhookEnabled
+        webhookSwitchedOn = container.webhookIsSwitchedOn
+        webhookPaused = container.preferences.webhookPausedByInvalidEdit
     }
 }

@@ -35,13 +35,18 @@ struct PrivacyView: View {
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(
+                            title: "A delivery record stays on device.",
+                            body: "For each day and destination, Pulse Commit keeps on this iPhone whether delivery was confirmed, so Home can offer to send a missed day. The record holds a hash of the destination address and no Health data. It is kept for up to 60 days, excluded from backup, and removed by Reset all data."
+                        )
+                        Divider().background(Theme.divider)
+                        privacyParagraph(
                             title: "Tokens stay on device.",
                             body: "GitHub OAuth tokens, Telegram bot tokens and webhook tokens live in the iOS Keychain. They are never logged and never sent to us. Each token goes only to its own service: GitHub, Telegram or your webhook URL. The Copy button on the Webhook screen puts the webhook token on this iPhone's clipboard for 2 minutes, only when you tap it."
                         )
                         Divider().background(Theme.divider)
                         privacyParagraph(
                             title: "Reset is in your hands.",
-                            body: "Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them. Finished-workout requests to a webhook stop when you turn them off, change or remove the webhook URL, or turn Workouts off. Turning off Daily export or the Webhook switch in Destinations does not stop them. Disabling a destination or Settings → Reset all data clears its local consent along with local state. It does not delete commits in GitHub or messages in Telegram or data at your webhook; remove those copies with the destination and, for bots and webhooks, its operator."
+                            body: "Changing a destination or turning a category on or off requires consent again for each destination. Turning other categories on or off keeps finished-workout messages on; changing the Telegram chat, topic or bot token, or turning Workouts off, stops them. Finished-workout requests to a webhook stop when you turn them off, change or remove the webhook URL, or turn Workouts off. Turning off Daily export on the Webhook screen does not stop them; the Webhook switch in Destinations turns off both. Disabling a destination or Settings → Reset all data clears its local consent along with local state. It does not delete commits in GitHub or messages in Telegram or data at your webhook; remove those copies with the destination and, for bots and webhooks, its operator."
                         )
                     }
                 }

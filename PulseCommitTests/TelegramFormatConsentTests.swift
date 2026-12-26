@@ -109,7 +109,7 @@ final class TelegramFormatConsentTests: XCTestCase {
         await fixture.container.turnOffTelegramZIP()
 
         let requested = await fixture.container.requestTelegramZIP()
-        let scope = try XCTUnwrap(requested)
+        guard case .needsConsent(let scope) = requested else { return XCTFail("unexpected \(requested)") }
         XCTAssertEqual(scope.telegramFormat, .textAndZIP)
         XCTAssertFalse(fixture.container.preferences.telegramAttachesZIP)
         XCTAssertTrue(fixture.hasTelegramConsent(.textOnly))
@@ -125,11 +125,38 @@ final class TelegramFormatConsentTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(fixture.container.consentStore.record(for: .telegram)).acceptedAt, LegacyReceipt.acceptedAt)
     }
 
+    func test_unreadableKeychainWhileTurningOnKeepsTextOnlyApproved() async throws {
+        let fixture = try await approvedFixture()
+        await fixture.container.turnOffTelegramZIP()
+        fixture.secrets.setLocked(true)
+        let locked = await fixture.container.requestTelegramZIP()
+        XCTAssertEqual(locked, .unavailable)
+        fixture.secrets.setLocked(false)
+        XCTAssertFalse(fixture.container.preferences.telegramAttachesZIP)
+        XCTAssertTrue(fixture.hasTelegramConsent(.textOnly))
+        let current = await fixture.container.currentConsentScope(for: .telegram)
+        XCTAssertTrue(fixture.container.consentStore.hasCurrentConsent(for: try XCTUnwrap(current)))
+    }
+
+    func test_turningZIPOnWithNothingToConsentToOnlyChangesTheSetting() async throws {
+        let notSetUp = try ScopeFixture.make()
+        notSetUp.container.preferences.enabledCategoryIds = ["steps"]
+        let off = try await approvedFixture()
+        off.container.preferences.telegramExportEnabled = false
+        for fixture in [notSetUp, off] {
+            fixture.container.preferences.telegramAttachesZIP = false
+            let requested = await fixture.container.requestTelegramZIP()
+            XCTAssertEqual(requested, .turnedOn)
+            XCTAssertTrue(fixture.container.preferences.telegramAttachesZIP)
+            XCTAssertNil(fixture.container.consentStore.record(for: .telegram))
+        }
+    }
+
     func test_acceptingAStaleZIPRequestChangesNothing() async throws {
         let fixture = try await approvedFixture()
         await fixture.container.turnOffTelegramZIP()
         let requested = await fixture.container.requestTelegramZIP()
-        let scope = try XCTUnwrap(requested)
+        guard case .needsConsent(let scope) = requested else { return XCTFail("unexpected \(requested)") }
         fixture.container.preferences.telegramThreadId = 7
 
         let accepted = await fixture.container.acceptTelegramConsent(scope)

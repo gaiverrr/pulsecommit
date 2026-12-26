@@ -56,7 +56,7 @@ extension AppContainer {
     }
 
     private var automaticWorkoutWebhookPrerequisitesMet: Bool {
-        preferences.webhookExportEnabledIsSet &&
+        webhookMigrationIsDone &&
             !preferences.webhookPausedByInvalidEdit &&
             preferences.enabledCategoryIds.contains("workouts")
     }

@@ -101,10 +101,28 @@ extension AppContainer {
     }
 
     func migrateWebhookEnrolmentIfNeeded() async {
-        guard !preferences.webhookExportEnabledIsSet else { return }
+        guard !webhookMigrationIsDone else { return }
         guard let stored = try? Optional(await loadWebhookSettings()) else { return }
-        guard !preferences.webhookExportEnabledIsSet else { return }
-        preferences.initializeWebhookExportEnabled(wasEnrolledBeforeUpdate(stored))
+        if !preferences.webhookExportEnabledIsSet {
+            preferences.initializeWebhookExportEnabled(wasEnrolledBeforeUpdate(stored))
+        }
+        if !preferences.webhookApprovalHistoryMigrated {
+            rememberApprovalProvenByWorkoutConsent(stored)
+            preferences.webhookApprovalHistoryMigrated = true
+        }
+    }
+
+    var webhookMigrationIsDone: Bool {
+        preferences.webhookExportEnabledIsSet && preferences.webhookApprovalHistoryMigrated
+    }
+
+    private func rememberApprovalProvenByWorkoutConsent(_ stored: WebhookSettingsDraft?) {
+        guard preferences.webhookExportEnabled,
+              let identity = stored?.consentIdentity,
+              automaticWorkoutWebhookConsentStore.currentRecord(
+                  for: AutomaticWorkoutWebhookConsentScope(identity: identity)
+              ) != nil else { return }
+        consentStore.rememberWebhookApproval(HealthExportDestinationIdentity(webhook: identity))
     }
 
     private func wasEnrolledBeforeUpdate(_ stored: WebhookSettingsDraft?) -> Bool {
@@ -121,11 +139,32 @@ extension AppContainer {
         preferences.webhookExportEnabled = false
         consentStore.forgetWebhookApproval()
         disableAutomaticWorkoutWebhookDelivery()
+        preferences.webhookLastSentWorkouts = false
     }
 
     func turnOffWebhookDailyExport() {
+        preferences.webhookLastSentWorkouts = preferences.automaticWorkoutWebhookEnabled
         preferences.webhookExportEnabled = false
         noteWebhookChanged()
+    }
+
+    var webhookIsSwitchedOn: Bool {
+        preferences.webhookExportEnabled || preferences.automaticWorkoutWebhookEnabled
+    }
+
+    func turnOffWebhook() {
+        let sentWorkouts = preferences.automaticWorkoutWebhookEnabled
+        preferences.webhookExportEnabled = false
+        disableAutomaticWorkoutWebhookDelivery()
+        preferences.webhookLastSentWorkouts = sentWorkouts
+        noteWebhookChanged()
+    }
+
+    func turnOnWebhookIfItSentDailyExportsOnly() -> Bool {
+        guard !preferences.webhookLastSentWorkouts else { return false }
+        preferences.webhookExportEnabled = true
+        noteWebhookChanged()
+        return true
     }
 
     func webhookReceivesWorkoutsOnly() async -> Bool {

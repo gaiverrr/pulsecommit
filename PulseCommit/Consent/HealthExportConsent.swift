@@ -179,7 +179,7 @@ struct HealthExportDisclosure: Equatable, Sendable {
 extension HealthExportDisclosure {
     static let webhookFormats = [
         "One JSON request per exported day: summary.json and the summary.md text for the selected categories, plus a list of the files in the export.",
-        "The summary has daily values and baselines per category, State of Mind entries, and workout details: Health ID, type, start and end time, recorded, elapsed and moving time, distance, pace or speed, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments, and whether a route was recorded.",
+        "The summary has daily values and baselines per category, State of Mind entries, and workout details: Health ID, type, start and end time, recorded, elapsed and moving time, distance, pace or speed, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments, and whether route points were available for the export.",
         "It names the app or device behind each workout, your energy totals and your wrist temperature, by source name and bundle identifier.",
         "It also has this iPhone's device name, time zone, app version, export time and latest sample time, and any categories that could not be read.",
         "The file list has the path and size of each file. Workout and route file names contain the workout's Health ID and type.",
@@ -282,6 +282,10 @@ final class HealthExportConsentStore: @unchecked Sendable {
             storedRecord(for: .webhook)?.scope.destination == destination
                 || defaults.string(forKey: Self.webhookApprovalHistoryKey) == destination.ledgerFingerprint
         }
+    }
+
+    func rememberWebhookApproval(_ destination: HealthExportDestinationIdentity) {
+        lock.withLock { defaults.set(destination.ledgerFingerprint, forKey: Self.webhookApprovalHistoryKey) }
     }
 
     func forgetWebhookApproval() {

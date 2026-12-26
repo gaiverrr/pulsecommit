@@ -44,6 +44,7 @@ struct TelegramDestinationView: View {
     @State private var threadId: String = ""
     @State private var verbosity: VerbosityOption = .standard
     @State private var attachesZIP: Bool = true
+    @State private var attachZIPNotice: String?
     @State private var loaded: Bool = false
     @State private var persistedBotToken: String?
     @State private var persistedChatID: String?
@@ -468,21 +469,30 @@ struct TelegramDestinationView: View {
         VStack(alignment: .leading, spacing: 8) {
             PCSectionHeader(title: "ATTACHMENT")
             PCCard {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Attach ZIP")
-                            .font(.pcBodySemibold)
-                            .foregroundStyle(Theme.text)
-                        Text("On: the summary and a ZIP with the JSON and route files. Off: the summary text only. Turning it on again asks for consent.")
-                            .font(.pcCaption)
-                            .foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Attach ZIP")
+                                .font(.pcBodySemibold)
+                                .foregroundStyle(Theme.text)
+                            Text("On: the summary and a ZIP with the JSON and route files. Off: the summary text only. Turning it on again asks for consent.")
+                                .font(.pcCaption)
+                                .foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 12)
+                        PCToggle(accessibilityLabel: "Attach ZIP", isOn: Binding(
+                            get: { attachesZIP },
+                            set: setAttachesZIP
+                        ))
+                        .accessibilityIdentifier("telegram.attachZIP.toggle")
                     }
-                    Spacer(minLength: 12)
-                    PCToggle(accessibilityLabel: "Attach ZIP", isOn: Binding(
-                        get: { attachesZIP },
-                        set: setAttachesZIP
-                    ))
-                    .accessibilityIdentifier("telegram.attachZIP.toggle")
+                    if let attachZIPNotice {
+                        Text(attachZIPNotice)
+                            .font(.pcCaptionMono)
+                            .foregroundStyle(Theme.warn)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("telegram.attachZIP.notice")
+                    }
                 }
             }
         }
@@ -490,8 +500,13 @@ struct TelegramDestinationView: View {
 
     private func setAttachesZIP(_ enabled: Bool) {
         Task { @MainActor in
+            attachZIPNotice = nil
             if enabled {
-                presentedConsent = await container.requestTelegramZIP()
+                switch await container.requestTelegramZIP() {
+                case .turnedOn: break
+                case .needsConsent(let scope): presentedConsent = scope
+                case .unavailable: attachZIPNotice = Self.zipUnavailableMessage
+                }
             } else {
                 await container.turnOffTelegramZIP()
                 consentRefresh += 1
@@ -544,6 +559,8 @@ struct TelegramDestinationView: View {
             PCCodeBlock(content: "\(previewContent)\n\n\(Self.attachmentPreview(attachesZIP: attachesZIP))")
         }
     }
+
+    static let zipUnavailableMessage = "Not turned on. Could not read the Telegram settings from Keychain. Try again"
 
     static func attachmentPreview(attachesZIP: Bool) -> String {
         attachesZIP ? "+ pulse-commit-2026-05-14.zip" : "> text only, no file attached"

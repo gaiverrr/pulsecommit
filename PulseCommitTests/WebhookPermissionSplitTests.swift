@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import HealthCore
 @testable import PulseCommit
@@ -162,7 +163,10 @@ final class WebhookPermissionSplitTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(raw).contains("hooks.example.com/pulse"))
     }
 
-    private func intentFixture(_ deliveries: ScopeCounter) async throws -> ScopeFixture {
+    private func intentFixture(
+        _ deliveries: ScopeCounter,
+        duringDelivery: @escaping @MainActor @Sendable (AppContainer) -> Void = { _ in }
+    ) async throws -> ScopeFixture {
         let github = HealthExportDestinationIdentity.github(owner: "octocat", repo: "health", branch: "main", subdir: "")
         var snapshot = DailySnapshot(date: Date(), timezone: "UTC", generatedAt: Date(), deviceName: "Test", appVersion: "1.3.0")
         snapshot.summaries["steps"] = SummaryFragment(metrics: ["count": .int(1)], unit: "count")
@@ -173,7 +177,10 @@ final class WebhookPermissionSplitTests: XCTestCase {
             return Orchestrator(
                 windowResolver: ExportWindowResolver(timezone: utc),
                 pipeline: SnapshotPipeline(registry: container.registry, timezone: utc, deviceName: "Test", appVersion: "1.3.0"),
-                sinks: [ScopeRecordingSink(id: "github", delivered: deliveries.add)],
+                sinks: [ScopeRecordingSink(id: "github", delivered: {
+                    deliveries.add()
+                    await duringDelivery(container)
+                })],
                 historyStore: container.history,
                 consentRequirements: ["github": ConsentRequirement(sinkID: "github", destination: github)],
                 consentVerifier: { consentStore.hasCurrentConsent(for: $0.scope(for: $1)) },
@@ -315,6 +322,169 @@ final class WebhookPermissionSplitTests: XCTestCase {
         await model.setDailyExport(enabled: true)
         XCTAssertNil(model.presentedConsent)
         XCTAssertEqual(model.dailyExportStatus, WebhookDestinationModel.unsavedChangesMessage)
+    }
+
+    func test_listSwitchOffRevokesBothPermissions() async throws {
+        for (daily, workouts) in [(true, true), (true, false), (false, true)] {
+            let fixture = try ScopeFixture.make()
+            try await fixture.configureWebhook(daily: daily, workouts: workouts)
+            XCTAssertTrue(fixture.container.webhookIsSwitchedOn)
+
+            fixture.container.turnOffWebhook()
+
+            XCTAssertFalse(fixture.container.webhookIsSwitchedOn)
+            XCTAssertNil(fixture.container.consentStore.record(for: .webhook))
+            XCTAssertNil(fixture.workoutConsent.record())
+            let target = await fixture.container.currentAutomaticWorkoutWebhookTarget()
+            XCTAssertNil(target)
+
+            let enrolled = fixture.container.turnOnWebhookIfItSentDailyExportsOnly()
+            XCTAssertEqual(enrolled, !workouts)
+            XCTAssertEqual(fixture.container.preferences.webhookExportEnabled, !workouts)
+            XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+            let ready = await fixture.container.webhookExportIsReady()
+            XCTAssertFalse(ready)
+        }
+    }
+
+    func test_listSwitchOnOpensTheScreenAfterBothWereTurnedOffThere() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: true, workouts: true)
+        fixture.container.turnOffWebhookDailyExport()
+        XCTAssertTrue(fixture.container.webhookIsSwitchedOn)
+        fixture.container.disableAutomaticWorkoutWebhookDelivery()
+        XCTAssertFalse(fixture.container.webhookIsSwitchedOn)
+        XCTAssertFalse(fixture.container.turnOnWebhookIfItSentDailyExportsOnly())
+        XCTAssertFalse(fixture.container.preferences.webhookExportEnabled)
+
+        try await fixture.container.saveWebhookSettings(endpoint: "https://hooks.example.com/other", token: "token", tokenHeader: "Authorization")
+        XCTAssertFalse(fixture.container.preferences.webhookLastSentWorkouts)
+    }
+
+    func test_listSwitchOpensTheScreenOnlyWhenWorkoutsWereSent() async throws {
+        for workouts in [true, false] {
+            let fixture = try ScopeFixture.make()
+            try await fixture.configureWebhook(daily: true, workouts: workouts)
+            var path: [RootTabView.DestinationsRoute] = []
+            let binding = Binding(get: { path }, set: { path = $0 })
+            DestinationsView.switchWebhook(false, container: fixture.container, path: binding)
+            XCTAssertFalse(fixture.container.webhookIsSwitchedOn)
+            XCTAssertTrue(path.isEmpty)
+            DestinationsView.switchWebhook(true, container: fixture.container, path: binding)
+            XCTAssertEqual(path, workouts ? [.webhook] : [])
+            XCTAssertEqual(fixture.container.webhookIsSwitchedOn, !workouts)
+        }
+    }
+
+    func test_onlyTheWebhookOnlyChoiceGetsTheWorkoutsOnlyError() async throws {
+        let fixture = try ScopeFixture.make()
+        try await fixture.configureWebhook(daily: false, workouts: true)
+        func error(_ filter: Set<String>?) async -> String {
+            do {
+                _ = try await IntentRunner.run(mode: .lastDayOnly, sinkFilter: filter, container: fixture.container)
+                return "ok"
+            } catch { return String(describing: error) }
+        }
+        let all = await error(DestinationOption.allEnabled.sinkIds)
+        let unfiltered = await error(nil)
+        let both = await error(DestinationOption.both.sinkIds)
+        let webhookOnly = await error(DestinationOption.webhookOnly.sinkIds)
+        XCTAssertEqual(all, "noDestinationsConfigured")
+        XCTAssertEqual(unfiltered, "noDestinationsConfigured")
+        XCTAssertEqual(both, "noGitHubOrTelegramConfigured")
+        XCTAssertEqual(webhookOnly, "webhookReceivesWorkoutsOnly")
+    }
+
+    private func updatedFrom120WithoutItsDailyReceipt(_ deliveries: ScopeCounter) async throws -> ScopeFixture {
+        let fixture = try await intentFixture(deliveries)
+        try await fixture.configureWebhook(daily: false, workouts: true)
+        fixture.defaults.set(true, forKey: enrolmentKey)
+        fixture.defaults.removeObject(forKey: HealthExportConsentStore.webhookApprovalHistoryKey)
+        fixture.defaults.removeObject(forKey: PreferencesStore.Key.webhookApprovalHistoryMigrated)
+        try await approveGitHub(fixture)
+        return fixture
+    }
+
+    func test_updateRecordsTheApprovalThatAWorkoutReceiptProves() async throws {
+        let deliveries = ScopeCounter()
+        let fixture = try await updatedFrom120WithoutItsDailyReceipt(deliveries)
+        let record = try XCTUnwrap(fixture.workoutConsent.record())
+
+        await fixture.container.migrateWebhookEnrolmentIfNeeded()
+        await fixture.container.migrateWebhookEnrolmentIfNeeded()
+
+        XCTAssertNil(fixture.container.consentStore.record(for: .webhook))
+        XCTAssertEqual(fixture.workoutConsent.record(), record)
+        await assertSkippedWebhook(fixture)
+        XCTAssertEqual(deliveries.value, 1)
+    }
+
+    func test_updateRecordsNoApprovalForAnotherURLOrAfterTheMigration() async throws {
+        let deliveries = ScopeCounter()
+        let otherURL = try await updatedFrom120WithoutItsDailyReceipt(deliveries)
+        try await otherURL.secrets.set("https://hooks.example.com/other", for: "webhook_url")
+        try await runAll(otherURL)
+
+        let locked = try await updatedFrom120WithoutItsDailyReceipt(deliveries)
+        locked.secrets.setLocked(true)
+        await locked.container.migrateWebhookEnrolmentIfNeeded()
+        locked.secrets.setLocked(false)
+        await assertSkippedWebhook(locked)
+
+        let current = try await intentFixture(deliveries)
+        try await current.configureWebhook(daily: false, workouts: true)
+        current.container.preferences.webhookExportEnabled = true
+        try await approveGitHub(current)
+        try await runAll(current)
+        XCTAssertEqual(deliveries.value, 3)
+    }
+
+    func test_reviewWarningIsCheckedAgainAfterTheDelivery() async throws {
+        for turnsDailyOff in [true, false] {
+            let deliveries = ScopeCounter()
+            let fixture = try await intentFixture(deliveries, duringDelivery: { container in
+                if turnsDailyOff { container.turnOffWebhookDailyExport() }
+            })
+            try await fixture.configureWebhook(daily: true, workouts: false)
+            fixture.container.preferences.enabledCategoryIds = ["steps", "sleep", "workouts"]
+            try await approveGitHub(fixture)
+            if turnsDailyOff {
+                try await runAll(fixture)
+            } else {
+                await assertSkippedWebhook(fixture)
+            }
+            XCTAssertEqual(deliveries.value, 1)
+        }
+    }
+
+    func test_consentSheetShowsTheHostAndThePolicySaysSo() throws {
+        let scopes = try ["/a", "/b"].map { path in
+            HealthExportConsentScope(
+                destination: HealthExportDestinationIdentity(webhook: try WebhookConfiguration(
+                    endpoint: XCTUnwrap(URL(string: "https://hooks.example.com" + path)), token: nil
+                ).consentIdentity),
+                enabledCategoryIds: ["steps"]
+            )
+        }
+        XCTAssertNotEqual(scopes[0], scopes[1])
+        XCTAssertEqual(HealthExportDisclosure(scope: scopes[0]).target, "hooks.example.com")
+        XCTAssertEqual(HealthExportDisclosure(scope: scopes[1]).target, "hooks.example.com")
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let policy = try String(contentsOf: root.appendingPathComponent("docs/legal/privacy-policy.md"), encoding: .utf8)
+        XCTAssertTrue(policy.contains("or the webhook host and port. For a webhook the sheet does not show the rest of the URL, but the consent applies only to the exact URL you saved."))
+        XCTAssertFalse(policy.contains("or the webhook URL. A changed destination"))
+    }
+
+    func test_privacyTextsDescribeTheSwitchAndTheDeliveryRecord() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let policy = try String(contentsOf: root.appendingPathComponent("docs/legal/privacy-policy.md"), encoding: .utf8)
+        let view = try String(contentsOf: root.appendingPathComponent("PulseCommit/UI/Settings/PrivacyView.swift"), encoding: .utf8)
+        XCTAssertTrue(policy.contains("The Webhook switch in Destinations turns off both daily exports and finished workouts"))
+        XCTAssertTrue(view.contains("the Webhook switch in Destinations turns off both"))
+        for text in [policy, view] {
+            XCTAssertTrue(text.contains("a hash of the destination address"))
+            XCTAssertTrue(text.contains("up to \(DayLedgerStore.retentionDays) days, excluded from backup, and removed by Reset all data"))
+        }
     }
 
     func test_listStatusAndPreviewsForNarrowConfigurations() {

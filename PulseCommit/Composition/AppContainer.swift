@@ -185,13 +185,27 @@ final class AppContainer: ObservableObject {
         consentStore.narrowWithdrawnTelegramConsent(matching: approved)
     }
 
-    func requestTelegramZIP() async -> HealthExportConsentScope? {
-        guard !preferences.telegramAttachesZIP else { return nil }
-        guard let scope = await telegramConsentScope(format: .textAndZIP) else {
-            preferences.telegramAttachesZIP = true
-            return nil
+    enum TelegramZIPRequest: Equatable {
+        case turnedOn
+        case needsConsent(HealthExportConsentScope)
+        case unavailable
+    }
+
+    func requestTelegramZIP() async -> TelegramZIPRequest {
+        await lastTelegramSecretEdit?.value
+        guard pendingTelegramSecretEdits == 0, failedTelegramSecretKeys.isEmpty else { return .unavailable }
+        do {
+            let bot = try await secrets.get("tg_bot_token") ?? ""
+            let chat = try await secrets.get("tg_chat_id") ?? ""
+            if !preferences.telegramExportEnabled || preferences.enabledCategoryIds.isEmpty || bot.isEmpty || chat.isEmpty {
+                preferences.telegramAttachesZIP = true
+                return .turnedOn
+            }
+        } catch {
+            return .unavailable
         }
-        return scope
+        guard let scope = await telegramConsentScope(format: .textAndZIP) else { return .unavailable }
+        return .needsConsent(scope)
     }
 
     func acceptTelegramConsent(_ scope: HealthExportConsentScope) async -> Bool {

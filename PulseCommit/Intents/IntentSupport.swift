@@ -150,11 +150,10 @@ enum IntentRunner {
             sinks = configured
         }
         if sinks.isEmpty {
-            if sinkFilter?.contains(WebhookDestinationSink.sinkID) ?? true,
-               await container.webhookReceivesWorkoutsOnly() {
-                throw IntentError.webhookReceivesWorkoutsOnly
-            }
             if sinkFilter == [WebhookDestinationSink.sinkID] {
+                if await container.webhookReceivesWorkoutsOnly() {
+                    throw IntentError.webhookReceivesWorkoutsOnly
+                }
                 throw IntentError.webhookNotConfigured
             }
             guard let sinkFilter, !sinkFilter.contains(WebhookDestinationSink.sinkID) else {
@@ -231,7 +230,7 @@ enum IntentRunner {
         let result = await orchestrator.runResult(request)
         switch result.status {
         case .success:
-            if webhookSkipped {
+            if webhookSkipped, await webhookLostConsent(request, sinkFilter: sinkFilter, container: container) {
                 throw IntentError.webhookSkippedNeedsConsent
             }
             return "ok"

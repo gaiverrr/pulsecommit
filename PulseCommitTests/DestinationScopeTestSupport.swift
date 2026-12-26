@@ -84,10 +84,10 @@ final class LockableSecretsStore: SecretsStore, @unchecked Sendable {
 
 struct ScopeRecordingSink: Sink {
     let id: String
-    let delivered: @Sendable () -> Void
+    let delivered: @Sendable () async -> Void
 
     func deliver(snapshot: DailySnapshot, files: [FileEntry]) async throws -> SinkResult {
-        delivered()
+        await delivered()
         return .success(reference: "test", url: nil)
     }
 }
