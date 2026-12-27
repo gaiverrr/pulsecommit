@@ -120,6 +120,11 @@ export interface WorkoutIngest {
   dropped?: boolean;
 }
 
+export interface SubscriptionReport {
+  daily_export: { count: number };
+  workout: { count: number; workout_types?: string[] | null };
+}
+
 const EVENT_ENVELOPE_BYTES = 256;
 const SUMMARY_ENTRY_BYTES = 40;
 
@@ -195,9 +200,13 @@ function unsubscribeArguments(name: string, args: Record<string, unknown>): Reco
   return normalized.ok ? normalized.args : args;
 }
 
+function workoutFilter(argumentsJson: string): string[] | undefined {
+  return (JSON.parse(argumentsJson) as { workout_types?: string[] }).workout_types;
+}
+
 function wantsWorkout(argumentsJson: string, type: unknown): boolean {
-  const parsed = JSON.parse(argumentsJson) as { workout_types?: string[] };
-  return parsed.workout_types === undefined || (typeof type === 'string' && parsed.workout_types.includes(type));
+  const types = workoutFilter(argumentsJson);
+  return types === undefined || (typeof type === 'string' && types.includes(type));
 }
 
 export function grantedTtlMs(ttlMs: unknown): number | undefined {
@@ -699,6 +708,17 @@ export class PulseState extends DurableObject<Env> {
     await this.scheduleAlarm();
     logEvent({ event: 'unsubscribe', result: 'ok' });
     return { ok: true, result: {} };
+  }
+
+  async subscriptionReport(): Promise<SubscriptionReport> {
+    const rows = this.sql
+      .exec<{ name: string; arguments: string }>('SELECT name, arguments FROM subscriptions WHERE expires_at > ?', runtime.now())
+      .toArray();
+    const days = rows.filter((row) => row.name === EVENT_NAME).length;
+    const filters = rows.filter((row) => row.name === WORKOUT_EVENT_NAME).map((row) => workoutFilter(row.arguments));
+    const workout: SubscriptionReport['workout'] = { count: filters.length };
+    if (filters.length > 0) workout.workout_types = filters.includes(undefined) ? null : [...new Set(filters.flatMap((types) => types ?? []))].sort();
+    return { daily_export: { count: days }, workout };
   }
 
   async listSubscriptions(): Promise<{ id: string; principal: string; expiresAt: number; hasPreviousSecret: boolean }[]> {

@@ -12,14 +12,17 @@ struct ExportRequest: Sendable, Equatable {
     var mode: Mode
     var enabledCategoryIds: Set<String>
     var enabledSinkIds: Set<String>
+    var gap: DayGapSend?
 
     init(
         mode: Mode,
         enabledCategoryIds: Set<String>,
-        enabledSinkIds: Set<String>
+        enabledSinkIds: Set<String>,
+        gap: DayGapSend? = nil
     ) {
         self.mode = mode
         self.enabledCategoryIds = enabledCategoryIds
         self.enabledSinkIds = enabledSinkIds
+        self.gap = gap
     }
 }

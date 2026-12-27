@@ -18,19 +18,16 @@ struct WebhookDestinationView: View {
         initialDraft: WebhookSettingsDraft? = nil,
         initialTestStatus: TestStatus = .idle,
         initialScrollAnchor: String? = nil,
-        sendTest: @escaping TestSender = WebhookDestinationView.liveSendTest
+        sendTest: TestSender? = nil
     ) {
-        _model = StateObject(wrappedValue: WebhookDestinationModel(
+        _model = StateObject(wrappedValue: sendTest.map {
+            WebhookDestinationModel(initialDraft: initialDraft, initialTestStatus: initialTestStatus, sendTest: $0)
+        } ?? WebhookDestinationModel(
             initialDraft: initialDraft,
             initialTestStatus: initialTestStatus,
-            sendTest: sendTest
+            checkConnection: WebhookDestinationModel.liveCheck(session: EphemeralAPISession.shared)
         ))
         self.initialScrollAnchor = initialScrollAnchor
-    }
-
-    static let liveSendTest: TestSender = { configuration, appVersion in
-        try await WebhookSink(configuration: configuration, session: EphemeralAPISession.shared)
-            .sendTest(appVersion: appVersion)
     }
 
     var body: some View {
@@ -320,21 +317,33 @@ struct WebhookDestinationView: View {
 
     @ViewBuilder
     private var testStatusLine: some View {
-        switch model.testStatus {
-        case .idle, .sending:
+        if let diagnosis = WebhookDestinationDiagnosis(status: model.testStatus) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("> last test: \(diagnosis.headline)")
+                    .font(.pcCaptionMono)
+                    .foregroundStyle(color(diagnosis.tone))
+                ForEach(diagnosis.details, id: \.self) { line in
+                    Text(line)
+                        .font(.pcCaption)
+                        .foregroundStyle(line == diagnosis.details.first ? Theme.text : Theme.muted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("webhook.testStatus")
+        } else {
             Text("> last test: none")
                 .font(.pcCaptionMono)
                 .foregroundStyle(Theme.dim)
-        case .delivered(let host, let statusCode):
-            Text("> last test: \(host) · HTTP \(statusCode)")
-                .font(.pcCaptionMono)
-                .foregroundStyle(Theme.success)
-                .accessibilityIdentifier("webhook.testStatus")
-        case .failed(let message):
-            Text("> last test: \(message)")
-                .font(.pcCaptionMono)
-                .foregroundStyle(Theme.error)
-                .accessibilityIdentifier("webhook.testStatus")
+        }
+    }
+
+    private func color(_ tone: WebhookDestinationDiagnosis.Tone) -> Color {
+        switch tone {
+        case .success: return Theme.success
+        case .neutral: return Theme.muted
+        case .warning: return Theme.warn
+        case .failure: return Theme.error
         }
     }
 

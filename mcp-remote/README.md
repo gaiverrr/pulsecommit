@@ -2,7 +2,7 @@
 
 A Cloudflare Worker that serves the six read-only [`pulsecommit-mcp`](../mcp) tools over HTTP, behind OAuth 2.1, and sends two [MCP Events](https://developers.openai.com/plugins/build/mcp-events): `day.exported` when the Pulse Commit app finishes an export, and `workout.finished` when the app reports a finished workout. You deploy it to your own Cloudflare account. Nobody else runs it for you.
 
-Status: 283 tests pass against a local Workers runtime. On 2026-12-14 a scripted client checked these on a deployed instance with the demo source (synthetic data): OAuth registration, consent, token and refresh; all six tools; subscribe with signed verification; three ingests coalesced into one signed delivery 30 seconds after the last one; unsubscribe. On 2026-12-22 `day.exported` with numbers and `workout.finished` reached a dot on one ChatGPT account. Observed CPU time on the instance was 29-44 ms for the passphrase check and 1-12 ms for tool calls, with no exceeded-limit outcome. Not checked on a deployment: a GitHub source, a real Claude client, retries and limits under load, and which plan the account is on. See [Not yet verified](#not-yet-verified).
+Status: 307 tests pass against a local Workers runtime. On 2026-12-14 a scripted client checked these on a deployed instance with the demo source (synthetic data): OAuth registration, consent, token and refresh; all six tools; subscribe with signed verification; three ingests coalesced into one signed delivery 30 seconds after the last one; unsubscribe. On 2026-12-22 `day.exported` with numbers and `workout.finished` reached a dot on one ChatGPT account. Observed CPU time on the instance was 29-44 ms for the passphrase check and 1-12 ms for tool calls, with no exceeded-limit outcome. Not checked on a deployment: a GitHub source, a real Claude client, retries and limits under load, and which plan the account is on. See [Not yet verified](#not-yet-verified).
 
 ```
 Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.exported, workout.finished)
@@ -19,7 +19,7 @@ Pulse Commit app --POST /ingest--> Worker --signed webhook--> ChatGPT (day.expor
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 metadata. |
 | `POST /register`, `GET|POST /authorize`, `POST /token` | Dynamic client registration (RFC 7591), consent page, authorization code with PKCE S256. |
 | `POST /ingest` | Target for the app's Webhook destination. Needs the ingest token. |
-| `GET /`, `GET /healthz` | One plain-text line each. No data. |
+| `GET /`, `GET /healthz` | One plain-text line each. No data. Both answer `405` to every method except `GET` and `HEAD`, so a webhook pointed at either does not look delivered. |
 
 Every client must use PKCE with S256, including clients that register with a secret. `events/*` results carry `resultType: "complete"` when the request names `2026-07-28`; a request whose `Mcp-Method` or `MCP-Protocol-Version` header disagrees with its body gets `400` and `-32020`, as the SDK answers for tools. An `events/*` call inside a JSON-RPC batch, or with a `null` id, gets `400` and `-32600`. Without a valid token `/mcp` answers `401` with `WWW-Authenticate: Bearer resource_metadata="..."`. There is no mode without authentication and no debug bypass.
 
@@ -116,7 +116,24 @@ In Pulse Commit: Destinations, Webhook.
 - Header name: `Authorization` (the default, sent as `Authorization: Bearer <token>`)
 - Token: the value `ingest-token.mjs` printed
 
-"Send test" posts `event_type: "test"`. The Worker answers `200 {"ok":true,"test":true}` and does nothing else. Any other `event_type` the Worker does not know is answered `200 {"ok":true,"ignored":true}` after the token and `schema_version` checks, with nothing stored, so a newer app does not count it as a failure.
+"Send test" posts `event_type: "test"`. The Worker sends nothing to subscribers, changes no subscription, and after the token check answers:
+
+```json
+{
+  "ok": true,
+  "test": true,
+  "receiver": "pulsecommit-relay",
+  "subscriptions": {
+    "daily_export": { "count": 1 },
+    "workout": { "count": 1, "workout_types": ["outdoor_run"] }
+  },
+  "history_source": "github"
+}
+```
+
+`count` counts subscriptions that have not expired. `workout_types` is the sorted union of the filters, `null` when at least one subscription accepts every type, and absent when `count` is 0. `history_source` is `github` or `demo`, whichever the read tools use; when the GitHub settings are incomplete or invalid it is absent and `"history_configuration": "unavailable"` takes its place. The reply holds no callback URL, subscription id, client name, repository name or secret.
+
+Any other `event_type` the Worker does not know is answered `200 {"ok":true,"ignored":true}` after the token and `schema_version` checks, with nothing stored, so a newer app does not count it as a failure.
 
 For each exported day the app posts one envelope. The Worker checks `schema_version`, `event_type`, `date` and `idempotency_key`, refuses bodies over 1 MiB with `413`, and keeps the date, the key and the receive time. When somebody is subscribed to `day.exported`, it also holds `summary` until the event is sent (see [Privacy](#privacy)). Without a subscriber `summary` is discarded at once. `summary_markdown` and `files` are always discarded. None of them is logged.
 
@@ -272,7 +289,7 @@ To sign every client out without deleting the cache, delete the KV namespace, cr
 npm ci
 npm run lint
 npm run typecheck
-npm test              # vitest inside workerd, 283 tests
+npm test              # vitest inside workerd, 307 tests
 npm run build         # wrangler deploy --dry-run, proves the bundle builds
 ```
 

@@ -12,7 +12,15 @@ public enum MarkdownFlavor: Sendable, Equatable {
 }
 
 public struct SummaryMarkdownSerializer: Sendable {
-    public init() {}
+    private let remainderStyle: WorkoutDetailFormatter.RemainderStyle
+
+    public init() {
+        self.init(remainderStyle: .jsonAttachment)
+    }
+
+    init(remainderStyle: WorkoutDetailFormatter.RemainderStyle) {
+        self.remainderStyle = remainderStyle
+    }
 
     public func serialize(
         _ snapshot: DailySnapshot,
@@ -512,7 +520,7 @@ public struct SummaryMarkdownSerializer: Sendable {
             includesSource: true,
             includesEffort: true,
             includesRecovery: true,
-            remainderStyle: .jsonAttachment
+            remainderStyle: remainderStyle
         ).lines(for: workout)
     }
 
