@@ -32,4 +32,25 @@ public enum DateBucketing {
         }
         return out
     }
+
+    public static func calendarDays(from start: Date, to end: Date, in timezone: TimeZone) -> Int {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = timezone
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        func noon(_ date: Date) -> Date? {
+            var components = local.dateComponents([.year, .month, .day], from: date)
+            components.hour = 12
+            return utc.date(from: components)
+        }
+        guard let a = noon(start), let b = noon(end) else { return 0 }
+        return utc.dateComponents([.day], from: a, to: b).day ?? 0
+    }
+
+    public static func startOfDay(byAdding days: Int, to date: Date, in timezone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        let shifted = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: date)) ?? date
+        return calendar.startOfDay(for: shifted)
+    }
 }

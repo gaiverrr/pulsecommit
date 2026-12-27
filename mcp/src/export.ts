@@ -16,6 +16,7 @@ export interface Summary {
   metrics: Record<string, Record<string, unknown>>;
   workouts: Record<string, unknown>[];
   state_of_mind: Record<string, unknown>[];
+  source_totals: Record<string, Record<string, unknown>>;
 }
 
 export interface DayNotice {
@@ -78,6 +79,12 @@ export async function loadDay(source: ExportSource, date: string): Promise<DayLo
   for (const [category, value] of Object.entries(metrics)) {
     if (isRecord(value)) metricEntries[category] = value;
   }
+  const sourceTotals: Record<string, Record<string, unknown>> = {};
+  if (isRecord(raw.source_totals)) {
+    for (const [category, value] of Object.entries(raw.source_totals)) {
+      if (isRecord(value)) sourceTotals[category] = value;
+    }
+  }
   const summary: Summary = {
     date,
     timezone,
@@ -89,6 +96,7 @@ export async function loadDay(source: ExportSource, date: string): Promise<DayLo
     metrics: metricEntries,
     workouts,
     state_of_mind: stateOfMind,
+    source_totals: sourceTotals,
   };
   const badTimes = invalidTimestamps(summary);
   if (badTimes > 0) {

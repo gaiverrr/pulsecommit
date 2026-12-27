@@ -165,8 +165,10 @@ extension AppContainer {
         defer { noteWebhookChanged() }
         let previous = try await loadWebhookSettings()
         let newEndpoint = configuration.endpoint.absoluteString
+        noteWebhookSettingsWritten()
         if previous?.consentIdentity != configuration.consentIdentity {
             consentStore.invalidate(.webhook)
+            disableAutomaticWorkoutWebhookDelivery()
         }
         let endpointChanges = previous?.endpoint != newEndpoint
         do {
@@ -201,7 +203,9 @@ extension AppContainer {
 
     private func removeWebhookSettings() async {
         defer { noteWebhookChanged() }
+        noteWebhookSettingsWritten()
         consentStore.invalidate(.webhook)
+        disableAutomaticWorkoutWebhookDelivery()
         preferences.webhookExportEnabled = false
         preferences.webhookPausedByInvalidEdit = false
         for key in WebhookSecretKeys.all {

@@ -23,11 +23,14 @@ final class PreferencesStore {
         static let githubSubdir = "pulse-commit.github.subdir"
         static let githubInstallationId = "pulse-commit.github.installationId"
         static let githubExportEnabled = "pulse_commit.github.export_enabled"
+        static let githubAgentFilesEnabled = "pulse_commit.github.agent_files_enabled"
         static let telegramExportEnabled = "pulse_commit.telegram.export_enabled"
         static let webhookExportEnabled = "pulse_commit.webhook.export_enabled"
         static let webhookPausedByInvalidEdit = "pulse_commit.webhook.paused_by_invalid_edit"
         static let automaticWorkoutTelegramEnabled = "pulse_commit.telegram.automatic_workouts_enabled"
+        static let automaticWorkoutWebhookEnabled = "pulse_commit.webhook.automatic_workouts_enabled"
         static let automaticWorkoutRegistrationFailed = "pulse_commit.telegram.automatic_workouts_registration_failed"
+        static let automaticWorkoutHeartRateDeadline = "pulse_commit.automatic_workouts.heart_rate_deadline"
         static let selectedPeriod = "pulse_commit.home.selected_period"
         static let healthPermissionNoticeDismissed = "pulse_commit.home.health_permission_notice_dismissed"
         static let successfulManualExports = "pulse_commit.review.successful_manual_exports"
@@ -55,12 +58,16 @@ final class PreferencesStore {
         "hrv_sdnn",
         "vo2_max",
         "active_energy",
+        "basal_energy",
         "activity_rings",
+        "time_in_daylight",
         "sleep",
         "respiratory_rate",
         "wrist_temperature",
+        "sleep_heart_rate",
         "workouts",
         "body_mass",
+        "body_composition",
         "state_of_mind",
         "nutrition"
     ]
@@ -70,6 +77,8 @@ final class PreferencesStore {
     private weak var automaticWorkoutConsentStore: AutomaticWorkoutConsentStore?
     private var automaticWorkoutConfigurationChanged: (@Sendable () -> Void)?
     private(set) var automaticWorkoutConfigurationRevision: UInt64 = 0
+    private weak var automaticWorkoutWebhookConsentStore: AutomaticWorkoutWebhookConsentStore?
+    private(set) var automaticWorkoutWebhookConfigurationRevision: UInt64 = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -81,6 +90,10 @@ final class PreferencesStore {
 
     func bindAutomaticWorkoutConsentStore(_ consentStore: AutomaticWorkoutConsentStore) {
         self.automaticWorkoutConsentStore = consentStore
+    }
+
+    func bindAutomaticWorkoutWebhookConsentStore(_ consentStore: AutomaticWorkoutWebhookConsentStore) {
+        self.automaticWorkoutWebhookConsentStore = consentStore
     }
 
     func bindAutomaticWorkoutConfigurationChanged(_ handler: @escaping @Sendable () -> Void) {
@@ -97,9 +110,18 @@ final class PreferencesStore {
         automaticWorkoutConfigurationRevision &+= 1
     }
 
+    private func invalidateAutomaticWorkoutWebhookDelivery() {
+        let wasEnabled = automaticWorkoutWebhookEnabled
+        automaticWorkoutWebhookConfigurationRevision &+= 1
+        automaticWorkoutWebhookConsentStore?.invalidate()
+        defaults.set(false, forKey: Key.automaticWorkoutWebhookEnabled)
+        if wasEnabled { automaticWorkoutConfigurationChanged?() }
+    }
+
     var enabledCategoryIds: Set<String> {
         get {
             if !defaults.bool(forKey: Key.seeded) {
+                seedAgentFilesForNewInstall()
                 defaults.set(Array(Self.defaultCategoryIds), forKey: Key.enabledCategoryIds)
                 defaults.set(true, forKey: Key.seeded)
                 return Self.defaultCategoryIds
@@ -108,10 +130,14 @@ final class PreferencesStore {
             return Set(stored)
         }
         set {
-            if newValue != enabledCategoryIds {
-                noteAutomaticWorkoutConfigurationChange()
+            let oldValue = enabledCategoryIds
+            if newValue != oldValue {
                 consentStore?.reset()
-                invalidateAutomaticWorkoutDelivery()
+                if newValue.contains("workouts") != oldValue.contains("workouts") {
+                    noteAutomaticWorkoutConfigurationChange()
+                    invalidateAutomaticWorkoutDelivery()
+                    invalidateAutomaticWorkoutWebhookDelivery()
+                }
             }
             defaults.set(Array(newValue), forKey: Key.enabledCategoryIds)
             defaults.set(true, forKey: Key.seeded)
@@ -155,6 +181,7 @@ final class PreferencesStore {
 
     func reset() {
         noteAutomaticWorkoutConfigurationChange()
+        automaticWorkoutWebhookConfigurationRevision &+= 1
         for key in [
             Key.enabledCategoryIds,
             Key.heartRateZoneBounds,
@@ -171,19 +198,24 @@ final class PreferencesStore {
             Key.githubSubdir,
             Key.githubInstallationId,
             Key.githubExportEnabled,
+            Key.githubAgentFilesEnabled,
             Key.telegramExportEnabled,
             Key.webhookExportEnabled,
             Key.webhookPausedByInvalidEdit,
             Key.automaticWorkoutTelegramEnabled,
+            Key.automaticWorkoutWebhookEnabled,
             Key.automaticWorkoutRegistrationFailed,
+            Key.automaticWorkoutHeartRateDeadline,
             Key.selectedPeriod,
             Key.healthPermissionNoticeDismissed,
             Key.successfulManualExports
         ] {
             defaults.removeObject(forKey: key)
         }
+        AgentFilesPendingDefaults.clearAll(in: defaults)
         consentStore?.reset()
         automaticWorkoutConsentStore?.invalidate()
+        automaticWorkoutWebhookConsentStore?.invalidate()
         automaticWorkoutConfigurationChanged?()
     }
 
@@ -236,10 +268,39 @@ final class PreferencesStore {
         }
     }
 
+    // On for new installs, off after an update: `seeded` is false only until
+    // the first category read of a fresh install, so the default is fixed at
+    // that moment and an install that already has `seeded` keeps it off.
+    var githubAgentFilesEnabled: Bool {
+        get {
+            if defaults.object(forKey: Key.githubAgentFilesEnabled) == nil {
+                guard !defaults.bool(forKey: Key.seeded) else { return false }
+                seedAgentFilesForNewInstall()
+            }
+            return defaults.bool(forKey: Key.githubAgentFilesEnabled)
+        }
+        set { defaults.set(newValue, forKey: Key.githubAgentFilesEnabled) }
+    }
+
+    func agentFilesPendingStore(owner: String, repo: String, branch: String, subdir: String) -> AgentFilesPendingDefaults {
+        AgentFilesPendingDefaults(defaults: defaults, owner: owner, repo: repo, branch: branch, subdir: subdir)
+    }
+
+    private func seedAgentFilesForNewInstall() {
+        guard defaults.object(forKey: Key.githubAgentFilesEnabled) == nil else { return }
+        defaults.set(true, forKey: Key.githubAgentFilesEnabled)
+    }
+
     var webhookExportEnabled: Bool {
         get { defaults.bool(forKey: Key.webhookExportEnabled) }
         set {
-            if newValue == false { consentStore?.invalidate(.webhook) }
+            let changed = newValue != webhookExportEnabled
+            if newValue == false {
+                consentStore?.invalidate(.webhook)
+                invalidateAutomaticWorkoutWebhookDelivery()
+            } else if changed {
+                automaticWorkoutWebhookConfigurationRevision &+= 1
+            }
             defaults.set(newValue, forKey: Key.webhookExportEnabled)
         }
     }
@@ -287,6 +348,26 @@ final class PreferencesStore {
             defaults.set(newValue, forKey: Key.automaticWorkoutTelegramEnabled)
             if changed { automaticWorkoutConfigurationChanged?() }
         }
+    }
+
+    var automaticWorkoutWebhookEnabled: Bool {
+        get { defaults.bool(forKey: Key.automaticWorkoutWebhookEnabled) }
+        set {
+            let changed = newValue != automaticWorkoutWebhookEnabled
+            if changed { automaticWorkoutWebhookConfigurationRevision &+= 1 }
+            if newValue == false { automaticWorkoutWebhookConsentStore?.invalidate() }
+            defaults.set(newValue, forKey: Key.automaticWorkoutWebhookEnabled)
+            if changed { automaticWorkoutConfigurationChanged?() }
+        }
+    }
+
+    var automaticWorkoutDeliveryEnabled: Bool {
+        automaticWorkoutTelegramEnabled || automaticWorkoutWebhookEnabled
+    }
+
+    var automaticWorkoutHeartRateDeadline: Date? {
+        get { defaults.object(forKey: Key.automaticWorkoutHeartRateDeadline) as? Date }
+        set { defaults.set(newValue, forKey: Key.automaticWorkoutHeartRateDeadline) }
     }
 
     var automaticWorkoutRegistrationFailed: Bool {

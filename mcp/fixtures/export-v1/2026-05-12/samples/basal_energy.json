@@ -1,0 +1,51 @@
+{
+  "category" : "basal_energy",
+  "samples" : [
+    {
+      "categoryId" : "basal_energy",
+      "endDate" : "2026-05-12T12:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T12:00:00Z",
+      "unit" : "kcal",
+      "value" : 125
+    },
+    {
+      "categoryId" : "basal_energy",
+      "endDate" : "2026-05-12T14:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T14:00:00Z",
+      "unit" : "kcal",
+      "value" : 127
+    },
+    {
+      "categoryId" : "basal_energy",
+      "endDate" : "2026-05-12T16:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T16:00:00Z",
+      "unit" : "kcal",
+      "value" : 120
+    },
+    {
+      "categoryId" : "basal_energy",
+      "endDate" : "2026-05-12T18:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T18:00:00Z",
+      "unit" : "kcal",
+      "value" : 122
+    },
+    {
+      "categoryId" : "basal_energy",
+      "endDate" : "2026-05-12T20:59:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-12T20:00:00Z",
+      "unit" : "kcal",
+      "value" : 124
+    }
+  ],
+  "schema_version" : "1.0"
+}

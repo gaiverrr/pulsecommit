@@ -50,6 +50,29 @@ struct HistoryEntrySnapshot: Identifiable, Hashable, Sendable {
         self.webhookReference = webhookReference
     }
 
+    var shortcutsOutput: ShortcutsOutputKind? {
+        sinks.lazy.compactMap(ShortcutsOutputKind.init(historySinkID:)).first
+    }
+
+    var isShortcutsOutput: Bool {
+        sinks.contains(where: ShortcutsOutputKind.isHistorySinkID)
+    }
+
+    var sinkDisplayNames: [String] {
+        sinks.map { id in
+            guard ShortcutsOutputKind.isHistorySinkID(id) else { return id }
+            guard let kind = ShortcutsOutputKind(historySinkID: id) else { return ShortcutsOutputKind.historyDestination }
+            return "\(ShortcutsOutputKind.historyDestination) · \(kind.historyLabel)"
+        }
+    }
+
+    var exportedDaysSummary: String {
+        if let requestedDays = HistoryErrorKind.requestedDays(inShortenedHistoryWindow: errorKind) {
+            return "exported \(daysCovered.count) of \(requestedDays) days"
+        }
+        return daysCovered.count == 1 ? "exported 1 day" : "exported \(daysCovered.count) days"
+    }
+
     static let removedLimitMessage = "Export blocked by a limit removed in 1.0"
 
     var displayErrorMessage: String? {

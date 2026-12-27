@@ -55,19 +55,23 @@ enum CategoryCatalog {
             CategoryRowSpec(kind: .registry(id: "steps"), displayName: "Steps", symbol: "figure.walk"),
             CategoryRowSpec(kind: .registry(id: "distance_walking_running"), displayName: "Distance", symbol: "point.topleft.down.to.point.bottomright.curvepath.fill"),
             CategoryRowSpec(kind: .registry(id: "active_energy"), displayName: "Active Energy", symbol: "flame.fill"),
-            CategoryRowSpec(kind: .registry(id: "activity_rings"), displayName: "Activity Rings", symbol: "sparkles")
+            CategoryRowSpec(kind: .registry(id: "basal_energy"), displayName: "Resting Energy", symbol: "flame"),
+            CategoryRowSpec(kind: .registry(id: "activity_rings"), displayName: "Activity Rings", symbol: "sparkles"),
+            CategoryRowSpec(kind: .registry(id: "time_in_daylight"), displayName: "Time in Daylight", symbol: "sun.max.fill")
         ]),
         (.heart, [
             CategoryRowSpec(kind: .registry(id: "heart_rate"), displayName: "Heart Rate", symbol: "heart.fill"),
             CategoryRowSpec(kind: .registry(id: "resting_heart_rate"), displayName: "Resting HR", symbol: "heart.fill"),
             CategoryRowSpec(kind: .registry(id: "hrv_sdnn"), displayName: "HRV", symbol: "waveform.path.ecg"),
-            CategoryRowSpec(kind: .registry(id: "vo2_max"), displayName: "VO₂ Max", symbol: "waveform.path.ecg")
+            CategoryRowSpec(kind: .registry(id: "vo2_max"), displayName: "VO₂ Max", symbol: "waveform.path.ecg"),
+            CategoryRowSpec(kind: .registry(id: "sleep_heart_rate"), displayName: "Sleeping Heart Rate", symbol: "bed.double.fill")
         ]),
         (.sleepBodyMind, [
             CategoryRowSpec(kind: .registry(id: "sleep"), displayName: "Sleep", symbol: "moon.fill"),
             CategoryRowSpec(kind: .registry(id: "respiratory_rate"), displayName: "Sleep Respiratory Rate", symbol: "wind"),
             CategoryRowSpec(kind: .registry(id: "wrist_temperature"), displayName: "Wrist Temperature", symbol: "thermometer.medium"),
             CategoryRowSpec(kind: .registry(id: "body_mass"), displayName: "Body Mass", symbol: "scalemass.fill"),
+            CategoryRowSpec(kind: .registry(id: "body_composition"), displayName: "Body Fat & Lean Mass", symbol: "figure.arms.open"),
             CategoryRowSpec(kind: .registry(id: "state_of_mind"), displayName: "State of Mind", symbol: "brain")
         ]),
         (.workouts, [

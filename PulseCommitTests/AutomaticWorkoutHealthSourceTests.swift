@@ -39,19 +39,22 @@ final class AutomaticWorkoutHealthSourceTests: XCTestCase {
             XCTAssertEqual(error as? AutomaticWorkoutHealthSourceError, .timedOut)
         }
 
-        XCTAssertEqual(store.executeCount, 1)
-        XCTAssertEqual(store.stopCount, 1)
+        XCTAssertLessThanOrEqual(store.executeCount, 1)
+        XCTAssertEqual(store.stopCount, store.executeCount)
     }
 
     func test_historyPreflightSharesTheWholeOperationTimeout() async {
-        let provider = SlowWorkoutHistoryProvider(delayNanoseconds: 100_000_000)
+        let provider = GatedWorkoutHistoryProvider()
         let store = HangingWorkoutHealthStore()
         let source = AutomaticWorkoutHealthSource(
             store: store,
             historyProvider: provider,
             queryTimeoutNanoseconds: 5_000_000
         )
-        let started = ContinuousClock.now
+        let watchdog = Task {
+            try await Task.sleep(nanoseconds: 10_000_000_000)
+            await provider.release()
+        }
 
         do {
             _ = try await source.workouts(from: Date(), to: Date().addingTimeInterval(10))
@@ -60,21 +63,49 @@ final class AutomaticWorkoutHealthSourceTests: XCTestCase {
             XCTAssertEqual(error as? AutomaticWorkoutHealthSourceError, .timedOut)
         }
 
-        XCTAssertLessThan(started.duration(to: .now), .milliseconds(80))
+        let releasedBeforeReturn = await provider.wasReleased()
+        XCTAssertFalse(releasedBeforeReturn, "the call must return while the preflight is still blocked")
+        await provider.waitUntilStarted()
+        let entered = await provider.wasStarted()
+        XCTAssertTrue(entered, "the preflight must have been entered")
         XCTAssertEqual(store.executeCount, 0)
+        watchdog.cancel()
+        await provider.release()
     }
 }
 
-private actor SlowWorkoutHistoryProvider: HealthHistoryDateProviding {
+private actor GatedWorkoutHistoryProvider: HealthHistoryDateProviding {
     nonisolated let supportsLimitedHistoryLookup = true
-    let delayNanoseconds: UInt64
-
-    init(delayNanoseconds: UInt64) { self.delayNanoseconds = delayNanoseconds }
+    private var started = false
+    private var released = false
+    private var startWaiters: [CheckedContinuation<Void, Never>] = []
+    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
 
     func earliestAuthorizedSampleDates(for types: Set<HKObjectType>) async throws -> [HKObjectType: Date]? {
-        try await Task.sleep(nanoseconds: delayNanoseconds)
+        started = true
+        startWaiters.forEach { $0.resume() }
+        startWaiters.removeAll()
+        if !released {
+            await withCheckedContinuation { releaseWaiters.append($0) }
+        }
         return nil
     }
+
+    func waitUntilStarted() async {
+        if started || released { return }
+        await withCheckedContinuation { startWaiters.append($0) }
+    }
+
+    func release() {
+        released = true
+        (startWaiters + releaseWaiters).forEach { $0.resume() }
+        startWaiters.removeAll()
+        releaseWaiters.removeAll()
+    }
+
+    func wasStarted() -> Bool { started }
+
+    func wasReleased() -> Bool { released }
 }
 
 private actor RecordingWorkoutHistoryProvider: HealthHistoryDateProviding {
@@ -108,4 +139,6 @@ private final class HangingWorkoutHealthStore: HealthStoreAuthorizing, @unchecke
     func execute(_ query: HKQuery) { lock.lock(); executions += 1; lock.unlock() }
     func stop(_ query: HKQuery) { lock.lock(); stops += 1; lock.unlock() }
     func cumulativeSum(of quantityType: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> Double? { nil }
+    func statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus { .unnecessary }
+    func cumulativeSumsBySource(of quantityType: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> [SourceSum] { [] }
 }

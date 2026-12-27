@@ -7,6 +7,28 @@ public enum WebhookSinkError: Error, Equatable, Sendable {
     case invalidResponse
     case missingSummary
     case invalidSummary
+    case notSent
+
+    static let unreachableTransportCodes: Set<Int> = [
+        URLError.Code.notConnectedToInternet.rawValue,
+        URLError.Code.cannotFindHost.rawValue,
+        URLError.Code.cannotConnectToHost.rawValue,
+        URLError.Code.dnsLookupFailed.rawValue,
+        URLError.Code.dataNotAllowed.rawValue,
+        URLError.Code.internationalRoamingOff.rawValue,
+        URLError.Code.secureConnectionFailed.rawValue,
+        URLError.Code.serverCertificateHasBadDate.rawValue,
+        URLError.Code.serverCertificateUntrusted.rawValue,
+        URLError.Code.serverCertificateHasUnknownRoot.rawValue,
+        URLError.Code.serverCertificateNotYetValid.rawValue,
+        URLError.Code.clientCertificateRejected.rawValue,
+        URLError.Code.clientCertificateRequired.rawValue
+    ]
+
+    public var isUnreachable: Bool {
+        guard case .transportFailure(let code) = self else { return false }
+        return Self.unreachableTransportCodes.contains(code)
+    }
 }
 
 extension WebhookSinkError: LocalizedError {
@@ -39,6 +61,8 @@ extension WebhookSinkError: LocalizedError {
             return "This export has no summary.json to send"
         case .invalidSummary:
             return "This export's summary.json is not valid JSON"
+        case .notSent:
+            return "The request was not sent"
         }
     }
 }
@@ -46,6 +70,11 @@ extension WebhookSinkError: LocalizedError {
 public struct WebhookDelivery: Equatable, Sendable {
     public let statusCode: Int
     public let idempotencyKey: String
+
+    public init(statusCode: Int, idempotencyKey: String) {
+        self.statusCode = statusCode
+        self.idempotencyKey = idempotencyKey
+    }
 }
 
 public final class WebhookSink: Sink {
@@ -123,6 +152,24 @@ public final class WebhookSink: Sink {
         return WebhookDelivery(statusCode: status, idempotencyKey: payload.idempotencyKey)
     }
 
+    public func deliverWorkout(
+        _ workout: WorkoutDTO,
+        timeZoneIdentifier: String,
+        appVersion: String
+    ) async throws -> WebhookDelivery {
+        let payload = try WebhookPayload.workout(workout, timeZoneIdentifier: timeZoneIdentifier)
+        let status = try await post(
+            body: payload.body,
+            requestID: payload.idempotencyKey,
+            appVersion: appVersion,
+            requiresConsent: true,
+            timeout: 10,
+            reportsDefiniteOutcome: true,
+            onAttempt: nil
+        )
+        return WebhookDelivery(statusCode: status, idempotencyKey: payload.idempotencyKey)
+    }
+
     public func sendTest(appVersion: String, now: Date = Date()) async throws -> Int {
         let body = try WebhookPayload.test(appVersion: appVersion, sentAt: now)
         let requestID = "pc-test-" + UUID().uuidString.lowercased().prefix(12)
@@ -135,8 +182,8 @@ public final class WebhookSink: Sink {
         )
     }
 
-    private func makeRequest(body: Data, requestID: String, appVersion: String) -> URLRequest {
-        var request = URLRequest(url: configuration.endpoint, timeoutInterval: 30)
+    private func makeRequest(body: Data, requestID: String, appVersion: String, timeout: TimeInterval) -> URLRequest {
+        var request = URLRequest(url: configuration.endpoint, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -154,18 +201,31 @@ public final class WebhookSink: Sink {
         requestID: String,
         appVersion: String,
         requiresConsent: Bool,
+        timeout: TimeInterval = 30,
+        reportsDefiniteOutcome: Bool = false,
         onAttempt: AttemptHandler?
     ) async throws -> Int {
-        let request = makeRequest(body: body, requestID: requestID, appVersion: appVersion)
+        let request = makeRequest(body: body, requestID: requestID, appVersion: appVersion, timeout: timeout)
         var lastError = WebhookSinkError.invalidResponse
+        var ambiguous: WebhookSinkError?
+        var answered = false
         var reason = "starting"
+
+        func pause(_ operation: () async throws -> Void) async throws {
+            do {
+                try await operation()
+            } catch is CancellationError where reportsDefiniteOutcome {
+                throw ambiguous ?? (answered ? lastError : .notSent)
+            }
+        }
 
         for attempt in 1...maxAttempts {
             if attempt > 1 {
                 await onAttempt?(attempt - 1, maxAttempts, reason)
             }
-            try await pacer.wait(minimumInterval: minimumInterval, sleep: sleep)
+            try await pause { try await pacer.wait(minimumInterval: minimumInterval, sleep: sleep) }
             if requiresConsent, !(await authorizePayload()) {
+                if let ambiguous { throw ambiguous }
                 throw HealthExportAuthorizationError.consentRequired
             }
 
@@ -175,8 +235,13 @@ public final class WebhookSink: Sink {
             } catch let error as URLError {
                 if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
                 lastError = .transportFailure(code: error.code.rawValue)
+                answered = true
                 reason = "network error"
-                if attempt < maxAttempts { try await sleep(backoff(attempt: attempt)) }
+                if reportsDefiniteOutcome {
+                    if lastError.isUnreachable { throw ambiguous ?? lastError }
+                    ambiguous = ambiguous ?? lastError
+                }
+                if attempt < maxAttempts { try await pause { try await sleep(backoff(attempt: attempt)) } }
                 continue
             }
 
@@ -189,15 +254,17 @@ public final class WebhookSink: Sink {
                 throw WebhookSinkError.redirectRefused(status)
             case 408, 429, 500..<600:
                 lastError = .httpStatus(status)
+                answered = true
                 reason = status == 429 ? "rate limited" : "HTTP \(status)"
                 if attempt < maxAttempts {
-                    try await sleep(retryAfter(http) ?? backoff(attempt: attempt))
+                    let delay = retryAfter(http) ?? backoff(attempt: attempt)
+                    try await pause { try await sleep(delay) }
                 }
             default:
                 throw WebhookSinkError.httpStatus(status)
             }
         }
-        throw lastError
+        throw ambiguous ?? lastError
     }
 
     private func backoff(attempt: Int) -> UInt64 {

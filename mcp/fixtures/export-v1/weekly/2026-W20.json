@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "week": "2026-W20",
+  "start_date": "2026-05-11",
+  "end_date": "2026-05-17",
+  "generated_at": "2026-05-14T16:30:00Z",
+  "partial": true,
+  "days": ["2026-05-11", "2026-05-12", "2026-05-13", "2026-05-14"],
+  "missing_days": ["2026-05-15", "2026-05-16", "2026-05-17"],
+  "partial_days": ["2026-05-14"],
+  "previous_week": "2026-W19",
+  "metrics": {
+    "steps_count": {"unit": "count", "value_days": 4, "mean": 5332, "min": 4428, "max": 6336, "previous_value_days": 6, "previous_mean": 6511, "change": -1179},
+    "active_energy_kcal": {"unit": "kcal", "value_days": 4, "mean": 235, "min": 195, "max": 274, "previous_value_days": 6, "previous_mean": 276.83, "change": -41.83},
+    "resting_energy_kcal": {"unit": "kcal", "value_days": 4, "mean": 743.5, "min": 618, "max": 869, "previous_value_days": 6, "previous_mean": 868.5, "change": -125},
+    "energy_intake_kcal": {"unit": "kcal", "value_days": 1, "mean": 1940, "min": 1940, "max": 1940, "previous_value_days": 1, "previous_mean": 1940, "change": 0},
+    "walk_run_distance_km": {"unit": "km", "value_days": 4, "mean": 3.76, "min": 3.11, "max": 4.49, "previous_value_days": 6, "previous_mean": 4.64, "change": -0.88},
+    "exercise_min": {"unit": "min", "value_days": 4, "mean": 15, "min": 15, "max": 15, "previous_value_days": 6, "previous_mean": 32.5, "change": -17.5},
+    "stand_time_h": {"unit": "h", "value_days": 4, "mean": 0.5, "min": 0.4, "max": 0.6, "previous_value_days": 6, "previous_mean": 0.6, "change": -0.1},
+    "daylight_min": {"unit": "min", "value_days": 4, "mean": 42.5, "min": 35, "max": 50, "previous_value_days": 4, "previous_mean": 42.5, "change": 0},
+    "sleep_min": {"unit": "min", "value_days": 3, "mean": 448, "min": 448, "max": 448, "previous_value_days": 6, "previous_mean": 448, "change": 0},
+    "sleep_deep_min": {"unit": "min", "value_days": 3, "mean": 75, "min": 75, "max": 75, "previous_value_days": 6, "previous_mean": 75, "change": 0},
+    "sleep_core_min": {"unit": "min", "value_days": 3, "mean": 298, "min": 298, "max": 298, "previous_value_days": 6, "previous_mean": 298, "change": 0},
+    "sleep_rem_min": {"unit": "min", "value_days": 3, "mean": 75, "min": 75, "max": 75, "previous_value_days": 6, "previous_mean": 75, "change": 0},
+    "sleep_awake_min": {"unit": "min", "value_days": 3, "mean": 7, "min": 7, "max": 7, "previous_value_days": 6, "previous_mean": 7, "change": 0},
+    "resting_hr_bpm": {"unit": "bpm", "value_days": 4, "mean": 52.5, "min": 51, "max": 54, "previous_value_days": 6, "previous_mean": 51.83, "change": 0.67},
+    "hrv_sdnn_ms": {"unit": "ms", "value_days": 3, "mean": 47.67, "min": 47, "max": 48, "previous_value_days": 6, "previous_mean": 47.17, "change": 0.5},
+    "respiratory_rate_breaths_per_min": {"unit": "breaths/min", "value_days": 3, "mean": 14.13, "min": 14.1, "max": 14.2, "previous_value_days": 6, "previous_mean": 14.12, "change": 0.01},
+    "weight_kg": {"unit": "kg", "value_days": 1, "mean": 77.9, "min": 77.9, "max": 77.9, "previous_value_days": 3, "previous_mean": 78.2, "change": -0.3}
+  },
+  "workouts": [],
+  "workout_totals": []
+}

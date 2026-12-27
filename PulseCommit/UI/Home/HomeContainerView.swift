@@ -17,6 +17,7 @@ struct HomeContainerView: View {
     @State private var recentCommits: [HomeView.RecentCommitRow] = []
     @State private var recentCommitsBranchHint: String?
     @State private var latestEntry: HistoryEntrySnapshot?
+    @State private var purgedShareLeftovers = false
 
     var body: some View {
         Group {
@@ -57,6 +58,11 @@ struct HomeContainerView: View {
                         healthPermissionNoticeDismissed = true
                         container.preferences.healthPermissionNoticeDismissed = true
                     },
+                    onReviewHealthAccess: {
+                        Task { @MainActor in
+                            await viewModel.reviewHealthAccess()
+                        }
+                    },
                     onConnectGitHub: {
                         destinationsPath = [.github]
                         selectedTab = .destinations
@@ -75,7 +81,8 @@ struct HomeContainerView: View {
                     onSelectPeriod: { period in
                         viewModel.currentPeriod = period
                         container.preferences.selectedPeriod = period.storageKey
-                    }
+                    },
+                    shareDay: container.shareDay
                 )
                 .sheet(item: Binding(
                     get: { viewModel.pendingConsentScope },
@@ -94,7 +101,7 @@ struct HomeContainerView: View {
                 }
                 .sheet(item: $latestEntry) { entry in
                     NavigationStack {
-                        HistoryDetailView(entry: entry)
+                        HistoryDetailView(entry: entry, shareDay: container.shareDay)
                             .navigationTitle("Run details")
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar {
@@ -118,6 +125,10 @@ struct HomeContainerView: View {
             if viewModel == nil {
                 viewModel = HomeViewModel(container: container)
             }
+            if !purgedShareLeftovers {
+                purgedShareLeftovers = true
+                if !container.shareDay.isBusy { ShareTemporaryFiles().purge() }
+            }
             if livePreview == nil {
                 livePreview = HomeLivePreviewModel(registry: container.registry)
             }
@@ -133,6 +144,12 @@ struct HomeContainerView: View {
         recentCommits = loadRecentCommits()
         recentCommitsBranchHint = buildBranchHint()
         viewModel?.refreshSessionExpired()
+        if let viewModel {
+            let completed = onboardingCompleted
+            Task { @MainActor in
+                await viewModel.refreshHealthReadAccess(onboardingCompleted: completed)
+            }
+        }
         // Pull persisted period in case it was changed externally (e.g. from
         // an App Intent in a future build). On first launch this also seeds
         // the view-model from prefs.
@@ -155,7 +172,7 @@ struct HomeContainerView: View {
     }
 
     private func loadRecentCommits() -> [HomeView.RecentCommitRow] {
-        let entries = (try? container.history.recentEntries(limit: 4)) ?? []
+        let entries = (try? container.history.recentExportEntries(limit: 4)) ?? []
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd"
@@ -165,23 +182,22 @@ struct HomeContainerView: View {
             let shortSha = entry.githubCommitSha.map { String($0.prefix(7)) }
             let dateLabel = dateFormatter.string(from: entry.startedAt)
             let timeAgo = relative.localizedString(for: entry.startedAt, relativeTo: Date())
-            let summary: String
-            if entry.status == .success {
-                let days = entry.daysCovered.count
-                summary = days == 1 ? "exported 1 day" : "exported \(days) days"
-            } else {
-                let raw = entry.displayErrorMessage ?? "failed"
-                summary = String(raw.prefix(60))
-            }
             return HomeView.RecentCommitRow(
                 id: entry.id,
                 shortSha: shortSha,
                 dateLabel: dateLabel,
                 timeAgo: timeAgo,
-                summary: summary,
+                summary: Self.recentCommitSummary(for: entry),
                 ok: entry.status == .success
             )
         }
+    }
+
+    static func recentCommitSummary(for entry: HistoryEntrySnapshot) -> String {
+        guard entry.status == .success else {
+            return String((entry.displayErrorMessage ?? "failed").prefix(60))
+        }
+        return entry.exportedDaysSummary
     }
 
     private func buildBranchHint() -> String? {

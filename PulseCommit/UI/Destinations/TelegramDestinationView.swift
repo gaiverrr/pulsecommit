@@ -350,6 +350,7 @@ struct TelegramDestinationView: View {
                 workoutID: id,
                 duplicateRiskAcknowledged: true
             )
+            container.automaticWorkoutObserverController?.reconcile()
             await refreshAutomaticWorkoutState()
         }
     }
@@ -378,7 +379,7 @@ struct TelegramDestinationView: View {
             switch record.state {
             case .delivered: automaticWorkoutState = .delivered(record.updatedAt)
             case .deliveryUnknown, .sending: automaticWorkoutState = .deliveryUnknown(record.workoutID)
-            case .rejected: automaticWorkoutState = .blocked("Last delivery was rejected — Pulse Commit will retry when allowed")
+            case .rejected: automaticWorkoutState = AutomaticWorkoutCardState.telegramRejectedStatus(for: record)
             }
         }
     }

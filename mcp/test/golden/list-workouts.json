@@ -17,7 +17,9 @@
     "max_hr",
     "pace_s_per_km",
     "speed_kph",
-    "has_route"
+    "has_route",
+    "source_name",
+    "moving_min"
   ],
   "units": [
     null,
@@ -31,7 +33,9 @@
     "bpm",
     "s/km",
     "km/h",
-    null
+    null,
+    null,
+    "min"
   ],
   "rows": [
     [
@@ -46,7 +50,9 @@
       151,
       null,
       null,
-      false
+      false,
+      "Fixture Watch",
+      null
     ],
     [
       "2026-05-06",
@@ -60,7 +66,9 @@
       168,
       null,
       24.5,
-      false
+      false,
+      "Fixture Ride App",
+      55
     ],
     [
       "2026-05-03",
@@ -74,7 +82,9 @@
       174,
       367.741935,
       null,
-      true
+      true,
+      "Fixture Watch",
+      null
     ]
   ],
   "total": 3,

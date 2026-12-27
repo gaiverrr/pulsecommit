@@ -70,7 +70,7 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     Divider().background(Theme.divider)
                     NavigationLink {
-                        ShortcutsHelpView()
+                        ShortcutsHelpView(output: .make(container: container))
                     } label: {
                         settingsRow(title: "Schedule via", value: "Shortcuts", locked: false, accent: false)
                     }
@@ -157,6 +157,7 @@ struct SettingsView: View {
         container.preferences.reset()
         container.consentStore.reset()
         _ = await container.automaticWorkoutAttempts.reset()
+        _ = await container.automaticWorkoutWebhookAttempts.reset()
         try? container.history.deleteAll()
         await refresh()
     }

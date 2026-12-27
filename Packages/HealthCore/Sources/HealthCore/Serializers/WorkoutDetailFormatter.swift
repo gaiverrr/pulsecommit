@@ -9,18 +9,25 @@ struct WorkoutDetailFormatter: Sendable {
     let timeZoneIdentifier: String
     let includesDate: Bool
     let includesHeartRateZones: Bool
+    let includesSource: Bool
+    let includesEffort: Bool
+    let includesRecovery: Bool
     let remainderStyle: RemainderStyle
 
     func lines(for workout: WorkoutDTO) -> [String] {
         let timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .gmt
         var lines = [prettyType(workout.type)]
         lines.append("Time (\(timeZoneIdentifier)): \(local(workout.startDate, in: timeZone, includesSeconds: false))–\(local(workout.endDate, in: timeZone, includesSeconds: false))")
+        if includesSource, let source = workout.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty {
+            lines.append("Source: \(source)")
+        }
 
         var durationAndDistance = ["Duration: \(workoutDuration(workout))"]
         if let distance = positiveFinite(workout.distanceKm) {
             durationAndDistance.append("Distance: \(formatNumber(distance)) km")
         }
         lines.append(durationAndDistance.joined(separator: " · "))
+        if let elapsedAndMoving = elapsedAndMovingLine(workout) { lines.append(elapsedAndMoving) }
 
         var effort: [String] = []
         if let pace = workout.averagePaceSecondsPerKilometer, let paceText = paceString(pace) {
@@ -36,7 +43,16 @@ struct WorkoutDetailFormatter: Sendable {
         var heartRate: [String] = []
         if let average = roundedPositiveInt(workout.avgHeartRate) { heartRate.append("avg \(average) bpm") }
         if let maximum = roundedPositiveInt(workout.maxHeartRate) { heartRate.append("max \(maximum) bpm") }
-        if !heartRate.isEmpty { lines.append("Heart rate: " + heartRate.joined(separator: " · ")) }
+        if !heartRate.isEmpty {
+            let suffix = workout.heartRateMethod == .samplesInWindow ? " (samples in workout window)" : ""
+            lines.append("Heart rate: " + heartRate.joined(separator: " · ") + suffix)
+        }
+        if includesEffort, let score = workout.effortScore, score.isFinite, score >= 0, let kind = workout.effortScoreKind {
+            lines.append("Effort: \(score.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US_POSIX")))) (\(kind.rawValue))")
+        }
+        if includesRecovery, let recovery = workout.heartRateRecoveryOneMinuteBPM {
+            lines.append("HR recovery (1 min): \(recovery) bpm")
+        }
 
         let intervals = workout.recordedIntervals ?? []
         lines.append(contentsOf: intervalLines(intervals.filter { $0.kind == .lap }, noun: "lap", timeZone: timeZone))
@@ -147,6 +163,18 @@ struct WorkoutDetailFormatter: Sendable {
         return (primary, items.count - primary.count, chains.count - 1)
     }
 
+    private func elapsedAndMovingLine(_ workout: WorkoutDTO) -> String? {
+        let duration = positiveFinite(workout.durationSeconds) ?? Double(max(0, workout.durationMinutes) * 60)
+        var parts: [String] = []
+        if let elapsed = positiveFinite(workout.elapsedSeconds), elapsed - duration >= 60, let text = preciseDuration(elapsed) {
+            parts.append("Elapsed: \(text)")
+        }
+        if let moving = positiveFinite(workout.movingSeconds), abs(moving - duration) >= 60, let text = preciseDuration(moving) {
+            parts.append("Moving: \(text)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private func workoutDuration(_ workout: WorkoutDTO) -> String {
         if let duration = positiveFinite(workout.durationSeconds), let precise = preciseDuration(duration) {
             return precise
@@ -229,6 +257,78 @@ struct WorkoutDetailFormatter: Sendable {
         case .hiking: return "Hiking"
         case .yoga: return "Yoga"
         case .swimming: return "Swimming"
+        case .americanFootball: return "American Football"
+        case .archery: return "Archery"
+        case .australianFootball: return "Australian Football"
+        case .badminton: return "Badminton"
+        case .baseball: return "Baseball"
+        case .basketball: return "Basketball"
+        case .bowling: return "Bowling"
+        case .boxing: return "Boxing"
+        case .climbing: return "Climbing"
+        case .cricket: return "Cricket"
+        case .crossTraining: return "Cross Training"
+        case .curling: return "Curling"
+        case .elliptical: return "Elliptical"
+        case .equestrianSports: return "Equestrian Sports"
+        case .fencing: return "Fencing"
+        case .fishing: return "Fishing"
+        case .golf: return "Golf"
+        case .gymnastics: return "Gymnastics"
+        case .handball: return "Handball"
+        case .hockey: return "Hockey"
+        case .hunting: return "Hunting"
+        case .lacrosse: return "Lacrosse"
+        case .martialArts: return "Martial Arts"
+        case .mindAndBody: return "Mind and Body"
+        case .paddleSports: return "Paddle Sports"
+        case .play: return "Play"
+        case .preparationAndRecovery: return "Preparation and Recovery"
+        case .racquetball: return "Racquetball"
+        case .rowing: return "Rowing"
+        case .rugby: return "Rugby"
+        case .sailing: return "Sailing"
+        case .skatingSports: return "Skating Sports"
+        case .snowSports: return "Snow Sports"
+        case .soccer: return "Soccer"
+        case .softball: return "Softball"
+        case .squash: return "Squash"
+        case .stairClimbing: return "Stair Stepper"
+        case .surfingSports: return "Surfing Sports"
+        case .tableTennis: return "Table Tennis"
+        case .tennis: return "Tennis"
+        case .trackAndField: return "Track and Field"
+        case .volleyball: return "Volleyball"
+        case .waterFitness: return "Water Fitness"
+        case .waterPolo: return "Water Polo"
+        case .waterSports: return "Water Sports"
+        case .wrestling: return "Wrestling"
+        case .barre: return "Barre"
+        case .coreTraining: return "Core Training"
+        case .crossCountrySkiing: return "Cross Country Skiing"
+        case .downhillSkiing: return "Downhill Skiing"
+        case .flexibility: return "Flexibility"
+        case .highIntensityIntervalTraining: return "High Intensity Interval Training"
+        case .jumpRope: return "Jump Rope"
+        case .kickboxing: return "Kickboxing"
+        case .pilates: return "Pilates"
+        case .snowboarding: return "Snowboarding"
+        case .stairs: return "Stairs"
+        case .stepTraining: return "Step Training"
+        case .wheelchairWalkPace: return "Wheelchair Walk Pace"
+        case .wheelchairRunPace: return "Wheelchair Run Pace"
+        case .taiChi: return "Tai Chi"
+        case .mixedCardio: return "Mixed Cardio"
+        case .handCycling: return "Hand Cycling"
+        case .discSports: return "Disc Sports"
+        case .fitnessGaming: return "Fitness Gaming"
+        case .cardioDance: return "Cardio Dance"
+        case .socialDance: return "Social Dance"
+        case .pickleball: return "Pickleball"
+        case .cooldown: return "Cooldown"
+        case .swimBikeRun: return "Multisport"
+        case .transition: return "Transition"
+        case .underwaterDiving: return "Underwater Diving"
         case .other: return "Workout"
         }
     }

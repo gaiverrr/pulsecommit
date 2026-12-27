@@ -50,6 +50,30 @@ public func fetchCumulativeTotal(
     ]
 }
 
+public func fetchCumulativeTotalsBySource(
+    store: HealthStoreAuthorizing,
+    type: HKQuantityType,
+    from: Date,
+    to: Date,
+    unit: HKUnit,
+    categoryID: String
+) async throws -> [QuantitySampleDTO] {
+    let predicate = HKQuery.predicateForSamples(withStart: from, end: to, options: .strictStartDate)
+    let sums = try await store.cumulativeSumsBySource(of: type, predicate: predicate, unit: unit)
+    let bySourceID = SourceTotal.bySourceCategoryID(for: categoryID)
+    return sums.map { sum in
+        QuantitySampleDTO(
+            categoryID: bySourceID,
+            startDate: from,
+            endDate: to,
+            value: sum.value,
+            unit: unit.unitString,
+            sourceName: sum.name,
+            sourceBundleID: sum.bundleIdentifier
+        )
+    }
+}
+
 public func fetchQuantitySamples(
     store: HealthStoreAuthorizing,
     type: HKQuantityType,

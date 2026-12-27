@@ -23,11 +23,31 @@
     "value": 560,
     "unit": "kcal"
   },
+  "source": {
+    "name": "Fixture Ride App",
+    "bundle_id": "app.pulsecommit.fixture.rideapp"
+  },
+  "elapsed": {
+    "value": 3600,
+    "unit": "s"
+  },
+  "moving": {
+    "value": 3300,
+    "unit": "s",
+    "method": "workout_events"
+  },
   "heart_rate": {
     "avg": 137,
     "max": 168,
-    "unit": "bpm"
+    "unit": "bpm",
+    "method": "samples_in_window",
+    "sample_count": 120
   },
+  "effort": {
+    "score": 5,
+    "kind": "estimated"
+  },
+  "heart_rate_recovery_one_minute_bpm": null,
   "heart_rate_zones": {
     "columns": [
       "zone",
@@ -115,6 +135,8 @@
     "next_offset": null
   },
   "has_route": false,
-  "notes": [],
+  "notes": [
+    "Heart rate comes from readings recorded during the workout window, not from workout statistics; max can understate the peak when readings are minutes apart."
+  ],
   "warnings": []
 }

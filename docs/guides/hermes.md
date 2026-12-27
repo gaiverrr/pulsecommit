@@ -29,6 +29,8 @@ Source: [Hermes webhooks](https://hermes-agent.nousresearch.com/docs/user-guide/
    ```
 
    `signature` accepts `generic`, `github`, `gitlab` and `linear`. Every route needs a secret, on the route or global; otherwise the adapter fails at startup. In prompts, `{field}` reads from the payload with dot notation, and a missing key stays as the literal `{key}`. Nested values are truncated at 2000 characters, so use the top-level `summary_markdown`. The route above is assembled from documented keys, not copied from a documented example.
+
+   Finished workout events (1.2.0, off by default) arrive at the same URL with `event_type: "workout"`, `workout` and `workout_text`, and no `summary_markdown`. The template above then runs without a summary (Hermes keeps the literal `{summary_markdown}`). Leave "Send finished workouts" off with this route, or put a receiver in front that branches on `event_type` and forwards `workout_text`. A route that handles both events is not tested here.
 4. Route URL: `http://<server>:8644/webhooks/pulse-commit`. Pulse Commit needs an HTTPS URL with a publicly trusted certificate ([spec, Transport](../specs/2026-11-26-webhook-destination.md)); how you expose the server is up to you and not covered here.
 5. In Pulse Commit, Destinations, Webhook: enter the URL, set the header name to `X-Gitlab-Token` and the token to the route secret.
 6. Delivery: with `deliver: "telegram"` and no `chat_id`, delivery goes to the platform's home channel. To pick a chat or forum topic, set `chat_id` (and optionally `message_thread_id`) in `deliver_extra`.

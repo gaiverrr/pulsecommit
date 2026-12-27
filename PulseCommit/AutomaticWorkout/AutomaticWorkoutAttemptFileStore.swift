@@ -27,6 +27,15 @@ actor AutomaticWorkoutAttemptFileStore: AutomaticWorkoutAttemptStoring {
         )
     }
 
+    static func webhookApplicationSupport(fileManager: FileManager = .default) -> AutomaticWorkoutAttemptFileStore {
+        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return AutomaticWorkoutAttemptFileStore(
+            url: base.appendingPathComponent("AutomaticWorkout", isDirectory: true)
+                .appendingPathComponent("attempts-webhook-v1.json"),
+            fileManager: fileManager
+        )
+    }
+
     func epoch() -> UUID? {
         guard loadIfNeeded() else { return nil }
         return currentEpoch

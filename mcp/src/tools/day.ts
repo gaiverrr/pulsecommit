@@ -1,12 +1,12 @@
 import { ToolError } from '../errors.js';
 import { dayLoadError, listDays, loadDay, parseDateArgument, type Summary } from '../export.js';
-import { metricInfo, WORKOUT_COLUMNS } from '../schema/catalog.js';
+import { metricInfo, movingMinutes, SOURCE_TOTALS_MEANING, WORKOUT_COLUMNS } from '../schema/catalog.js';
 import { formatLocal } from '../time.js';
 import { withFileTimes } from '../workoutTimes.js';
 import type { ToolContext } from './context.js';
 
 export const DAY_DESCRIPTION =
-  'One exported day: every summary metric with its unit, workouts as a compact table, State of Mind entries, unavailable categories and the sample files that exist. date is YYYY-MM-DD or "latest". format "markdown" returns the summary.md text the app wrote.';
+  'One exported day: every summary metric with its unit, workouts as a compact table, per-source energy totals, State of Mind entries, unavailable categories and the sample files that exist. date is YYYY-MM-DD or "latest". format "markdown" returns the summary.md text the app wrote.';
 
 export interface DayArgs {
   date: string;
@@ -48,7 +48,41 @@ function workoutRows(summary: Summary, workouts: Record<string, unknown>[]): unk
     numberOrNull(w.avg_hr),
     numberOrNull(w.max_hr),
     typeof w.has_route === 'boolean' ? w.has_route : null,
+    typeof w.source_name === 'string' ? w.source_name : null,
+    movingMinutes(w.moving_seconds),
   ]);
+}
+
+function sourceTotalsView(summary: Summary): Record<string, unknown> | null {
+  const rows: unknown[][] = [];
+  const omitted: string[] = [];
+  for (const category of Object.keys(summary.source_totals).sort()) {
+    const entry = summary.source_totals[category] ?? {};
+    const unit = typeof entry.unit === 'string' ? entry.unit : null;
+    const deduplicated = typeof entry.deduplicated === 'boolean' ? entry.deduplicated : null;
+    const sources = Array.isArray(entry.sources) ? entry.sources : [];
+    for (const source of sources) {
+      if (typeof source !== 'object' || source === null || Array.isArray(source)) continue;
+      const s = source as Record<string, unknown>;
+      rows.push([
+        category,
+        typeof s.source_name === 'string' ? s.source_name : null,
+        typeof s.source_bundle_id === 'string' ? s.source_bundle_id : null,
+        numberOrNull(s.total),
+        unit,
+        deduplicated,
+      ]);
+    }
+    if (typeof entry.omitted_sources === 'number' && entry.omitted_sources > 0) {
+      omitted.push(`${category}: ${entry.omitted_sources} more sources were not exported.`);
+    }
+  }
+  if (rows.length === 0) return null;
+  return {
+    columns: ['category', 'source_name', 'source_bundle_id', 'total', 'unit', 'deduplicated'],
+    rows,
+    notes: [SOURCE_TOTALS_MEANING, ...omitted],
+  };
 }
 
 export async function getDay(ctx: ToolContext, args: DayArgs): Promise<unknown> {
@@ -84,6 +118,7 @@ export async function getDay(ctx: ToolContext, args: DayArgs): Promise<unknown> 
     device: summary.device ?? null,
     metrics: metricsView(summary, notes),
     workouts: { columns: WORKOUT_COLUMNS.columns, units: WORKOUT_COLUMNS.units, rows: workoutRows(summary, fileTimes.map((t) => t.workout)) },
+    source_totals: sourceTotalsView(summary),
     state_of_mind: summary.state_of_mind.map((entry) => ({
       time: formatLocal(entry.time, summary.timezone),
       valence: numberOrNull(entry.valence),

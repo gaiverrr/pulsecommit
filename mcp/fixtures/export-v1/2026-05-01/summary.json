@@ -14,7 +14,23 @@
       "stand_hours" : 0.6,
       "unit" : "mixed"
     },
+    "basal_energy" : {
+      "total" : 866,
+      "unit" : "kcal"
+    },
+    "body_composition" : {
+      "body_fat_measured_at" : "2026-05-01T05:03:00Z",
+      "body_fat_percent" : 21.4,
+      "lean_mass_kg" : 61.2,
+      "lean_mass_measured_at" : "2026-05-01T05:03:00Z",
+      "unit" : "mixed"
+    },
     "body_mass" : {
+      "baseline_days" : 0,
+      "baseline_method" : "pulsecommit_median_of_previous_daily_values",
+      "baseline_minimum_days" : 3,
+      "baseline_window_days" : 28,
+      "measured_at" : "2026-05-01T05:02:00Z",
       "unit" : "kg",
       "value" : 78.4
     },
@@ -29,6 +45,10 @@
     },
     "hrv_sdnn" : {
       "avg" : 44,
+      "baseline_days" : 3,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
       "sample_count" : 3,
       "unit" : "ms"
     },
@@ -38,6 +58,10 @@
       "unit" : "breaths/min"
     },
     "resting_heart_rate" : {
+      "baseline_days" : 3,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
       "unit" : "bpm",
       "value" : 53
     },
@@ -55,6 +79,10 @@
       "total" : 6056,
       "unit" : "count"
     },
+    "time_in_daylight" : {
+      "total" : 50,
+      "unit" : "min"
+    },
     "wrist_temperature" : {
       "avg_c" : 36.15,
       "baseline_method" : "pulsecommit_mean_of_previous_nights_same_source",
@@ -68,6 +96,35 @@
     }
   },
   "schema_version" : "1.0",
+  "source_totals" : {
+    "active_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 286
+        }
+      ],
+      "unit" : "kcal"
+    },
+    "basal_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 866
+        },
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.iphone",
+          "source_name" : "Fixture iPhone",
+          "total" : 73
+        }
+      ],
+      "unit" : "kcal"
+    }
+  },
   "state_of_mind" : [
 
   ],

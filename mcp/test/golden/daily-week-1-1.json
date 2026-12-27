@@ -1,0 +1,269 @@
+{
+  "range": {
+    "start": "2026-05-01",
+    "end": "2026-05-14",
+    "days": 14
+  },
+  "granularity": "week",
+  "columns": [
+    "period",
+    "start",
+    "end",
+    "basal_energy.total",
+    "time_in_daylight.total",
+    "sleep_heart_rate.min",
+    "resting_heart_rate.baseline_bpm",
+    "resting_heart_rate.baseline_history_limited",
+    "vo2_max.latest_value",
+    "vo2_max.latest_age_days",
+    "body_composition.body_fat_percent",
+    "basal_energy.total.days_present",
+    "time_in_daylight.total.days_present",
+    "sleep_heart_rate.min.days_present",
+    "resting_heart_rate.baseline_bpm.days_present",
+    "resting_heart_rate.baseline_history_limited.days_present",
+    "vo2_max.latest_value.days_present",
+    "vo2_max.latest_age_days.days_present",
+    "body_composition.body_fat_percent.days_present",
+    "days_partial"
+  ],
+  "units": [
+    null,
+    null,
+    null,
+    "kcal",
+    "min",
+    "bpm",
+    "bpm",
+    null,
+    "ml/kg·min",
+    "days",
+    "%",
+    "days",
+    "days",
+    "days",
+    "days",
+    "days",
+    "days",
+    "days",
+    "days",
+    "days"
+  ],
+  "rows": [
+    [
+      "2026-W18",
+      "2026-05-01",
+      "2026-05-03",
+      2607,
+      125,
+      48,
+      null,
+      null,
+      44.6,
+      0,
+      21.4,
+      3,
+      3,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0
+    ],
+    [
+      "2026-W19",
+      "2026-05-04",
+      "2026-05-10",
+      5211,
+      170,
+      47,
+      52.18,
+      1,
+      45.1,
+      0,
+      21.1,
+      6,
+      4,
+      2,
+      5,
+      1,
+      5,
+      5,
+      1,
+      0
+    ],
+    [
+      "2026-W20",
+      "2026-05-11",
+      "2026-05-14",
+      2974,
+      170,
+      48,
+      52.25,
+      1,
+      45.1,
+      4,
+      20.8,
+      4,
+      4,
+      1,
+      4,
+      1,
+      4,
+      4,
+      1,
+      1
+    ]
+  ],
+  "stats": {
+    "columns": [
+      "metric",
+      "unit",
+      "aggregation",
+      "n",
+      "mean",
+      "min",
+      "max",
+      "sum",
+      "first",
+      "last"
+    ],
+    "rows": [
+      [
+        "basal_energy.total",
+        "kcal",
+        "sum",
+        13,
+        830.15,
+        618,
+        872,
+        10792,
+        866,
+        621
+      ],
+      [
+        "time_in_daylight.total",
+        "min",
+        "sum",
+        11,
+        42.27,
+        35,
+        50,
+        465,
+        50,
+        35
+      ],
+      [
+        "sleep_heart_rate.min",
+        "bpm",
+        "min",
+        4,
+        47.75,
+        47,
+        48,
+        null,
+        48,
+        48
+      ],
+      [
+        "resting_heart_rate.baseline_bpm",
+        "bpm",
+        "mean",
+        9,
+        52.21,
+        52,
+        52.5,
+        null,
+        52.1,
+        52.3
+      ],
+      [
+        "resting_heart_rate.baseline_history_limited",
+        null,
+        "max",
+        2,
+        1,
+        1,
+        1,
+        null,
+        1,
+        1
+      ],
+      [
+        "vo2_max.latest_value",
+        "ml/kg·min",
+        "last",
+        10,
+        44.85,
+        44.6,
+        45.1,
+        null,
+        44.6,
+        45.1
+      ],
+      [
+        "vo2_max.latest_age_days",
+        "days",
+        "last",
+        10,
+        2,
+        0,
+        4,
+        null,
+        0,
+        4
+      ],
+      [
+        "body_composition.body_fat_percent",
+        "%",
+        "mean",
+        3,
+        21.1,
+        20.8,
+        21.4,
+        null,
+        21.4,
+        20.8
+      ]
+    ]
+  },
+  "coverage": {
+    "days_expected": 14,
+    "days_exported": 13,
+    "days_missing": 1,
+    "days_partial": 1,
+    "days_unsupported": 0,
+    "days_unavailable": {
+      "vo2_max": 1
+    },
+    "missing_days": [
+      [
+        "2026-05-08",
+        "2026-05-08"
+      ]
+    ],
+    "partial_days": [
+      [
+        "2026-05-14",
+        "2026-05-14"
+      ]
+    ],
+    "unavailable": {
+      "vo2_max": [
+        [
+          "2026-05-09",
+          "2026-05-09"
+        ]
+      ]
+    },
+    "unsupported_schema": []
+  },
+  "notes": [
+    "A null on an exported day means the key is absent: no data that day, or the category was off in the export. The export does not tell these apart.",
+    "sleep_heart_rate values are dated by wake time: a night belongs to the morning it ended.",
+    "Partial days are counted in stats and buckets; pass exclude_partial: true to leave them out."
+  ],
+  "warnings": []
+}

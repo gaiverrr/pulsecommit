@@ -88,7 +88,7 @@ final class AutomaticWorkoutConsentStore: @unchecked Sendable {
 struct AutomaticWorkoutDisclosure: Equatable, Sendable {
     let title = "Send finished workouts automatically?"
     let target: String
-    let fields = "Workout type, local start and end time with timezone, recorded duration, and available distance, energy, pace or speed, average and maximum heart rate, laps, and segments. No route, GPS, raw heart-rate samples, custom zones, full-day totals, ZIP, or JSON."
+    let fields = "Workout type, local start and end time with timezone, recorded duration, elapsed and moving time, and available distance, energy, pace or speed, average and maximum heart rate (from the workout, or from heart-rate readings recorded during it when the workout has none), laps, and segments. No route, GPS, raw heart-rate samples, custom zones, full-day totals, ZIP, or JSON."
     let readers = "Chat members, bot operators, and Telegram may process each message. An external AI may process it only if you chose an AI-backed bot or chat; Pulse Commit has no AI integration."
     let retention = "Telegram and the chosen bot or chat retain messages according to their own settings."
     let timing = "After you opt in, Pulse Commit checks workouts saved to Apple Health during the last 72 hours. Delivery can be delayed while the iPhone is locked, offline, or not given background time."

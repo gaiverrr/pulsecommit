@@ -12,9 +12,20 @@ final class StubStatisticsHealthStore: HealthStoreAuthorizing, @unchecked Sendab
     private(set) var cumulativeSumCallCount = 0
     private(set) var lastQuantityTypeIdentifier: String?
     private(set) var executeCallCount = 0
+    var sourceSums: [SourceSum] = []
+    var sourceSumsError: Error?
+    private(set) var cumulativeSumsBySourceCallCount = 0
+    private(set) var lastBySourceQuantityTypeIdentifier: String?
+    private(set) var lastBySourcePredicate: NSPredicate?
+    private(set) var lastBySourceUnit: HKUnit?
+    var authorizationRequestStatus: HKAuthorizationRequestStatus = .unnecessary
+    var authorizationRequestStatusError: Error?
+    private(set) var lastAuthorizationStatusReadTypes: Set<HKObjectType>?
 
-    init(cumulativeSumValue: Double?) {
+    init(cumulativeSumValue: Double?, sourceSums: [SourceSum] = [], sourceSumsError: Error? = nil) {
         self.cumulativeSumValue = cumulativeSumValue
+        self.sourceSums = sourceSums
+        self.sourceSumsError = sourceSumsError
     }
 
     func requestAuthorization(toShare: Set<HKSampleType>?, read: Set<HKObjectType>?) async throws {}
@@ -25,6 +36,21 @@ final class StubStatisticsHealthStore: HealthStoreAuthorizing, @unchecked Sendab
         cumulativeSumCallCount += 1
         lastQuantityTypeIdentifier = quantityType.identifier
         return cumulativeSumValue
+    }
+
+    func statusForAuthorizationRequest(read: Set<HKObjectType>) async throws -> HKAuthorizationRequestStatus {
+        lastAuthorizationStatusReadTypes = read
+        if let authorizationRequestStatusError { throw authorizationRequestStatusError }
+        return authorizationRequestStatus
+    }
+
+    func cumulativeSumsBySource(of quantityType: HKQuantityType, predicate: NSPredicate, unit: HKUnit) async throws -> [SourceSum] {
+        cumulativeSumsBySourceCallCount += 1
+        lastBySourceQuantityTypeIdentifier = quantityType.identifier
+        lastBySourcePredicate = predicate
+        lastBySourceUnit = unit
+        if let sourceSumsError { throw sourceSumsError }
+        return sourceSums
     }
 }
 

@@ -9,6 +9,24 @@ struct ChangelogEntry: Identifiable, Equatable {
 
 struct ChangelogView: View {
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.2.0", items: [
+            "New GitHub option, Agent files. Each export also writes latest.json, index.json, daily.csv and README.md to the repo root, plus a weekly summary in weekly/. Turn it on in Destinations → GitHub. On for new installs, off after an update.",
+            "Two new Shortcuts actions, Get Health Data and Get Health Data ZIP, hand one day of data to the next action in your shortcut. The first time, allow it in Settings → Schedule via Shortcuts.",
+            "Share a day without a destination. On Home (Today or Yesterday) or in a History entry, share the ZIP or summary.md, or copy the summary as Markdown.",
+            "Webhook: new Send finished workouts option in Destinations → Webhook posts one JSON event per saved workout. Needs separate consent and Workouts on. Off by default.",
+            "If you use a webhook, approve it again in Destinations, Webhook, Export consent, because daily data now includes the names of source apps and devices. Until then nothing goes to the webhook. A shortcut set to All configured destinations still exports to the others and then shows an error. Other exports that include the webhook stop.",
+            "Fixed: Last 7 days and Last 30 days exports could fail when Health history is limited. They now leave out up to two of the oldest days when those are not fully covered, and History shows how many days were exported.",
+            "Fixed: a finished-workout message could arrive without heart rate, or with an average from only part of the workout. The app now waits for Apple Watch readings, up to 10 minutes after the workout, and sends the message the next time iOS lets it run."
+        ]),
+        ChangelogEntry(version: "1.1.0", items: [
+            "Every workout type is exported by name. Basketball no longer shows as other.",
+            "New categories: Resting Energy, Time in Daylight, Sleeping Heart Rate, Body Fat & Lean Mass. On for new installs, off after an update.",
+            "Active and resting energy per source app or device, next to the daily total.",
+            "28-day baselines for resting heart rate, HRV and weight; time of the weight measurement; VO2 max adds the latest measurement from the previous 28 days on days without a new one.",
+            "Workouts add the source app or device, elapsed time, moving time when the workout has pauses, heart rate from readings during the workout when the workout has none, effort (iOS 18 and later) and 1-minute heart rate recovery.",
+            "Turning a new category on asks again before the next export to each destination. Changing categories other than Workouts keeps finished-workout messages on.",
+            "A Home card offers to review Health access when Workouts can read more data."
+        ]),
         ChangelogEntry(version: "1.0.2", items: [
             "New Webhook destination: each exported day is sent as one JSON POST to an HTTPS URL you own, with an optional token.",
             "Shortcuts exports can target \"Webhook only\" or \"All configured destinations\".",

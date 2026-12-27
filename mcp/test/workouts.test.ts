@@ -1,7 +1,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { column, connect, copyExport, editSummary, errorCode, EXPORT_V1, type Harness, STALE_V1, type Table, tempDir } from './helpers.js';
+import { WORKOUT_TYPES } from '../src/schema/catalog.js';
+import { column, connect, copyExport, editSummary, errorCode, EXPORT_V1, type Harness, MCP_ROOT, STALE_V1, type Table, tempDir } from './helpers.js';
 
 const RUN = '00000000-0000-4000-8000-0000000000A1';
 const RIDE = '00000000-0000-4000-8000-0000000000B2';
@@ -78,6 +79,45 @@ describe('list_workouts', () => {
     const unknown = await h.call('list_workouts', { ...FULL, type: 'kitesurfing' });
     expect(errorCode(unknown)).toBe('unknown_workout_type');
     expect((unknown.json.error as any).hint).toBe('Types in this export: indoor_cycling, outdoor_run, traditional_strength_training.');
+  });
+
+  test('a basketball workout is listed and filterable, and a type the catalog does not know still filters', async () => {
+    const dir = await copyExport(await tempDir());
+    const HOOPS = '00000000-0000-4000-8000-0000000000D4';
+    const FUTURE = '00000000-0000-4000-8000-0000000000E5';
+    await editSummary(path.join(dir, '2026-05-07'), (s) => {
+      (s.workouts as unknown[]).push(
+        { id: HOOPS, type: 'basketball', start_date: '2026-05-07T17:00:00Z', end_date: '2026-05-07T18:00:00Z', duration_minutes: 60 },
+        { id: FUTURE, type: 'future_sport', start_date: '2026-05-07T19:00:00Z', end_date: '2026-05-07T19:30:00Z', duration_minutes: 30 },
+      );
+    });
+    const local = await connect(dir);
+    const all = (await local.call('list_workouts', FULL)).json as any;
+    expect(column(all, 'id')).toEqual([LIFT, FUTURE, HOOPS, RIDE, RUN]);
+    expect(column(all, 'type')).toContain('basketball');
+    const hoops = await local.call('list_workouts', { ...FULL, type: 'basketball' });
+    expect(hoops.isError).toBe(false);
+    expect(column(hoops.json as any, 'id')).toEqual([HOOPS]);
+    expect((hoops.json as any).totals_by_type.rows).toEqual([['basketball', 1, 60, null, null]]);
+    const future = await local.call('list_workouts', { ...FULL, type: 'future_sport' });
+    expect(future.isError).toBe(false);
+    expect(column(future.json as any, 'id')).toEqual([FUTURE]);
+    const pickleball = await local.call('list_workouts', { ...FULL, type: 'pickleball' });
+    expect(pickleball.isError).toBe(false);
+    expect((pickleball.json as any).total).toBe(0);
+    await local.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  test('the catalog lists every type the app exports', async () => {
+    const swift = await fs.readFile(
+      path.join(MCP_ROOT, '..', 'Packages/HealthCore/Sources/HealthCore/DTOs/WorkoutDTO.swift'),
+      'utf8',
+    );
+    const block = swift.slice(swift.indexOf('enum WorkoutType'), swift.indexOf('init(from decoder'));
+    const raws = [...block.matchAll(/case \w+ = "([a-z_]+)"/g)].map((m) => m[1]);
+    expect(raws.length).toBe(83);
+    expect([...WORKOUT_TYPES].sort()).toEqual([...raws].sort());
   });
 
   test('date rules follow get_daily_metrics', async () => {

@@ -1,0 +1,24 @@
+{
+  "category" : "time_in_daylight",
+  "samples" : [
+    {
+      "categoryId" : "time_in_daylight",
+      "endDate" : "2026-05-11T10:25:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-11T10:00:00Z",
+      "unit" : "min",
+      "value" : 25
+    },
+    {
+      "categoryId" : "time_in_daylight",
+      "endDate" : "2026-05-11T13:45:00Z",
+      "sourceBundleId" : "app.pulsecommit.fixture.watch",
+      "sourceName" : "Fixture Watch",
+      "startDate" : "2026-05-11T13:30:00Z",
+      "unit" : "min",
+      "value" : 15
+    }
+  ],
+  "schema_version" : "1.0"
+}

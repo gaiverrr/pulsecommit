@@ -14,6 +14,10 @@
       "stand_hours" : 0.6,
       "unit" : "mixed"
     },
+    "basal_energy" : {
+      "total" : 872,
+      "unit" : "kcal"
+    },
     "distance_walking_running" : {
       "total" : 4.59,
       "unit" : "km"
@@ -25,6 +29,12 @@
     },
     "hrv_sdnn" : {
       "avg" : 46,
+      "baseline_days" : 8,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_ms" : 47.5,
+      "baseline_window_days" : 28,
+      "deviation_ms" : -1.8,
       "sample_count" : 3,
       "unit" : "ms"
     },
@@ -34,6 +44,12 @@
       "unit" : "breaths/min"
     },
     "resting_heart_rate" : {
+      "baseline_bpm" : 52,
+      "baseline_days" : 8,
+      "baseline_method" : "pulsecommit_mean_of_previous_daily_values",
+      "baseline_minimum_days" : 7,
+      "baseline_window_days" : 28,
+      "deviation_bpm" : 0,
       "unit" : "bpm",
       "value" : 52
     },
@@ -50,6 +66,16 @@
     "steps" : {
       "total" : 6446,
       "unit" : "count"
+    },
+    "time_in_daylight" : {
+      "total" : 35,
+      "unit" : "min"
+    },
+    "vo2_max" : {
+      "latest_age_days" : 3,
+      "latest_measured_at" : "2026-05-03T06:40:00Z",
+      "latest_value" : 44.6,
+      "unit" : "ml/kg·min"
     },
     "workouts" : {
       "count" : 1,
@@ -70,6 +96,30 @@
     }
   },
   "schema_version" : "1.0",
+  "source_totals" : {
+    "active_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 291
+        }
+      ],
+      "unit" : "kcal"
+    },
+    "basal_energy" : {
+      "deduplicated" : false,
+      "sources" : [
+        {
+          "source_bundle_id" : "app.pulsecommit.fixture.watch",
+          "source_name" : "Fixture Watch",
+          "total" : 872
+        }
+      ],
+      "unit" : "kcal"
+    }
+  },
   "state_of_mind" : [
 
   ],
@@ -86,8 +136,13 @@
       "distance_meters" : 24500,
       "duration_minutes" : 60,
       "duration_seconds" : 3600,
+      "effort_score" : 5,
+      "effort_score_kind" : "estimated",
+      "elapsed_seconds" : 3600,
       "end_date" : "2026-05-06T16:00:00Z",
       "has_route" : false,
+      "heart_rate_method" : "samples_in_window",
+      "heart_rate_sample_count" : 120,
       "heart_rate_zones" : {
         "active_seconds" : 3600,
         "lower_bounds_bpm" : [
@@ -107,6 +162,8 @@
       },
       "id" : "00000000-0000-4000-8000-0000000000B2",
       "max_hr" : 168,
+      "moving_seconds" : 3300,
+      "moving_time_method" : "workout_events",
       "recorded_intervals" : [
         {
           "duration_seconds" : 1800,
@@ -121,6 +178,8 @@
           "start_date" : "2026-05-06T15:30:00Z"
         }
       ],
+      "source_bundle_id" : "app.pulsecommit.fixture.rideapp",
+      "source_name" : "Fixture Ride App",
       "start_date" : "2026-05-06T15:00:00Z",
       "type" : "indoor_cycling"
     }

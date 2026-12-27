@@ -7,7 +7,7 @@ struct PCCodeBlock: View {
     var cornerRadius: CGFloat = 12
 
     var body: some View {
-        Text(content)
+        Text(displayedContent)
             .font(.pcMonoDetail)
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -20,5 +20,12 @@ struct PCCodeBlock: View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(Theme.hairline, lineWidth: 1)
             )
+    }
+
+    private var displayedContent: String {
+        #if DEBUG
+        if MarketingDemo.isRequested() { return MarketingDemo.datedSample(content) }
+        #endif
+        return content
     }
 }

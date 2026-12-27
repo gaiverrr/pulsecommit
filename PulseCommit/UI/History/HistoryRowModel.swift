@@ -19,6 +19,7 @@ struct HistoryRowModel: Identifiable, Hashable {
     var relativeTime: String
     var summary: String
     var sinkBadges: [SinkBadge]
+    var summaryDay: String? = nil
 
     static func from(
         snapshot: HistoryEntrySnapshot,
@@ -28,11 +29,11 @@ struct HistoryRowModel: Identifiable, Hashable {
     ) -> HistoryRowModel {
         let isSuccess = snapshot.status == .success
         let summary: String
-        if isSuccess {
-            let days = snapshot.daysCovered.count
-            summary = days == 1
-                ? "exported 1 day"
-                : "exported \(days) days"
+        if isSuccess, let output = snapshot.shortcutsOutput {
+            summary = snapshot.daysCovered.first.map { "returned \(output.historyLabel) for \($0) to Shortcuts" }
+                ?? "returned \(output.historyLabel) to Shortcuts"
+        } else if isSuccess {
+            summary = snapshot.exportedDaysSummary
         } else {
             summary = snapshot.displayErrorMessage ?? "export failed"
         }
@@ -50,7 +51,11 @@ struct HistoryRowModel: Identifiable, Hashable {
             locale: locale
         )
 
-        let badges: [SinkBadge] = snapshot.sinks.map { name in
+        let displayNames = snapshot.sinkDisplayNames
+        let badges: [SinkBadge] = zip(snapshot.sinks, displayNames).map { name, displayName in
+            if ShortcutsOutputKind.isHistorySinkID(name) {
+                return SinkBadge(label: displayName, ok: isSuccess, kind: "shortcuts")
+            }
             if name == WebhookDestinationSink.sinkID, isSuccess, let reference = snapshot.webhookReference {
                 return SinkBadge(label: reference, ok: true, kind: name)
             }
@@ -66,7 +71,8 @@ struct HistoryRowModel: Identifiable, Hashable {
             dateLabel: dateLabel,
             relativeTime: relative,
             summary: summary,
-            sinkBadges: badges
+            sinkBadges: badges,
+            summaryDay: isSuccess && snapshot.shortcutsOutput != nil ? snapshot.daysCovered.first : nil
         )
     }
 

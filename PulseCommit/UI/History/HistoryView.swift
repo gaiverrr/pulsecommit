@@ -143,7 +143,7 @@ struct HistoryContainerView: View {
                 switch destination {
                 case .detail(let id):
                     if let snapshot = entries.first(where: { $0.id == id }) {
-                        HistoryDetailView(entry: snapshot)
+                        HistoryDetailView(entry: snapshot, shareDay: container.shareDay)
                     } else {
                         Text("Entry not found")
                             .foregroundStyle(Theme.muted)

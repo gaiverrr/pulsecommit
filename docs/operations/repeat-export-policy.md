@@ -6,7 +6,7 @@ Pulse Commit's "Export Now" button is intentionally **side-effecting on every ta
 
 Every tap of Export Now (or any option from the long-press menu) produces:
 
-- **GitHub:** one new commit. The day folder `YYYY-MM-DD/` is overwritten in full — `summary.json`, `samples/*.json`, `workouts/*.json`, `routes/*.gpx`, and `summary.md` are all replaced with the current snapshot. The commit message keeps the form `Pulse Commit · YYYY-MM-DD · ...`.
+- **GitHub:** one new commit. Every file the new snapshot produces (`summary.json`, `summary.md`, `samples/*.json`, `workouts/*.json`, `routes/*.gpx`) replaces the file at the same path in the day folder `YYYY-MM-DD/`. Nothing is deleted. A workout whose type changed, or a workout deleted from Health, keeps its old `workouts/<id>-<oldtype>.json` and `routes/<id>-<oldtype>.gpx` from the earlier export. `summary.json` is the authoritative list of the day's workouts. The commit message keeps the form `Pulse Commit · YYYY-MM-DD · ...`.
 - **Telegram:** one new summary message + one new ZIP attachment. No dedup.
 - **History:** one row per tap.
 

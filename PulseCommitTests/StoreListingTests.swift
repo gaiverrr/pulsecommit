@@ -122,19 +122,20 @@ final class StoreListingTests: XCTestCase {
     func test_description_containsHeroLineAndAntiPositioningAndFreePrice() throws {
         let body = try read("docs/store/listing.md")
         XCTAssertTrue(
-            body.contains("Daily Apple Health exports for your own AI agent, or any script or service that reads JSON."),
+            body.contains("Send Apple Health to your own AI agent, bot or script."),
             "Description must contain the hero line verbatim"
         )
         XCTAssertTrue(
             body.contains("If you don't have a GitHub repo, a Telegram bot or your own HTTPS endpoint, this isn't for you."),
             "Description must contain the anti-positioning sentence verbatim"
         )
-        XCTAssertTrue(body.contains("Pulse Commit 1.0 is free."))
-        XCTAssertFalse(body.contains("$9.99"), "1.0 is free: no stale price")
-        XCTAssertTrue(body.contains("optional, separate consent can send one text-only Telegram message"))
+        XCTAssertTrue(body.contains("Free. No export limit, in-app purchase or subscription."))
+        XCTAssertFalse(body.contains("$9.99"), "The app is free: no stale price")
+        XCTAssertTrue(body.contains("Turn this on separately for Telegram, for your webhook, or for both."))
+        XCTAssertTrue(body.contains("Delivery can wait until you unlock the phone or open Pulse Commit."))
         XCTAssertFalse(body.contains("Pro unlock"))
         XCTAssertFalse(body.contains("trial run"))
-        XCTAssertTrue(body.contains("manual exports you trigger or automatic finished-workout delivery you separately authorize"))
+        XCTAssertTrue(body.contains("Health data leaves the iPhone when you export or share it, when a shortcut you allowed asks for it, or after a finished workout if you opted in."))
         XCTAssertFalse(body.contains("sent only during an export"))
         XCTAssertFalse(body.contains("only when the user exports"))
     }

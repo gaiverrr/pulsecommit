@@ -39,13 +39,13 @@ struct HealthAuthorizationView: View {
 
             PCCard(padding: 0) {
                 VStack(spacing: 0) {
-                    permissionRow(icon: "figure.walk", label: "Activity", hint: "steps · distance · energy")
+                    permissionRow(icon: "figure.walk", label: "Activity", hint: "steps · distance · energy · daylight")
                     Divider().background(Theme.divider)
-                    permissionRow(icon: "heart.fill", label: "Heart", hint: "rate · resting · HRV · VO2max")
+                    permissionRow(icon: "heart.fill", label: "Heart", hint: "rate · resting · HRV · VO2max · sleeping")
                     Divider().background(Theme.divider)
-                    permissionRow(icon: "bed.double.fill", label: "Sleep · Body · Mind", hint: "sleep · mass · state-of-mind")
+                    permissionRow(icon: "bed.double.fill", label: "Sleep · Body · Mind", hint: "sleep · mass · body fat · state-of-mind")
                     Divider().background(Theme.divider)
-                    permissionRow(icon: "figure.run", label: "Workouts", hint: "sessions · routes (GPX)")
+                    permissionRow(icon: "figure.run", label: "Workouts", hint: "sessions · routes (GPX) · effort · recovery")
                     Divider().background(Theme.divider)
                     permissionRow(icon: "fork.knife", label: "Nutrition", hint: "dietary energy")
                 }
@@ -138,47 +138,6 @@ struct HealthAuthorizationView: View {
     }
 
     static func readTypes() -> Set<HKObjectType> {
-        var types: Set<HKObjectType> = []
-
-        let quantityIdentifiers: [HKQuantityTypeIdentifier] = [
-            .stepCount,
-            .distanceWalkingRunning,
-            .heartRate,
-            .restingHeartRate,
-            .heartRateVariabilitySDNN,
-            .respiratoryRate,
-            .appleSleepingWristTemperature,
-            .vo2Max,
-            .activeEnergyBurned,
-            .appleExerciseTime,
-            .appleStandTime,
-            .bodyMass,
-            .dietaryEnergyConsumed,
-            .dietaryProtein,
-            .dietaryCarbohydrates,
-            .dietaryFatTotal,
-            .dietaryFiber,
-            .dietarySugar,
-            .dietaryWater,
-            .dietaryCaffeine
-        ]
-        for id in quantityIdentifiers {
-            if let t = HKQuantityType.quantityType(forIdentifier: id) {
-                types.insert(t)
-            }
-        }
-
-        if let sleep = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
-            types.insert(sleep)
-        }
-
-        types.insert(HKObjectType.workoutType())
-        types.insert(HKSeriesType.workoutRoute())
-
-        if #available(iOS 18.0, *) {
-            types.insert(HKObjectType.stateOfMindType())
-        }
-
-        return types
+        HealthReadTypes.all()
     }
 }
