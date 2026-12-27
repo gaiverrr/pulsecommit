@@ -51,9 +51,10 @@ export function pickWorkoutTimes(text: string, id: string): WorkoutTimesRead {
 export type DayFile = 'summary.json' | 'summary.md';
 
 export interface ExportSource {
-  readonly kind: 'local' | 'github';
+  readonly kind: 'local' | 'github' | 'demo';
   readonly openWorld: boolean;
   describe(): Promise<string>;
+  revision?(): Promise<string>;
   listDays(): Promise<string[]>;
   readJson(date: string, file: 'summary.json'): Promise<JsonRead>;
   readText(date: string, file: 'summary.md'): Promise<string | undefined>;

@@ -14,7 +14,8 @@ export type ErrorCode =
   | 'invalid_export_file'
   | 'source_unreachable'
   | 'github_auth'
-  | 'github_rate_limited';
+  | 'github_rate_limited'
+  | 'read_budget_exhausted';
 
 export class ToolError extends Error {
   constructor(

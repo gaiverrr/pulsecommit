@@ -4,6 +4,7 @@ export interface ToolContext {
   source: ExportSource;
   serverVersion: string;
   maxResultChars: number;
+  sourceNote?: string;
 }
 
 export const READ_ONLY_ANNOTATIONS = {
