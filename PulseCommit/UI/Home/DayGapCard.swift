@@ -43,11 +43,11 @@ struct DayGapCard: View {
         }
     }
 
-    static func confirmationMessage(for gap: DayLedgerGap) -> String {
+    static func confirmationMessage(for gap: DayLedgerGap, attachesZIP: Bool) -> String {
         let day = gap.key.day
         switch gap.key.address.sinkID {
         case HealthExportDestinationKind.telegram.rawValue:
-            return "\(day) may already be in the chat. Sending again adds a new summary message and ZIP, so Telegram may show the day twice."
+            return "\(day) may already be in the chat. Sending again adds a new summary message\(attachesZIP ? " and ZIP" : ""), so Telegram may show the day twice."
         case HealthExportDestinationKind.github.rawValue:
             return "\(day) may already be in the repository. Sending again adds one more commit and replaces files with the same names in the day folder."
         default:

@@ -118,7 +118,7 @@ struct ShortcutsHelpView: View {
                         intentCard(
                             title: "Get Health Data ZIP",
                             tag: "FILE",
-                            description: Text("Today / Yesterday / Date · the ZIP a Telegram export sends, as a file for the next action. Pass it to Save File."),
+                            description: Text("Today / Yesterday / Date · the ZIP a Telegram export sends with Attach ZIP on, as a file for the next action. Pass it to Save File."),
                             snippet: "$ pulse-commit get --day=yesterday --output=zip"
                         )
                     }

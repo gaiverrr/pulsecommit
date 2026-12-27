@@ -96,6 +96,10 @@ actor Orchestrator {
         sinks.map(\.id)
     }
 
+    func configuredSink(_ id: String) -> (any Sink)? {
+        sinks.first { $0.id == id }
+    }
+
     func missingConsentScopes(for request: ExportRequest) async -> [HealthExportConsentScope] {
         var missing: [HealthExportConsentScope] = []
         for sinkID in request.enabledSinkIds.sorted() {

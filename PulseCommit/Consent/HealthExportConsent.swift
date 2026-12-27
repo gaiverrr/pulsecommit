@@ -41,30 +41,66 @@ enum HealthExportDestinationIdentity: Codable, Equatable, Sendable {
     }
 }
 
+enum TelegramExportFormat: String, Codable, Equatable, Sendable {
+    case textAndZIP = "text_and_zip"
+    case textOnly = "text_only"
+
+    init(attachesZIP: Bool) {
+        self = attachesZIP ? .textAndZIP : .textOnly
+    }
+}
+
 struct HealthExportConsentScope: Codable, Equatable, Sendable, Identifiable {
     static func currentDisclosureVersion(for kind: HealthExportDestinationKind) -> String {
         switch kind {
         case .github, .telegram: return "1"
-        case .webhook: return "2"
+        case .webhook: return "3"
         }
     }
 
     let destination: HealthExportDestinationIdentity
     let enabledCategoryIds: [String]
     let disclosureVersion: String
+    let telegramFormat: TelegramExportFormat?
 
     init(
         destination: HealthExportDestinationIdentity,
         enabledCategoryIds: Set<String>,
-        disclosureVersion: String? = nil
+        disclosureVersion: String? = nil,
+        telegramFormat: TelegramExportFormat? = nil
     ) {
         self.destination = destination
         self.enabledCategoryIds = enabledCategoryIds.sorted()
         self.disclosureVersion = disclosureVersion ?? Self.currentDisclosureVersion(for: destination.kind)
+        self.telegramFormat = destination.kind == .telegram ? telegramFormat ?? .textAndZIP : nil
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        destination = try container.decode(HealthExportDestinationIdentity.self, forKey: .destination)
+        enabledCategoryIds = try container.decode([String].self, forKey: .enabledCategoryIds)
+        disclosureVersion = try container.decode(String.self, forKey: .disclosureVersion)
+        if destination.kind == .telegram {
+            telegramFormat = container.contains(.telegramFormat)
+                ? try container.decode(TelegramExportFormat.self, forKey: .telegramFormat)
+                : .textAndZIP
+        } else {
+            telegramFormat = nil
+        }
     }
 
     var id: String {
-        "\(destination.kind.rawValue):\(destination.displayName):\(enabledCategoryIds.joined(separator: ",")):\(disclosureVersion)"
+        let base = "\(destination.kind.rawValue):\(destination.displayName):\(enabledCategoryIds.joined(separator: ",")):\(disclosureVersion)"
+        return telegramFormat == .textOnly ? "\(base):text_only" : base
+    }
+
+    func replacingTelegramFormat(_ format: TelegramExportFormat) -> HealthExportConsentScope {
+        HealthExportConsentScope(
+            destination: destination,
+            enabledCategoryIds: Set(enabledCategoryIds),
+            disclosureVersion: disclosureVersion,
+            telegramFormat: format
+        )
     }
 }
 
@@ -76,9 +112,24 @@ struct HealthExportConsentRecord: Codable, Equatable, Sendable {
 struct ConsentRequirement: Equatable, Sendable {
     let sinkID: String
     let destination: HealthExportDestinationIdentity
+    let telegramFormat: TelegramExportFormat?
+
+    init(
+        sinkID: String,
+        destination: HealthExportDestinationIdentity,
+        telegramFormat: TelegramExportFormat? = nil
+    ) {
+        self.sinkID = sinkID
+        self.destination = destination
+        self.telegramFormat = destination.kind == .telegram ? telegramFormat ?? .textAndZIP : nil
+    }
 
     func scope(for enabledCategoryIds: Set<String>) -> HealthExportConsentScope {
-        HealthExportConsentScope(destination: destination, enabledCategoryIds: enabledCategoryIds)
+        HealthExportConsentScope(
+            destination: destination,
+            enabledCategoryIds: enabledCategoryIds,
+            telegramFormat: telegramFormat
+        )
     }
 }
 
@@ -108,13 +159,15 @@ struct HealthExportDisclosure: Equatable, Sendable {
         case .telegram:
             title = "Allow Health export to Telegram?"
             webhookNotice = []
-            formats = "A Markdown summary and ZIP attachment containing the selected Health data"
+            formats = scope.telegramFormat == .textOnly
+                ? "A Markdown summary of the selected Health data, sent as text messages. No file is attached."
+                : "A Markdown summary and ZIP attachment containing the selected Health data"
             readers = "Chat members, bot operators, and Telegram may process the export. An AI service may also process it only if you chose an AI-backed bot or chat; Pulse Commit has no AI integration."
             retention = "Telegram and the chosen bot or chat retain messages according to their own settings."
             deletion = "Disable this destination to stop future exports. Delete remote messages in Telegram and with the bot operator; resetting Pulse Commit removes only local data."
         case .webhook:
             title = "Allow Health export to a webhook?"
-            formats = "One JSON request per exported day: summary.json and the summary.md text for the selected categories, including workout details (times, source app or device, elapsed and moving time, distance, pace, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments), per-source energy totals and State of Mind entries, plus a file list. Raw sample files, workout files and GPX routes are not sent."
+            formats = Self.webhookFormats
             readers = ""
             retention = ""
             deletion = "Disable this destination to stop future exports. Ask the server operator to delete data already sent; resetting Pulse Commit removes only local data."
@@ -124,6 +177,15 @@ struct HealthExportDisclosure: Equatable, Sendable {
 }
 
 extension HealthExportDisclosure {
+    static let webhookFormats = [
+        "One JSON request per exported day: summary.json and the summary.md text for the selected categories, plus a list of the files in the export.",
+        "The summary has daily values and baselines per category, State of Mind entries, and workout details: Health ID, type, start and end time, recorded, elapsed and moving time, distance, pace or speed, energy, heart rate, effort, 1-minute heart rate recovery, zones, laps and segments, and whether route points were available for the export.",
+        "It names the app or device behind each workout, your energy totals and your wrist temperature, by source name and bundle identifier.",
+        "It also has this iPhone's device name, time zone, app version, export time and latest sample time, and any categories that could not be read.",
+        "The file list has the path and size of each file. Workout and route file names contain the workout's Health ID and type.",
+        "Raw sample files, workout files and GPX routes are not sent."
+    ].joined(separator: " ")
+
     static func webhookNotice(host: String) -> [String] {
         [
             "Pulse Commit will send the Health categories you selected to \(host) over HTTPS each time you export to this destination.",
@@ -138,6 +200,7 @@ final class HealthExportConsentStore: @unchecked Sendable {
     private let clock: @Sendable () -> Date
     private let lock = NSLock()
     private var shareDayInvalidation: (@Sendable () -> Void)?
+    private var telegramRecordToNarrow: HealthExportConsentRecord?
 
     init(defaults: UserDefaults = .standard, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.defaults = defaults
@@ -152,7 +215,32 @@ final class HealthExportConsentStore: @unchecked Sendable {
         let record = HealthExportConsentRecord(scope: scope, acceptedAt: clock())
         guard let data = try? JSONEncoder().encode(record) else { return }
         lock.withLock {
+            if scope.destination.kind == .telegram { telegramRecordToNarrow = nil }
             defaults.set(data, forKey: Self.storageKey(for: scope.destination.kind))
+        }
+    }
+
+    func withdrawTelegramZIP() {
+        lock.withLock {
+            guard let record = storedRecord(for: .telegram), record.scope.telegramFormat == .textAndZIP else { return }
+            telegramRecordToNarrow = record
+            defaults.removeObject(forKey: Self.storageKey(for: .telegram))
+        }
+    }
+
+    @discardableResult
+    func narrowWithdrawnTelegramConsent(matching scope: HealthExportConsentScope?) -> Bool {
+        lock.withLock {
+            guard let record = telegramRecordToNarrow else { return false }
+            telegramRecordToNarrow = nil
+            guard record.scope == scope else { return false }
+            let narrowed = HealthExportConsentRecord(
+                scope: record.scope.replacingTelegramFormat(.textOnly),
+                acceptedAt: record.acceptedAt
+            )
+            guard let data = try? JSONEncoder().encode(narrowed) else { return false }
+            defaults.set(data, forKey: Self.storageKey(for: .telegram))
+            return true
         }
     }
 
@@ -161,22 +249,56 @@ final class HealthExportConsentStore: @unchecked Sendable {
     }
 
     func record(for destination: HealthExportDestinationKind) -> HealthExportConsentRecord? {
-        lock.withLock {
-            guard let data = defaults.data(forKey: Self.storageKey(for: destination)) else { return nil }
-            return try? JSONDecoder().decode(HealthExportConsentRecord.self, from: data)
-        }
+        lock.withLock { storedRecord(for: destination) }
+    }
+
+    private func storedRecord(for destination: HealthExportDestinationKind) -> HealthExportConsentRecord? {
+        guard let data = defaults.data(forKey: Self.storageKey(for: destination)) else { return nil }
+        return try? JSONDecoder().decode(HealthExportConsentRecord.self, from: data)
     }
 
     func invalidate(_ destination: HealthExportDestinationKind) {
+        lock.withLock { removeRecord(for: destination) }
+    }
+
+    private func removeRecord(for destination: HealthExportDestinationKind) {
+        switch destination {
+        case .github:
+            break
+        case .telegram:
+            telegramRecordToNarrow = nil
+        case .webhook:
+            if let approved = storedRecord(for: .webhook)?.scope.destination {
+                defaults.set(approved.ledgerFingerprint, forKey: Self.webhookApprovalHistoryKey)
+            }
+        }
+        defaults.removeObject(forKey: Self.storageKey(for: destination))
+    }
+
+    static let webhookApprovalHistoryKey = "healthExportConsent.webhook.previouslyApproved"
+
+    func webhookWasApproved(_ destination: HealthExportDestinationIdentity) -> Bool {
         lock.withLock {
-            defaults.removeObject(forKey: Self.storageKey(for: destination))
+            storedRecord(for: .webhook)?.scope.destination == destination
+                || defaults.string(forKey: Self.webhookApprovalHistoryKey) == destination.ledgerFingerprint
+        }
+    }
+
+    func rememberWebhookApproval(_ destination: HealthExportDestinationIdentity) {
+        lock.withLock { defaults.set(destination.ledgerFingerprint, forKey: Self.webhookApprovalHistoryKey) }
+    }
+
+    func forgetWebhookApproval() {
+        lock.withLock {
+            defaults.removeObject(forKey: Self.storageKey(for: .webhook))
+            defaults.removeObject(forKey: Self.webhookApprovalHistoryKey)
         }
     }
 
     func reset() {
         lock.withLock {
             for destination in HealthExportDestinationKind.allCases {
-                defaults.removeObject(forKey: Self.storageKey(for: destination))
+                removeRecord(for: destination)
             }
             defaults.removeObject(forKey: Self.shareDayStorageKey)
             defaults.removeObject(forKey: Self.shortcutsOutputStorageKey)

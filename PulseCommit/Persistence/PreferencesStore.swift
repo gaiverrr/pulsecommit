@@ -24,10 +24,13 @@ final class PreferencesStore {
         static let githubInstallationId = "pulse-commit.github.installationId"
         static let githubExportEnabled = "pulse_commit.github.export_enabled"
         static let githubAgentFilesEnabled = "pulse_commit.github.agent_files_enabled"
+        static let telegramAttachesZIP = "pulse_commit.telegram.attach_zip"
         static let telegramExportEnabled = "pulse_commit.telegram.export_enabled"
         static let webhookExportEnabled = "pulse_commit.webhook.export_enabled"
         static let webhookPausedByInvalidEdit = "pulse_commit.webhook.paused_by_invalid_edit"
         static let automaticWorkoutTelegramEnabled = "pulse_commit.telegram.automatic_workouts_enabled"
+        static let webhookApprovalHistoryMigrated = "pulse_commit.webhook.approval_history_migrated"
+        static let webhookSentDailyOnly = "pulse_commit.webhook.sent_daily_only"
         static let automaticWorkoutWebhookEnabled = "pulse_commit.webhook.automatic_workouts_enabled"
         static let automaticWorkoutRegistrationFailed = "pulse_commit.telegram.automatic_workouts_registration_failed"
         static let automaticWorkoutHeartRateDeadline = "pulse_commit.automatic_workouts.heart_rate_deadline"
@@ -199,11 +202,14 @@ final class PreferencesStore {
             Key.githubInstallationId,
             Key.githubExportEnabled,
             Key.githubAgentFilesEnabled,
+            Key.telegramAttachesZIP,
             Key.telegramExportEnabled,
             Key.webhookExportEnabled,
             Key.webhookPausedByInvalidEdit,
             Key.automaticWorkoutTelegramEnabled,
             Key.automaticWorkoutWebhookEnabled,
+            Key.webhookSentDailyOnly,
+            Key.webhookApprovalHistoryMigrated,
             Key.automaticWorkoutRegistrationFailed,
             Key.automaticWorkoutHeartRateDeadline,
             Key.selectedPeriod,
@@ -214,6 +220,7 @@ final class PreferencesStore {
         }
         AgentFilesPendingDefaults.clearAll(in: defaults)
         consentStore?.reset()
+        consentStore?.forgetWebhookApproval()
         automaticWorkoutConsentStore?.invalidate()
         automaticWorkoutWebhookConsentStore?.invalidate()
         automaticWorkoutConfigurationChanged?()
@@ -294,13 +301,7 @@ final class PreferencesStore {
     var webhookExportEnabled: Bool {
         get { defaults.bool(forKey: Key.webhookExportEnabled) }
         set {
-            let changed = newValue != webhookExportEnabled
-            if newValue == false {
-                consentStore?.invalidate(.webhook)
-                invalidateAutomaticWorkoutWebhookDelivery()
-            } else if changed {
-                automaticWorkoutWebhookConfigurationRevision &+= 1
-            }
+            if newValue == false { consentStore?.invalidate(.webhook) }
             defaults.set(newValue, forKey: Key.webhookExportEnabled)
         }
     }
@@ -337,6 +338,17 @@ final class PreferencesStore {
         }
     }
 
+    var telegramAttachesZIP: Bool {
+        get {
+            guard defaults.object(forKey: Key.telegramAttachesZIP) != nil else { return true }
+            return defaults.bool(forKey: Key.telegramAttachesZIP)
+        }
+        set {
+            defaults.set(newValue, forKey: Key.telegramAttachesZIP)
+            if newValue == false { consentStore?.withdrawTelegramZIP() }
+        }
+    }
+
     var automaticWorkoutTelegramEnabled: Bool {
         get { defaults.bool(forKey: Key.automaticWorkoutTelegramEnabled) }
         set {
@@ -355,10 +367,21 @@ final class PreferencesStore {
         set {
             let changed = newValue != automaticWorkoutWebhookEnabled
             if changed { automaticWorkoutWebhookConfigurationRevision &+= 1 }
+            if changed { webhookSentDailyOnly = false }
             if newValue == false { automaticWorkoutWebhookConsentStore?.invalidate() }
             defaults.set(newValue, forKey: Key.automaticWorkoutWebhookEnabled)
             if changed { automaticWorkoutConfigurationChanged?() }
         }
+    }
+
+    var webhookApprovalHistoryMigrated: Bool {
+        get { defaults.bool(forKey: Key.webhookApprovalHistoryMigrated) }
+        set { defaults.set(newValue, forKey: Key.webhookApprovalHistoryMigrated) }
+    }
+
+    var webhookSentDailyOnly: Bool {
+        get { defaults.bool(forKey: Key.webhookSentDailyOnly) }
+        set { defaults.set(newValue, forKey: Key.webhookSentDailyOnly) }
     }
 
     var automaticWorkoutDeliveryEnabled: Bool {

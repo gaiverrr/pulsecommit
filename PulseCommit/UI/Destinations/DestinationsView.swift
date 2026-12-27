@@ -12,6 +12,9 @@ struct DestinationsView: View {
     @State private var webhookHost: String?
     @State private var webhookReady: Bool = false
     @State private var webhookExportEnabled: Bool = true
+    @State private var webhookSwitchedOn: Bool = false
+    @State private var webhookPaused: Bool = false
+    @State private var webhookReceivesWorkouts: Bool = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -59,11 +62,11 @@ struct DestinationsView: View {
                                     icon: .system("arrow.up.forward.app"),
                                     title: "Webhook",
                                     badge: "NEW",
-                                    subtitle: webhookHost ?? "POST JSON to your own HTTPS endpoint",
-                                    statusText: webhookStatusText,
-                                    statusColor: webhookStatusColor,
-                                    configured: webhookHost != nil,
-                                    enabled: $webhookExportEnabled,
+                                    subtitle: webhookStatus.subtitle(host: webhookHost),
+                                    statusText: webhookStatus.text,
+                                    statusColor: webhookStatus.color,
+                                    configured: webhookHost != nil || webhookSwitchedOn,
+                                    enabled: $webhookSwitchedOn,
                                     onToggle: setWebhookEnabled,
                                     toggleAccessibilityId: "destinations.webhook.toggle"
                                 )
@@ -113,19 +116,76 @@ struct DestinationsView: View {
     }
 
     private var telegramSubtitle: String {
-        guard telegramConfigured else { return "MarkdownV2 + ZIP" }
-        let verbosity = container.preferences.telegramVerbosity
-        return "chat \(telegramChatId) · \(verbosity)"
+        Self.telegramSubtitle(
+            chatID: telegramConfigured ? telegramChatId : nil,
+            verbosity: container.preferences.telegramVerbosity,
+            attachesZIP: container.preferences.telegramAttachesZIP
+        )
     }
 
-    private var webhookStatusText: String {
-        guard webhookHost != nil else { return "● NOT SET" }
-        return webhookReady ? "● CONNECTED" : "● REVIEW"
+    static func telegramSubtitle(chatID: String?, verbosity: String, attachesZIP: Bool) -> String {
+        guard let chatID else { return attachesZIP ? "MarkdownV2 + ZIP" : "MarkdownV2 text" }
+        return "chat \(chatID) · \(verbosity)" + (attachesZIP ? "" : " · text only")
     }
 
-    private var webhookStatusColor: Color {
-        guard webhookHost != nil else { return Theme.dim }
-        return webhookReady ? Theme.success : Theme.warn
+    enum WebhookStatus: Equatable {
+        case notSet
+        case unreadable
+        case off
+        case paused
+        case review
+        case connected
+        case workoutsOnly
+
+        init(configured: Bool, dailyEnabled: Bool, dailyReady: Bool, receivesWorkouts: Bool, paused: Bool) {
+            if !configured {
+                self = dailyEnabled || receivesWorkouts ? .unreadable : .notSet
+            } else if !dailyEnabled && !receivesWorkouts {
+                self = .off
+            } else if paused {
+                self = .paused
+            } else if dailyEnabled {
+                self = dailyReady ? .connected : .review
+            } else {
+                self = .workoutsOnly
+            }
+        }
+
+        var text: String {
+            switch self {
+            case .notSet: return "● NOT SET"
+            case .unreadable: return "● UNREADABLE"
+            case .off: return "● OFF"
+            case .paused: return "● PAUSED"
+            case .review: return "● REVIEW"
+            case .connected: return "● CONNECTED"
+            case .workoutsOnly: return "● WORKOUTS"
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .notSet, .off: return Theme.dim
+            case .unreadable, .paused, .review: return Theme.warn
+            case .connected, .workoutsOnly: return Theme.success
+            }
+        }
+
+        func subtitle(host: String?) -> String {
+            if self == .unreadable { return "Could not read the settings from Keychain" }
+            guard let host else { return "POST JSON to your own HTTPS endpoint" }
+            return self == .workoutsOnly ? "\(host) · finished workouts only" : host
+        }
+    }
+
+    private var webhookStatus: WebhookStatus {
+        WebhookStatus(
+            configured: webhookHost != nil,
+            dailyEnabled: webhookExportEnabled,
+            dailyReady: webhookReady,
+            receivesWorkouts: webhookReceivesWorkouts,
+            paused: webhookPaused
+        )
     }
 
     static func toggleBinding(
@@ -230,14 +290,22 @@ struct DestinationsView: View {
     }
 
     private func setWebhookEnabled(_ value: Bool) {
-        container.preferences.webhookExportEnabled = value
-        Task { @MainActor in webhookReady = await container.webhookExportIsReady() }
+        Self.switchWebhook(value, container: container, path: $path)
+        refresh()
+    }
+
+    static func switchWebhook(_ value: Bool, container: AppContainer, path: Binding<[RootTabView.DestinationsRoute]>) {
+        guard value else {
+            container.turnOffWebhook()
+            return
+        }
+        if !container.turnOnWebhookIfItSentDailyExportsOnly() { path.wrappedValue.append(.webhook) }
     }
 
     private func refresh() {
         githubExportEnabled = container.preferences.githubExportEnabled
         telegramExportEnabled = container.preferences.telegramExportEnabled
-        webhookExportEnabled = container.preferences.webhookExportEnabled
+        readWebhookSwitches()
         Task { @MainActor in
             let bot = (try? await container.secrets.get("tg_bot_token")) ?? nil ?? ""
             let chat = (try? await container.secrets.get("tg_chat_id")) ?? nil ?? ""
@@ -250,6 +318,14 @@ struct DestinationsView: View {
             githubConfigured = !owner.isEmpty && !repo.isEmpty && !branch.isEmpty && hasTokens
             webhookHost = await container.currentWebhookConfiguration()?.host
             webhookReady = await container.webhookExportIsReady()
+            readWebhookSwitches()
         }
+    }
+
+    private func readWebhookSwitches() {
+        webhookExportEnabled = container.preferences.webhookExportEnabled
+        webhookReceivesWorkouts = container.preferences.automaticWorkoutWebhookEnabled
+        webhookSwitchedOn = container.webhookIsSwitchedOn
+        webhookPaused = container.preferences.webhookPausedByInvalidEdit
     }
 }

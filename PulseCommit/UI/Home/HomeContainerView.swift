@@ -109,7 +109,10 @@ struct HomeContainerView: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: { gap in
-                    Text(DayGapCard.confirmationMessage(for: gap))
+                    Text(DayGapCard.confirmationMessage(
+                        for: gap,
+                        attachesZIP: container.preferences.telegramAttachesZIP
+                    ))
                 }
                 .sheet(item: Binding(
                     get: { viewModel.pendingConsentScope },

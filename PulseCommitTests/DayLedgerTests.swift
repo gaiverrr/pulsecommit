@@ -1367,9 +1367,13 @@ final class DayLedgerTests: XCTestCase {
             "2026-04-09 · no delivery recorded"
         )
         XCTAssertEqual(DayGapCard.detail(for: telegramGap), "2026-04-09 · may have arrived")
+        XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: true).contains("message and ZIP, so"))
+        XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: true).contains("twice"))
+        XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: false).contains("message, so"))
+        XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: false).contains("twice"))
+        XCTAssertFalse(DayGapCard.confirmationMessage(for: telegramGap, attachesZIP: false).contains("ZIP"))
+        XCTAssertTrue(DayGapCard.confirmationMessage(for: githubGap, attachesZIP: true).contains("one more commit"))
         XCTAssertEqual(DayGapCard.notSentTitle(for: telegramGap.key), "2026-04-09 · Telegram · not sent")
-        XCTAssertTrue(DayGapCard.confirmationMessage(for: telegramGap).contains("twice"))
-        XCTAssertTrue(DayGapCard.confirmationMessage(for: githubGap).contains("one more commit"))
     }
 
     func test_homeRowRendersForFailedUnknownAndNone() throws {

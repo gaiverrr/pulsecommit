@@ -122,7 +122,11 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         let notEnrolled = try await makeFixture()
         notEnrolled.container.preferences.webhookExportEnabled = false
         let notEnrolledScope = await notEnrolled.container.automaticWorkoutWebhookDraftScope()
-        XCTAssertNil(notEnrolledScope)
+        XCTAssertNotNil(notEnrolledScope)
+        _ = try await enable(notEnrolled)
+        XCTAssertFalse(notEnrolled.container.preferences.webhookExportEnabled)
+        let workoutsOnlyTarget = await notEnrolled.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertNotNil(workoutsOnlyTarget)
     }
 
     func test_workoutsCategoryChangeTurnsBothOffAndOtherCategoriesKeepThemOn() async throws {
@@ -216,8 +220,14 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertNil(removed.webhookConsent.record())
 
         let switchedOff = try await makeFixture()
-        _ = try await enable(switchedOff)
+        let keptScope = try await enable(switchedOff)
+        let keptRecord = try XCTUnwrap(switchedOff.webhookConsent.record())
         switchedOff.container.preferences.webhookExportEnabled = false
+        XCTAssertTrue(switchedOff.container.preferences.automaticWorkoutWebhookEnabled)
+        XCTAssertEqual(switchedOff.webhookConsent.currentRecord(for: keptScope), keptRecord)
+        let keptTarget = await switchedOff.container.currentAutomaticWorkoutWebhookTarget()
+        XCTAssertEqual(keptTarget?.scopeID, "\(keptScope.id):\(keptRecord.activationID.uuidString)")
+        switchedOff.container.turnOffWebhook()
         XCTAssertFalse(switchedOff.container.preferences.automaticWorkoutWebhookEnabled)
         XCTAssertNil(switchedOff.webhookConsent.record())
 
@@ -484,7 +494,7 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
         XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsNotTurnedOnMessage))
         XCTAssertEqual(
             WebhookDestinationModel.workoutEventsNotTurnedOnMessage,
-            "Not turned on. Needs a saved URL with current export consent, the Webhook destination on and the Workouts category on"
+            "Not turned on. Needs a saved URL and the Workouts category on"
         )
         await model.refreshWorkoutEvents()
         XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsNotTurnedOnMessage))
@@ -492,27 +502,21 @@ final class AutomaticWorkoutWebhookTests: XCTestCase {
 
     func test_enablingRequiresCurrentDailyWebhookConsent() async throws {
         let fixture = try await makeFixture(dailyConsent: false)
-        fixture.container.preferences.webhookExportEnabled = true
-        let draft = await fixture.container.automaticWorkoutWebhookDraftScope()
-        let scope = try XCTUnwrap(draft)
-
-        let enabled = await fixture.container.enableAutomaticWorkoutWebhookDelivery(ifCurrent: scope)
-        XCTAssertFalse(enabled)
-        XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
-        XCTAssertNil(fixture.webhookConsent.record())
-
         let model = WebhookDestinationModel(sendTest: { _, _ in 200 })
         model.attach(fixture.container)
         await model.load()
         await model.setWorkoutEvents(enabled: true)
-        XCTAssertNil(model.presentedWorkoutConsent)
-        XCTAssertEqual(model.workoutEventsState, .blocked(WebhookDestinationModel.workoutEventsNotTurnedOnMessage))
+        let scope = try XCTUnwrap(model.presentedWorkoutConsent)
+        XCTAssertFalse(fixture.container.preferences.automaticWorkoutWebhookEnabled)
+        XCTAssertNil(fixture.webhookConsent.record())
 
-        let dailyScope = await fixture.container.currentConsentScope(for: .webhook)
-        let accepted = await fixture.container.acceptConsentIfCurrent(try XCTUnwrap(dailyScope))
-        XCTAssertTrue(accepted)
-        await model.setWorkoutEvents(enabled: true)
-        XCTAssertNotNil(model.presentedWorkoutConsent)
+        await model.allowWorkoutConsent(scope)
+        XCTAssertTrue(model.workoutEventsEnabled)
+        XCTAssertNotNil(fixture.webhookConsent.currentRecord(for: scope))
+        XCTAssertFalse(fixture.container.preferences.webhookExportEnabled)
+        XCTAssertNil(fixture.container.consentStore.record(for: .webhook))
+        let dailyReady = await fixture.container.webhookExportIsReady()
+        XCTAssertFalse(dailyReady)
     }
 
     func test_modelDeclinedConsentLeavesDeliveryOffAndStaleScopeIsRefused() async throws {

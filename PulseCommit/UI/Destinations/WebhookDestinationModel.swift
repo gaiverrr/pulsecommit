@@ -19,7 +19,9 @@ final class WebhookDestinationModel: ObservableObject {
         case reviewRequired
     }
 
-    static let workoutEventsNotTurnedOnMessage = "Not turned on. Needs a saved URL with current export consent, the Webhook destination on and the Workouts category on"
+    static let workoutEventsNotTurnedOnMessage = "Not turned on. Needs a saved URL and the Workouts category on"
+    static let unsavedChangesMessage = "Not turned on. Save your changes with Continue first"
+    static let settingsChangedMessage = "Webhook settings changed while the sheet was open. Turn this on again to review"
     static let loadErrorMessage = "Could not read the webhook settings from Keychain. Go back and open Webhook again."
 
     @Published var endpoint: String { didSet { draftChanged() } }
@@ -33,6 +35,8 @@ final class WebhookDestinationModel: ObservableObject {
     @Published private(set) var consentIsCurrent = false
     @Published private(set) var stored: WebhookSettingsDraft?
     @Published private(set) var loaded: Bool
+    @Published private(set) var dailyExportEnabled = false
+    @Published private(set) var dailyExportNotice: String?
     @Published var presentedWorkoutConsent: AutomaticWorkoutWebhookConsentScope?
     @Published private(set) var workoutEventsEnabled = false
     @Published private(set) var workoutEventsState: AutomaticWorkoutCardState = .off
@@ -185,11 +189,14 @@ final class WebhookDestinationModel: ObservableObject {
     func continueToConsent() async {
         guard canContinue else { return }
         let workoutEventsWereOn = container?.preferences.automaticWorkoutWebhookEnabled ?? false
+        let receivedWorkoutsOnly = workoutEventsWereOn && container?.preferences.webhookExportEnabled == false
+        dailyExportNotice = nil
         guard await persist() else { return }
         if workoutEventsWereOn, container?.preferences.automaticWorkoutWebhookEnabled == false {
             workoutEventsNotice = "Turned off: the webhook URL changed. Turn on to review again"
         }
         await refresh()
+        guard !receivedWorkoutsOnly else { return }
         guard let scope = consentScope else {
             saveError = "Turn on at least one category to continue."
             return
@@ -201,10 +208,37 @@ final class WebhookDestinationModel: ObservableObject {
         await continueToConsent()
     }
 
+    func setDailyExport(enabled: Bool) async {
+        guard let container else { return }
+        dailyExportNotice = nil
+        guard enabled else {
+            container.turnOffWebhookDailyExport()
+            await refresh()
+            return
+        }
+        guard let stored, draft.normalized == stored.normalized else {
+            dailyExportNotice = Self.unsavedChangesMessage
+            return
+        }
+        await refresh()
+        guard let scope = consentScope else {
+            dailyExportNotice = "Not turned on. Needs a saved URL and at least one category on"
+            return
+        }
+        presentedConsent = scope
+    }
+
+    var dailyExportStatus: String {
+        if let dailyExportNotice { return dailyExportNotice }
+        guard dailyExportEnabled else { return "OFF" }
+        return consentStatus == .current ? "ON" : "ON · review Export consent before the next export"
+    }
+
     func allowConsent(_ scope: HealthExportConsentScope) async {
         guard let container else { return }
-        _ = await container.acceptConsentIfCurrent(scope)
+        let accepted = await container.acceptConsentIfCurrent(scope)
         presentedConsent = nil
+        dailyExportNotice = accepted ? nil : Self.settingsChangedMessage
         await refresh()
     }
 
@@ -223,11 +257,10 @@ final class WebhookDestinationModel: ObservableObject {
             return
         }
         if let stored, draft.normalized != stored.normalized {
-            showWorkoutEventsNotice("Not turned on. Save your changes with Continue first")
+            showWorkoutEventsNotice(Self.unsavedChangesMessage)
             return
         }
         guard stored != nil,
-              await container.webhookExportIsReady(),
               let scope = await container.automaticWorkoutWebhookDraftScope() else {
             showWorkoutEventsNotice(Self.workoutEventsNotTurnedOnMessage)
             return
@@ -240,7 +273,7 @@ final class WebhookDestinationModel: ObservableObject {
         let enabled = await container.enableAutomaticWorkoutWebhookDelivery(ifCurrent: scope)
         presentedWorkoutConsent = nil
         guard enabled else {
-            showWorkoutEventsNotice("Webhook settings changed while the sheet was open. Turn this on again to review")
+            showWorkoutEventsNotice(Self.settingsChangedMessage)
             return
         }
         workoutEventsNotice = nil
@@ -334,6 +367,8 @@ final class WebhookDestinationModel: ObservableObject {
         stored = nil
         consentScope = nil
         consentIsCurrent = false
+        dailyExportEnabled = false
+        dailyExportNotice = nil
         await container.clearWebhookSettings()
     }
 
@@ -371,9 +406,15 @@ final class WebhookDestinationModel: ObservableObject {
         if let result = try? Optional(await container.loadWebhookSettings()) {
             stored = result
         }
+        await refreshDailyExport()
+        await refreshWorkoutEvents()
+    }
+
+    func refreshDailyExport() async {
+        guard let container else { return }
         consentScope = await container.webhookConsentScope()
         consentIsCurrent = await container.webhookExportIsReady()
-        await refreshWorkoutEvents()
+        dailyExportEnabled = container.preferences.webhookExportEnabled
     }
 
     private func draftChanged() {

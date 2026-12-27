@@ -53,6 +53,7 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
     case noCategoriesEnabled
     case noDestinationsConfigured
     case webhookNotConfigured
+    case webhookReceivesWorkoutsOnly
     case webhookNotSelected
     case noGitHubOrTelegramConfigured
     case selectedDestinationNotConfigured(webhookConfigured: Bool)
@@ -71,6 +72,8 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
             return "No destinations configured. Connect GitHub, Telegram or a Webhook in Pulse Commit."
         case .webhookNotConfigured:
             return "Set up the Webhook destination in Pulse Commit first."
+        case .webhookReceivesWorkoutsOnly:
+            return "The webhook receives finished workouts only. To send daily exports to it, open Pulse Commit, then Destinations, Webhook, and turn on Daily export."
         case .webhookNotSelected:
             return "Only the webhook is set up. Set Destinations to Webhook only or All configured destinations."
         case .noGitHubOrTelegramConfigured:
@@ -148,6 +151,9 @@ enum IntentRunner {
         }
         if sinks.isEmpty {
             if sinkFilter == [WebhookDestinationSink.sinkID] {
+                if await container.webhookReceivesWorkoutsOnly() {
+                    throw IntentError.webhookReceivesWorkoutsOnly
+                }
                 throw IntentError.webhookNotConfigured
             }
             guard let sinkFilter, !sinkFilter.contains(WebhookDestinationSink.sinkID) else {
@@ -195,15 +201,13 @@ enum IntentRunner {
     private static func webhookLostConsent(
         _ request: ExportRequest,
         sinkFilter: Set<String>?,
+        categories: Set<String>,
         container: AppContainer
     ) async -> Bool {
         let webhook = WebhookDestinationSink.sinkID
         guard sinkFilter?.contains(webhook) ?? true,
-              !request.enabledSinkIds.contains(webhook),
-              await container.webhookExportIsConfigured(),
-              let scope = await container.currentConsentScope(for: .webhook, categoryIDs: request.enabledCategoryIds),
-              let approved = container.consentStore.record(for: .webhook)?.scope else { return false }
-        return approved.destination == scope.destination && approved != scope
+              !request.enabledSinkIds.contains(webhook) else { return false }
+        return await container.webhookDailyApprovalWasLost(categoryIDs: categories)
     }
 
     static func run(
@@ -219,7 +223,9 @@ enum IntentRunner {
             consentedOnly: consentedOnly,
             container: container
         )
-        let webhookSkipped = await webhookLostConsent(request, sinkFilter: sinkFilter, container: container)
+        let webhookSkipped = await webhookLostConsent(
+            request, sinkFilter: sinkFilter, categories: request.enabledCategoryIds, container: container
+        )
         let orchestrator = await container.orchestratorFactory()
         if await !orchestrator.hasCurrentConsent(for: request) {
             throw IntentError.consentRequired
@@ -227,7 +233,9 @@ enum IntentRunner {
         let result = await orchestrator.runResult(request)
         switch result.status {
         case .success:
-            if webhookSkipped {
+            if webhookSkipped, await webhookLostConsent(
+                request, sinkFilter: sinkFilter, categories: container.preferences.enabledCategoryIds, container: container
+            ) {
                 throw IntentError.webhookSkippedNeedsConsent
             }
             return "ok"

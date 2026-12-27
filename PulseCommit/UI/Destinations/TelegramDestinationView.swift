@@ -37,11 +37,14 @@ struct TelegramDestinationView: View {
     @EnvironmentObject var container: AppContainer
     let setupClient: TelegramSetupClient
     let onBackToHome: () -> Void
+    private let initialScrollAnchor: String?
 
     @State private var botToken: String = ""
     @State private var chatID: String = ""
     @State private var threadId: String = ""
     @State private var verbosity: VerbosityOption = .standard
+    @State private var attachesZIP: Bool = true
+    @State private var attachZIPNotice: String?
     @State private var loaded: Bool = false
     @State private var persistedBotToken: String?
     @State private var persistedChatID: String?
@@ -60,28 +63,36 @@ struct TelegramDestinationView: View {
 
     init(
         setupClient: TelegramSetupClient = TelegramSetupClient(),
+        initialScrollAnchor: String? = nil,
         onBackToHome: @escaping () -> Void = {}
     ) {
         self.setupClient = setupClient
+        self.initialScrollAnchor = initialScrollAnchor
         self.onBackToHome = onBackToHome
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                header
-                setupHelpCard
-                tokenCard
-                chatCard
-                threadCard
-                connectionTestCard
-                aiIngestionCard
-                automaticWorkoutCard
-                verbosityCard
-                consentCard
-                previewCard
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 20) {
+                    header
+                    setupHelpCard
+                    tokenCard
+                    chatCard
+                    threadCard
+                    connectionTestCard
+                    aiIngestionCard
+                    automaticWorkoutCard
+                    verbosityCard
+                    attachZIPCard.id("zip")
+                    consentCard
+                    previewCard
+                }
+                .padding(16)
             }
-            .padding(16)
+            .onAppear {
+                if let initialScrollAnchor { proxy.scrollTo(initialScrollAnchor, anchor: .center) }
+            }
         }
         .background(Theme.bg.ignoresSafeArea())
         .navigationTitle("Telegram")
@@ -124,7 +135,8 @@ struct TelegramDestinationView: View {
                 scope: scope,
                 onAllow: {
                     Task { @MainActor in
-                        if await container.acceptConsentIfCurrent(scope) { consentRefresh += 1 }
+                        if await container.acceptTelegramConsent(scope) { consentRefresh += 1 }
+                        attachesZIP = container.preferences.telegramAttachesZIP
                         presentedConsent = nil
                     }
                 },
@@ -453,6 +465,56 @@ struct TelegramDestinationView: View {
         }
     }
 
+    private var attachZIPCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PCSectionHeader(title: "ATTACHMENT")
+            PCCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Attach ZIP")
+                                .font(.pcBodySemibold)
+                                .foregroundStyle(Theme.text)
+                            Text("On: the summary and a ZIP with the JSON and route files. Off: the summary text only. Sending a ZIP needs consent again after you turn this back on.")
+                                .font(.pcCaption)
+                                .foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 12)
+                        PCToggle(accessibilityLabel: "Attach ZIP", isOn: Binding(
+                            get: { attachesZIP },
+                            set: setAttachesZIP
+                        ))
+                        .accessibilityIdentifier("telegram.attachZIP.toggle")
+                    }
+                    if let attachZIPNotice {
+                        Text(attachZIPNotice)
+                            .font(.pcCaptionMono)
+                            .foregroundStyle(Theme.warn)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("telegram.attachZIP.notice")
+                    }
+                }
+            }
+        }
+    }
+
+    private func setAttachesZIP(_ enabled: Bool) {
+        Task { @MainActor in
+            attachZIPNotice = nil
+            if enabled {
+                switch await container.requestTelegramZIP() {
+                case .turnedOn: break
+                case .needsConsent(let scope): presentedConsent = scope
+                case .unavailable: attachZIPNotice = Self.zipUnavailableMessage
+                }
+            } else {
+                await container.turnOffTelegramZIP()
+                consentRefresh += 1
+            }
+            attachesZIP = container.preferences.telegramAttachesZIP
+        }
+    }
+
     @ViewBuilder
     private var consentCard: some View {
         if let scope = currentConsentScope {
@@ -486,15 +548,22 @@ struct TelegramDestinationView: View {
         let trimmedThread = threadId.trimmingCharacters(in: .whitespacesAndNewlines)
         return HealthExportConsentScope(
             destination: .telegram(chatID: chat, messageThreadID: trimmedThread.isEmpty ? nil : Int(trimmedThread)),
-            enabledCategoryIds: container.preferences.enabledCategoryIds
+            enabledCategoryIds: container.preferences.enabledCategoryIds,
+            telegramFormat: TelegramExportFormat(attachesZIP: attachesZIP)
         )
     }
 
     private var previewCard: some View {
         VStack(spacing: 8) {
             PCSectionHeader(title: "Preview · \(verbosity.description.lowercased())")
-            PCCodeBlock(content: previewContent)
+            PCCodeBlock(content: "\(previewContent)\n\n\(Self.attachmentPreview(attachesZIP: attachesZIP))")
         }
+    }
+
+    static let zipUnavailableMessage = "Not turned on. Could not read the Telegram settings from Keychain. Try again"
+
+    static func attachmentPreview(attachesZIP: Bool) -> String {
+        attachesZIP ? "+ pulse-commit-2026-05-14.zip" : "> text only, no file attached"
     }
 
     private var previewContent: String {
@@ -561,6 +630,7 @@ struct TelegramDestinationView: View {
     private func loadIfNeeded() {
         guard !loaded else { return }
         threadId = container.preferences.telegramThreadId.map(String.init) ?? ""
+        attachesZIP = container.preferences.telegramAttachesZIP
         let raw = container.preferences.telegramVerbosity
         verbosity = VerbosityOption(verbosity: SummaryVerbosity(rawValue: raw) ?? .standard)
         let secrets = container.secrets

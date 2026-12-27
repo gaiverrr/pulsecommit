@@ -154,18 +154,69 @@ final class AppContainer: ObservableObject {
                 enabledCategoryIds: categories
             )
         case .telegram:
-            guard pendingTelegramSecretEdits == 0, failedTelegramSecretKeys.isEmpty else { return nil }
-            guard preferences.telegramExportEnabled,
-                  let bot = (try? await secrets.get("tg_bot_token")) ?? nil, !bot.isEmpty,
-                  let chat = (try? await secrets.get("tg_chat_id")) ?? nil, !chat.isEmpty else { return nil }
-            guard pendingTelegramSecretEdits == 0, failedTelegramSecretKeys.isEmpty else { return nil }
-            return HealthExportConsentScope(
-                destination: .telegram(chatID: chat, messageThreadID: preferences.telegramThreadId),
-                enabledCategoryIds: categories
-            )
+            return await telegramConsentScope(categoryIDs: categories)
         case .webhook:
             return await webhookConsentScope(categoryIDs: categories)
         }
+    }
+
+    private func telegramConsentScope(
+        format: TelegramExportFormat? = nil,
+        categoryIDs: Set<String>? = nil
+    ) async -> HealthExportConsentScope? {
+        let categories = categoryIDs ?? preferences.enabledCategoryIds
+        guard !categories.isEmpty,
+              pendingTelegramSecretEdits == 0, failedTelegramSecretKeys.isEmpty,
+              preferences.telegramExportEnabled,
+              let bot = (try? await secrets.get("tg_bot_token")) ?? nil, !bot.isEmpty,
+              let chat = (try? await secrets.get("tg_chat_id")) ?? nil, !chat.isEmpty else { return nil }
+        guard pendingTelegramSecretEdits == 0, failedTelegramSecretKeys.isEmpty,
+              preferences.telegramExportEnabled else { return nil }
+        return HealthExportConsentScope(
+            destination: .telegram(chatID: chat, messageThreadID: preferences.telegramThreadId),
+            enabledCategoryIds: categories,
+            telegramFormat: format ?? TelegramExportFormat(attachesZIP: preferences.telegramAttachesZIP)
+        )
+    }
+
+    func turnOffTelegramZIP() async {
+        preferences.telegramAttachesZIP = false
+        let approved = await telegramConsentScope(format: .textAndZIP)
+        consentStore.narrowWithdrawnTelegramConsent(matching: approved)
+    }
+
+    enum TelegramZIPRequest: Equatable {
+        case turnedOn
+        case needsConsent(HealthExportConsentScope)
+        case unavailable
+    }
+
+    func requestTelegramZIP() async -> TelegramZIPRequest {
+        await lastTelegramSecretEdit?.value
+        guard pendingTelegramSecretEdits == 0, failedTelegramSecretKeys.isEmpty else { return .unavailable }
+        do {
+            let bot = try await secrets.get("tg_bot_token") ?? ""
+            let chat = try await secrets.get("tg_chat_id") ?? ""
+            if !preferences.telegramExportEnabled || preferences.enabledCategoryIds.isEmpty || bot.isEmpty || chat.isEmpty {
+                preferences.telegramAttachesZIP = true
+                return .turnedOn
+            }
+        } catch {
+            return .unavailable
+        }
+        guard let scope = await telegramConsentScope(format: .textAndZIP) else { return .unavailable }
+        return .needsConsent(scope)
+    }
+
+    func acceptTelegramConsent(_ scope: HealthExportConsentScope) async -> Bool {
+        guard let format = scope.telegramFormat,
+              let current = await telegramConsentScope(format: format), current == scope,
+              preferences.enabledCategoryIds == Set(scope.enabledCategoryIds),
+              pendingTelegramSecretEdits == 0, failedTelegramSecretKeys.isEmpty,
+              format == .textAndZIP || !preferences.telegramAttachesZIP else { return false }
+        if format == .textAndZIP { preferences.telegramAttachesZIP = true }
+        consentStore.accept(scope)
+        return true
     }
 
     func acceptConsentIfCurrent(_ scope: HealthExportConsentScope) async -> Bool {
