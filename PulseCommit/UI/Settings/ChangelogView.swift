@@ -9,6 +9,14 @@ struct ChangelogEntry: Identifiable, Equatable {
 
 struct ChangelogView: View {
     static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "1.3.0", items: [
+            "Home shows when yesterday did not reach a destination, or when delivery is not confirmed. You can send that day to that destination only. If it may already have arrived, the app asks first.",
+            "If one destination fails, the others still get the day.",
+            "Webhook: the test request now tells you when the URL path looks wrong. With the Pulse Commit relay it also shows whether anyone is subscribed to days and workouts.",
+            "Telegram: Attach ZIP can be turned off to send the summary text only.",
+            "Webhook: daily exports and finished workouts are now separate, so you can turn on either one.",
+            "If you use a webhook for daily exports, approve it again in Destinations, Webhook, Export consent: the consent now names the wrist temperature source and describes the file list. Until then no daily data goes to the webhook."
+        ]),
         ChangelogEntry(version: "1.2.0", items: [
             "New GitHub option, Agent files. Each export also writes latest.json, index.json, daily.csv and README.md to the repo root, plus a weekly summary in weekly/. Turn it on in Destinations → GitHub. On for new installs, off after an update.",
             "Two new Shortcuts actions, Get Health Data and Get Health Data ZIP, hand one day of data to the next action in your shortcut. The first time, allow it in Settings → Schedule via Shortcuts.",
